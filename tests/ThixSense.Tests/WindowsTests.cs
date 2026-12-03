@@ -13,6 +13,7 @@ using ThixSense.Core.Models;
 using ThixSense.Core.Sensors;
 using ThixSense.Core.Sensors.Windows;
 using ThixSense.Core.Sensors.Windows.Native;
+using ThixSense.Core.SystemInfo;
 using ThixSense.Core.SystemInfo.Windows;
 
 namespace ThixSense.Tests;
@@ -53,6 +54,12 @@ public sealed class WindowsTests : IDisposable
         ElevationService.IsElevatedForTests = null;
         if (OperatingSystem.IsWindows())
         {
+            SensorPipeServer.IdleTimeout = TimeSpan.FromSeconds(30);
+            SensorPipeServer.ClientsPerAccount = 8;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
             WindowsSensors.TakeServiceCheckRequest();
         }
 
@@ -84,7 +91,7 @@ public sealed class WindowsTests : IDisposable
         Assert.Equal("Kerne (Durchschnitt)", SensorMapping.GermanName("Cores (Average)"));
         Assert.Equal("Temperatur #3", SensorMapping.GermanName("Temperature #3"));
         Assert.Equal("Arbeitsspeicher", SensorMapping.GermanName("Total Memory"));
-        Assert.Equal("Core #3", SensorMapping.GermanName("Core #3"));
+        Assert.Equal("Kern 3", SensorMapping.GermanName("Core #3"));
 
         Assert.Equal(Guid.Parse("68E81B52-0794-4D37-92C0-236C86FC7A0C"), SensorMapping.NetworkAdapterOf(Nic2));
         Assert.Null(SensorMapping.NetworkAdapterOf(Cpu));
@@ -130,9 +137,11 @@ public sealed class WindowsTests : IDisposable
         Assert.Equal($"{Cpu}/load/0", catalog.FindRole(SensorRole.CpuLoad)!.Key);
         Assert.Equal($"{Cpu}/power/0", catalog.FindRole(SensorRole.CpuPower)!.Key);
         Assert.Equal($"{Cpu}/clock/1", catalog.FindRole(SensorRole.CpuClock)!.Key);
+        // the APU's Radeon has no die temperature: its SoC stands in (named so, not as a voltage regulator); its "GPU Core" power is the chip's
         Assert.Equal($"{Gpu}/temperature/4", catalog.FindRole(SensorRole.GpuTemperature)!.Key);
+        Assert.Equal("GPU-SoC", catalog.FindRole(SensorRole.GpuTemperature)!.Name);
         Assert.Equal($"{Gpu}/load/0", catalog.FindRole(SensorRole.GpuLoad)!.Key);
-        Assert.Equal($"{Gpu}/power/0", catalog.FindRole(SensorRole.GpuPower)!.Key);
+        Assert.Null(catalog.FindRole(SensorRole.GpuPower));
         // the integrated Radeon has no "GPU Memory" load: ThixSense computes it from used and total
         Assert.Equal($"{Gpu}/load/memory", catalog.FindRole(SensorRole.GpuMemoryLoad)!.Key);
         Assert.Equal("/ram/load/0", catalog.FindRole(SensorRole.MemoryLoad)!.Key);
@@ -147,6 +156,8 @@ public sealed class WindowsTests : IDisposable
         Assert.All(catalog.Sensors.Where(sensor => sensor.Role != SensorRole.None).GroupBy(sensor => sensor.Role), group => Assert.Single(group));
         Assert.Equal(HardwareKind.Cpu, catalog.Hardware[0].Kind);
         Assert.Equal("Arbeitsspeicher", catalog.FindHardware("/ram")!.Name);
+        // the working memory before the virtual memory (LHM lists "/vram" first)
+        Assert.True(catalog.Hardware.ToList().FindIndex(hardware => hardware.Key == "/ram") < catalog.Hardware.ToList().FindIndex(hardware => hardware.Key == "/vram"));
         Assert.Equal("CPU gesamt", catalog.Find($"{Cpu}/load/0")!.Name);
         Assert.Equal(SensorKind.Throughput, catalog.Find($"{Nic2}/throughput/8")!.Kind);
         Assert.True(catalog.Find("/nvme/0/temperature/0")!.Order < catalog.Find("/nvme/0/load/53")!.Order);
@@ -196,7 +207,8 @@ public sealed class WindowsTests : IDisposable
             Sensor("/psu/corsair/0", "power", 0, "+12V", "Power"),
             Sensor("/psu/corsair/0", "power", 3, "Total watts", "Power"),
             Sensor("/battery/x_1", "level", 0, "Charge Level", "Level"),
-            Sensor("/battery/x_1", "power", 0, "Charge/Discharge Rate", "Power"),
+            // LHM names the battery's power by its direction at the discovery
+            Sensor("/battery/x_1", "power", 0, "Discharge Rate", "Power"),
         ], 1);
 
         var mapped = SensorMapping.Build(raw, RoleContext.None, 1);
@@ -212,7 +224,8 @@ public sealed class WindowsTests : IDisposable
         Assert.Equal($"{superIo}/temperature/1", catalog.FindRole(SensorRole.MotherboardTemperature)!.Key);
         Assert.Equal("/psu/corsair/0/power/3", catalog.FindRole(SensorRole.SystemPower)!.Key);
         Assert.Equal("/battery/x_1/level/0", catalog.FindRole(SensorRole.BatteryCharge)!.Key);
-        Assert.Equal("/battery/x_1/power/0", catalog.FindRole(SensorRole.BatteryPower)!.Key);
+        Assert.Equal("/battery/x_1/power/discharge", catalog.FindRole(SensorRole.BatteryPower)!.Key);
+        Assert.Equal("Lade-/Entladeleistung", catalog.Find("/battery/x_1/power/0")!.Name);
         Assert.Null(catalog.Find($"{nvidia}/timing/0"));
 
         // the SuperIO chip sits on the mainboard and follows it
@@ -274,8 +287,9 @@ public sealed class WindowsTests : IDisposable
         Assert.Equal(state.Catalog.Hardware, catalog.Hardware);
         Assert.Equal(state.Catalog.Sensors, catalog.Sensors);
 
-        var (version, values) = SensorProtocol.ParseValues(SensorProtocol.Answer(SensorProtocol.PollRequest(), state).Answer);
+        var (version, values, serviceError) = SensorProtocol.ParseValues(SensorProtocol.Answer(SensorProtocol.PollRequest(), state).Answer);
         Assert.Equal(state.Catalog.Version, version);
+        Assert.Null(serviceError);
         Assert.Equal(12.5, values[$"{Cpu}/load/0"]);
         Assert.False(values.ContainsKey($"{Cpu}/power/0"));
 
@@ -356,8 +370,10 @@ public sealed class WindowsTests : IDisposable
         Assert.DoesNotContain(";;;WD)", sddl);
     }
 
-    [Fact]
-    public async Task A_service_of_another_protocol_is_outdated()
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(2, true)]
+    public async Task A_service_of_another_protocol_is_older_or_newer(int protocol, bool isNewer)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -372,12 +388,12 @@ public sealed class WindowsTests : IDisposable
             using var reader = new StreamReader(pipe, leaveOpen: true);
             await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
             await reader.ReadLineAsync();
-            await writer.WriteLineAsync("{\"v\":2,\"type\":\"error\",\"message\":\"protocol\"}");
+            await writer.WriteLineAsync($"{{\"v\":{protocol},\"type\":\"error\",\"message\":\"protocol\"}}");
         });
 
         var connection = Connect(pipeName, Environment.ProcessId);
         await answer;
-        Assert.Equal(ServiceAvailability.Outdated, connection.Availability);
+        Assert.Equal(isNewer ? ServiceAvailability.Newer : ServiceAvailability.Outdated, connection.Availability);
         Assert.Null(connection.Source);
     }
 
@@ -412,7 +428,7 @@ public sealed class WindowsTests : IDisposable
                 looks++;
                 return ServiceSensorSource.Connect(pipeName, Environment.ProcessId, connectTimeout);
             },
-            localPreferredKeys: () => new HashSet<string> { "/nvme/0/load/53" }, milliseconds: () => now);
+            localPreferredKeys: () => new HashSet<string> { "/nvme/0/load/53" }, milliseconds: () => now, lookInBackground: AtOnce);
 
         Assert.Equal(SourceState.Limited, source.Status.State);
         var catalog = source.Discover();
@@ -470,8 +486,8 @@ public sealed class WindowsTests : IDisposable
         using var source = new WindowsSensorSource(() => new ScriptedSource(MiniPc(), new Dictionary<string, double>()), () =>
         {
             looks++;
-            return new ServiceConnection(ServiceAvailability.Outdated, Detail: "Protokoll 2");
-        }, milliseconds: () => now);
+            return new ServiceConnection(ServiceAvailability.Outdated, Detail: "Protokoll 0");
+        }, milliseconds: () => now, lookInBackground: AtOnce);
 
         Assert.NotEmpty(source.Discover().Sensors);
         Assert.Equal(SourceState.Limited, source.Status.State);
@@ -653,7 +669,7 @@ public sealed class WindowsTests : IDisposable
         machine.Service = ServiceRunState.Running;
         Assert.True(SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.UpdateSensorService)).Success);
         Assert.Equal(["stop", "config", "start"], _programs.Select(program => program.Arguments[0]));
-        Assert.Equal(["wait", $"copy {machine.OwnProgramPath} -> {exe}"], machine.Calls.Take(2));
+        Assert.Equal([$"mkdir {SensorServiceManager.ServiceFolder}", "wait", $"copy {machine.OwnProgramPath} -> {exe}"], machine.Calls.Take(3));
 
         // remove: stop, delete, the folder
         _programs.Clear();
@@ -663,6 +679,7 @@ public sealed class WindowsTests : IDisposable
         Assert.True(removed.Success);
         Assert.Equal(["stop ThixSense.Sensors", "delete ThixSense.Sensors"], _programs.Select(program => string.Join(' ', program.Arguments)));
         Assert.Contains($"rmdir {SensorServiceManager.ServiceFolder}", machine.Calls);
+        Assert.Contains($"rmdir-if-empty {Path.GetDirectoryName(SensorServiceManager.ServiceFolder)}", machine.Calls);
 
         // a service folder a user could write: nothing is installed there
         _programs.Clear();
@@ -975,6 +992,12 @@ public sealed class WindowsTests : IDisposable
             topology.EfficiencyCores, topology.CacheKb(3)));
         Assert.Equal(["0,0", "0,2", "0,4"], topology.Cores.Select(core => core.CounterInstance));
 
+        // every logical processor with its core and its thread on it (the names of the per-thread loads)
+        Assert.Equal(
+            [(0, new LogicalProcessor(1, 1, 2)), (1, new LogicalProcessor(1, 2, 2)), (2, new LogicalProcessor(2, 1, 2)), (3, new LogicalProcessor(2, 2, 2)),
+             (4, new LogicalProcessor(3, 1, 1))],
+            topology.LogicalProcessors().OrderBy(pair => pair.Key).Select(pair => (pair.Key, pair.Value)));
+
         // LHM's core clocks (by index) take the counters of Windows' cores; power from the Energy Meter's instances
         var amd = new[]
         {
@@ -995,6 +1018,577 @@ public sealed class WindowsTests : IDisposable
             [Sensor("/intelcpu/0", "power", 0, "CPU Package", "Power"), Sensor("/intelcpu/0", "power", 1, "CPU Cores", "Power"), Sensor("/intelcpu/0", "power", 2, "CPU Graphics", "Power")],
             ["RAPL_Package0_PKG", "RAPL_Package0_PP0", "RAPL_Package0_PP1"]);
         Assert.Equal(["RAPL_Package0_PKG", "RAPL_Package0_PP0", "RAPL_Package0_PP1"], intel.Values);
+    }
+
+    // ---- Names, units and roles of real hardware (pure) ------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Lhm_names_are_german_on_screen_and_stay_lhms_in_the_keys()
+    {
+        Assert.Equal("Kern 3", SensorMapping.GermanName("CPU Core #3"));
+        Assert.Equal("Kern 3 · Thread 2", SensorMapping.GermanName("CPU Core #3 Thread #2"));
+        Assert.Equal("CPU-Kern", SensorMapping.GermanName("CPU Core"));
+        Assert.Equal("Kern 1 (SMU)", SensorMapping.GermanName("Core #1 (SMU)"));
+        Assert.Equal("Kern 1 (effektiv)", SensorMapping.GermanName("Core #1 (Effective)"));
+        Assert.Equal("Kern 1 VID", SensorMapping.GermanName("Core #1 VID"));
+        Assert.Equal("P-Kern 1", SensorMapping.GermanName("P-Core #1"));
+        Assert.Equal("E-Kern 4", SensorMapping.GermanName("E-Core #4"));
+        Assert.Equal("Kern 2 (Abstand zu TjMax)", SensorMapping.GermanName("CPU Core #2 Distance to TjMax"));
+        Assert.Equal("Kern (Tctl/Tdie)", SensorMapping.GermanName("Core (Tctl/Tdie)"));
+        Assert.Equal("Paket", SensorMapping.GermanName("Package"));
+        Assert.Equal("CPU-Paket", SensorMapping.GermanName("CPU Package"));
+        Assert.Equal("GPU-Spannungswandler SoC", SensorMapping.GermanName("GPU VR SoC"));
+        Assert.Equal("D3D dedizierter Speicher belegt", SensorMapping.GermanName("D3D Dedicated Memory Used"));
+        Assert.Equal("D3D 3D", SensorMapping.GermanName("D3D 3D"));
+
+        // this machine without rights: LHM took the 32 threads of the 16 cores for cores ("CPU Core #1" … "#32", index = logical processor + 2)
+        var sensors = new List<RawSensor> { Sensor(Cpu, "load", 0, "CPU Total", "Load"), Sensor(Cpu, "power", 0, "Package", "Power") };
+        for (var thread = 0; thread < 32; thread++)
+        {
+            sensors.Add(Sensor(Cpu, "load", thread + 2, $"CPU Core #{thread + 1}", "Load"));
+        }
+
+        for (var core = 1; core <= 16; core++)
+        {
+            sensors.Add(Sensor(Cpu, "clock", core * 2 + 1, $"Core #{core}", "Clock"));
+            sensors.Add(Sensor(Cpu, "power", core, $"Core #{core} (SMU)", "Power"));
+        }
+
+        sensors.AddRange(
+        [
+            Sensor(Gpu, "temperature", 2, "GPU VR VDDC", "Temperature"), Sensor(Gpu, "temperature", 5, "GPU Liquid", "Temperature"),
+            Sensor(Gpu, "smalldata", 4, "D3D Dedicated Memory Used", "SmallData"), Sensor(Gpu, "smalldata", 5, "D3D Shared Memory Total", "SmallData"),
+            Sensor("/battery/lgc", "power", 0, "Discharge Rate", "Power"), Sensor("/battery/lgc", "current", 0, "Charge Current", "Current"),
+        ]);
+        var raw = new RawCatalog([new RawHardware(Cpu, "AMD Ryzen 9 7940HX", "Cpu"), new RawHardware(Gpu, "AMD Radeon(TM) 610M", "GpuAmd"),
+            new RawHardware("/battery/lgc", "Akku", "Battery")], sensors, 1);
+        var processors = Enumerable.Range(0, 32).ToDictionary(processor => processor, processor => new LogicalProcessor(processor / 2 + 1, processor % 2 + 1, 2));
+
+        var catalog = SensorMapping.Build(raw, new RoleContext(Processors: processors), 1).Catalog;
+        Assert.Equal("Kern 1 · Thread 1", catalog.Find($"{Cpu}/load/2")!.Name);
+        Assert.Equal("Kern 1 · Thread 2", catalog.Find($"{Cpu}/load/3")!.Name);
+        Assert.Equal("Kern 16 · Thread 2", catalog.Find($"{Cpu}/load/33")!.Name);
+        Assert.Equal("Kern 16", catalog.Find($"{Cpu}/clock/33")!.Name);
+        Assert.Equal("Kern 16 (SMU)", catalog.Find($"{Cpu}/power/16")!.Name);
+        Assert.Equal("Paket", catalog.Find($"{Cpu}/power/0")!.Name);
+        Assert.All(catalog.Sensors, sensor => Assert.DoesNotMatch(@"\b(Core|Package|Charge|Discharge|Dedicated|Shared|VR|Liquid)\b|#", sensor.Name));
+
+        // without Windows' topology the threads are numbered; LHM's own names, keys and the core clocks stay
+        var plain = SensorMapping.Build(raw, RoleContext.None, 2).Catalog;
+        Assert.Equal("Thread 1", plain.Find($"{Cpu}/load/2")!.Name);
+        Assert.Equal("Thread 32", plain.Find($"{Cpu}/load/33")!.Name);
+        Assert.Equal("CPU Core #32", raw.Sensors.Single(sensor => sensor.Key == $"{Cpu}/load/33").Name);
+        Assert.Equal(16, raw.Sensors.Count(SensorMapping.IsCoreClock));
+
+        // a CPU with one thread per core: its loads are its cores
+        var eightCores = new RawCatalog([new RawHardware(Cpu, "AMD Ryzen 7 5700X3D", "Cpu")],
+            [.. Enumerable.Range(1, 8).Select(core => Sensor(Cpu, "load", core + 1, $"CPU Core #{core}", "Load")),
+             .. Enumerable.Range(1, 8).Select(core => Sensor(Cpu, "clock", core * 2 + 1, $"Core #{core}", "Clock"))], 1);
+        Assert.Equal("Kern 8", SensorMapping.Build(eightCores, RoleContext.None, 1).Catalog.Find($"{Cpu}/load/9")!.Name);
+    }
+
+    [Fact]
+    public void The_battery_power_is_signed_and_its_discharging_power_has_the_role()
+    {
+        Assert.Equal(-12.5, SensorMapping.SignedBatteryValue("Discharge Rate", 12.5));
+        Assert.Equal(-1.25, SensorMapping.SignedBatteryValue("Discharge Current", 1.25));
+        Assert.Equal(30, SensorMapping.SignedBatteryValue("Charge Rate", 30));
+        Assert.Equal(0, SensorMapping.SignedBatteryValue("Charge/Discharge Rate", 0));
+
+        // LHM named the power "Charge Rate" at the discovery – the role is there all the same, and stays when it discharges later
+        const string battery = "/battery/lgc";
+        var raw = new RawCatalog([new RawHardware(battery, "LGC Battery", "Battery")],
+            [Sensor(battery, "level", 0, "Charge Level", "Level"), Sensor(battery, "power", 0, "Charge Rate", "Power"), Sensor(battery, "current", 0, "Discharge Current", "Current")], 1);
+        var mapped = SensorMapping.Build(raw, RoleContext.None, 1);
+        var catalog = mapped.Catalog;
+        Assert.Equal($"{battery}/power/discharge", catalog.FindRole(SensorRole.BatteryPower)!.Key);
+        Assert.Equal(("Lade-/Entladeleistung", "Entladeleistung", "Ladeleistung", "Lade-/Entladestrom"),
+            (catalog.Find($"{battery}/power/0")!.Name, catalog.Find($"{battery}/power/discharge")!.Name, catalog.Find($"{battery}/power/charge")!.Name,
+                catalog.Find($"{battery}/current/0")!.Name));
+
+        var discharging = new Dictionary<string, double> { [$"{battery}/power/0"] = -12.5 };
+        SensorMapping.ApplyDerived(mapped.Derived, discharging);
+        Assert.Equal((12.5, 0d), (discharging[$"{battery}/power/discharge"], discharging[$"{battery}/power/charge"]));
+        var charging = new Dictionary<string, double> { [$"{battery}/power/0"] = 30 };
+        SensorMapping.ApplyDerived(mapped.Derived, charging);
+        Assert.Equal((0d, 30d), (charging[$"{battery}/power/discharge"], charging[$"{battery}/power/charge"]));
+    }
+
+    [Fact]
+    public void Power_on_hours_are_a_time_span_in_seconds_and_the_counts_stay_counts()
+    {
+        var raw = new RawCatalog([new RawHardware("/nvme/0", "Samsung SSD 990 PRO 2TB", "Storage")],
+            [Sensor("/nvme/0", "factor", 23, "Power On Count", "Factor"), Sensor("/nvme/0", "factor", 24, "Power On Hours", "Factor")], 1);
+        using var source = new ScriptedSource(raw, new Dictionary<string, double> { ["/nvme/0/factor/23"] = 145_192, ["/nvme/0/factor/24"] = 12_648 });
+        var catalog = source.Discover();
+        Assert.Equal((SensorKind.Factor, SensorKind.TimeSpan), (catalog.Find("/nvme/0/factor/23")!.Kind, catalog.Find("/nvme/0/factor/24")!.Kind));
+        Assert.Equal("Betriebsstunden", catalog.Find("/nvme/0/factor/24")!.Name);
+
+        var values = new Dictionary<string, double>();
+        Assert.True(source.Poll(values));
+        Assert.Equal(12_648 * 3600d, values["/nvme/0/factor/24"]);
+        Assert.Equal(145_192, values["/nvme/0/factor/23"]);
+    }
+
+    [Fact]
+    public void The_gpu_roles_go_to_the_card_and_never_to_a_voltage_regulator()
+    {
+        const string apu = "/gpu-amd/0";
+        const string card = "/gpu-amd/1";
+        var apuSensors = new[]
+        {
+            Sensor(apu, "temperature", 4, "GPU VR SoC", "Temperature"), Sensor(apu, "load", 0, "GPU Core", "Load"), Sensor(apu, "power", 0, "GPU Core", "Power"),
+        };
+        var cardSensors = new[]
+        {
+            Sensor(card, "temperature", 0, "GPU Core", "Temperature"), Sensor(card, "temperature", 2, "GPU VR VDDC", "Temperature"),
+            Sensor(card, "temperature", 7, "GPU Hot Spot", "Temperature"), Sensor(card, "load", 0, "GPU Core", "Load"), Sensor(card, "power", 3, "GPU Package", "Power"),
+        };
+
+        // ADL lists the APU's Radeon 610M first: the roles still go to the RX 7800 XT
+        var both = new RawCatalog([new RawHardware(apu, "AMD Radeon(TM) 610M", "GpuAmd"), new RawHardware(card, "AMD Radeon RX 7800 XT", "GpuAmd")],
+            [.. apuSensors, .. cardSensors], 1);
+        var catalog = SensorMapping.Build(both, RoleContext.None, 1).Catalog;
+        Assert.Equal($"{card}/temperature/0", catalog.FindRole(SensorRole.GpuTemperature)!.Key);
+        Assert.Equal($"{card}/load/0", catalog.FindRole(SensorRole.GpuLoad)!.Key);
+        Assert.Equal($"{card}/power/3", catalog.FindRole(SensorRole.GpuPower)!.Key);
+        Assert.Equal("GPU-Spannungswandler SoC", catalog.Find($"{apu}/temperature/4")!.Name);
+
+        // a card whose only temperatures are a voltage regulator and the liquid: no GPU temperature rather than a wrong one
+        var regulatorsOnly = new RawCatalog([new RawHardware(card, "AMD Radeon RX 6900 XT", "GpuAmd")],
+            [Sensor(card, "temperature", 2, "GPU VR VDDC", "Temperature"), Sensor(card, "temperature", 5, "GPU Liquid", "Temperature")], 1);
+        Assert.Null(SensorMapping.Build(regulatorsOnly, RoleContext.None, 1).Catalog.FindRole(SensorRole.GpuTemperature));
+    }
+
+    // ---- The service's state, versions and the actions the settings offer ---------------------------------------------------------------------
+
+    [Fact]
+    public void The_service_says_when_it_cannot_read_and_a_newer_one_is_not_downgraded()
+    {
+        var state = ServiceState.Starting(new ServiceHello(1, "0.1.7-20261203", "2.2.0", true, true, "Die SMBus-Gruppe warf eine Ausnahme."));
+        var hello = SensorProtocol.ParseHello(SensorProtocol.Answer(SensorProtocol.HelloRequest("1.0.0"), state).Answer);
+        Assert.Equal("Die SMBus-Gruppe warf eine Ausnahme.", hello.Error);
+        Assert.Equal("Die SMBus-Gruppe warf eine Ausnahme.", SensorProtocol.ParseValues(SensorProtocol.Answer(SensorProtocol.PollRequest(), state).Answer).Error);
+        var failing = SensorServiceManager.Describe(new SensorServiceFacts(ServiceRunState.Running, ServiceAvailability.Connected, hello, "0.1.7-20261203", new Version(2, 2, 0), false));
+        Assert.Contains("nicht lesen", failing.Message);
+
+        Assert.True(Assert.Throws<SensorProtocolException>(() => SensorProtocol.ParseHello("{\"v\":2,\"type\":\"error\",\"message\":\"protocol\"}")).IsServiceNewer);
+        Assert.False(Assert.Throws<SensorProtocolException>(() => SensorProtocol.ParseHello("{\"v\":0,\"type\":\"hello\"}")).IsServiceNewer);
+
+        Assert.Equal(42, SensorServiceManager.BuildNumberOf("0.1.42-20261202"));
+        Assert.Equal(43, SensorServiceManager.BuildNumberOf("nightly-43-20261202"));
+        Assert.Null(SensorServiceManager.BuildNumberOf("local-20261202"));
+        Assert.Null(SensorServiceManager.BuildNumberOf(null));
+        Assert.True(SensorServiceManager.CompareVersions("0.1.41-20261201", "nightly-43-20261202") < 0);
+        Assert.True(SensorServiceManager.CompareVersions("0.1.45-20261210", "0.1.44-20261209") > 0);
+        Assert.Equal(0, SensorServiceManager.CompareVersions("local-20261202", "local-20261202"));
+        Assert.Null(SensorServiceManager.CompareVersions("local-20261201", "0.1.44-20261209"));
+
+        AppInfo.Pin("0.1.44-20261209", "release", 44);
+        try
+        {
+            SensorServiceStatus Running(string version) => SensorServiceManager.Describe(new SensorServiceFacts(ServiceRunState.Running,
+                ServiceAvailability.Connected, new ServiceHello(1, version, "2.2.0", true, true), version, new Version(2, 2, 0), true));
+            Assert.Equal((true, true), (Running("0.1.40-20261101").IsUpdateAvailable, Running("0.1.40-20261101").CanUpdate));
+            Assert.Equal((false, false), (Running("0.1.50-20261220").IsUpdateAvailable, Running("0.1.50-20261220").CanUpdate));
+
+            // another account's newer ThixSense speaks a newer protocol: "ThixSense aktualisieren", no update button
+            var newer = SensorServiceManager.Describe(new SensorServiceFacts(ServiceRunState.Running, ServiceAvailability.Newer, null, "0.1.60-20270101", null, false));
+            Assert.Equal((SensorServiceState.Newer, false, true), (newer.Service, newer.CanUpdate, newer.CanRemove));
+            Assert.Contains("ThixSense aktualisieren", newer.Message);
+
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            // the elevated side never puts an older program over a newer service: it only starts it
+            var machine = new FakeMachine { PawnIo = new Version(2, 2, 0), Service = ServiceRunState.Stopped, ServiceVersion = "0.1.50-20261220" };
+            SensorServiceManager.MachineForTests = machine;
+            var kept = SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.UpdateSensorService));
+            Assert.True(kept.Success, kept.Message);
+            Assert.True(kept.NeedsAttention);
+            Assert.Contains("neuer", kept.Message);
+            Assert.DoesNotContain(machine.Calls, call => call.StartsWith("copy", StringComparison.Ordinal));
+            Assert.Equal(["start"], _programs.Select(program => program.Arguments[0]));
+
+            _programs.Clear();
+            machine.ServiceVersion = "0.1.40-20261101";
+            Assert.True(SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.UpdateSensorService)).Success);
+            Assert.Contains(machine.Calls, call => call.StartsWith("copy", StringComparison.Ordinal));
+        }
+        finally
+        {
+            AppInfo.Pin(null);
+        }
+    }
+
+    [Fact]
+    public void The_settings_offer_only_the_actions_that_apply()
+    {
+        var hello = new ServiceHello(1, AppInfo.Version, null, PawnIoLoaded: false, Elevated: true);
+        SensorServiceStatus Status(ServiceRunState state, ServiceAvailability? answer, Version? pawnIo, bool ours, string? version = null) =>
+            SensorServiceManager.Describe(new SensorServiceFacts(state, answer, answer == ServiceAvailability.Connected ? hello : null, version, pawnIo, ours));
+
+        var nothing = Status(ServiceRunState.NotInstalled, null, null, false);
+        Assert.Equal((true, false, false, false, false), (nothing.CanInstall, nothing.CanUpdate, nothing.CanRemove, nothing.CanInstallDriver, nothing.CanRemoveDriver));
+
+        // PawnIO left over: offered for removal only when ThixSense installed it
+        Assert.True(Status(ServiceRunState.NotInstalled, null, new Version(2, 2, 0), ours: true).CanRemoveDriver);
+        Assert.False(Status(ServiceRunState.NotInstalled, null, new Version(2, 2, 0), ours: false).CanRemoveDriver);
+
+        // running without PawnIO: "PawnIO einrichten" (the hint of the source sends the user there)
+        var withoutDriver = Status(ServiceRunState.Running, ServiceAvailability.Connected, null, false, AppInfo.Version);
+        Assert.Equal((false, false, true, true, false),
+            (withoutDriver.CanInstall, withoutDriver.CanUpdate, withoutDriver.CanRemove, withoutDriver.CanInstallDriver, withoutDriver.CanRemoveDriver));
+
+        // stopped (its restarts used up, or stopped by hand): "Aktualisieren" starts it again; an older protocol too
+        Assert.True(Status(ServiceRunState.Stopped, null, new Version(2, 2, 0), true, AppInfo.Version).CanUpdate);
+        Assert.True(Status(ServiceRunState.Running, ServiceAvailability.Outdated, new Version(2, 2, 0), true).CanUpdate);
+        Assert.False(Status(ServiceRunState.Running, ServiceAvailability.Outdated, new Version(2, 2, 0), true).CanRemoveDriver);
+    }
+
+    // ---- The elevated jobs: folders, timeouts, the uninstall -----------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_folders_are_checked_before_anything_is_downloaded_copied_or_started()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // someone could rename or replace in %ProgramFiles%\ThixSense: nothing runs there
+        var machine = new FakeMachine { Download = Encoding.ASCII.GetBytes("setup"), Service = ServiceRunState.Running };
+        machine.UserWritable.Add(Path.GetDirectoryName(SensorServiceManager.ServiceFolder)!);
+        SensorServiceManager.MachineForTests = machine;
+        foreach (var kind in new[] { ElevatedJobKind.InstallSensorService, ElevatedJobKind.UpdateSensorService, ElevatedJobKind.InstallPawnIo })
+        {
+            var refused = SensorServiceManager.RunElevated(new ElevatedJob(kind));
+            Assert.False(refused.Success);
+            Assert.Contains("nur für Administratoren", refused.Message);
+        }
+
+        Assert.DoesNotContain(machine.Calls, call => call.StartsWith("download", StringComparison.Ordinal) || call.StartsWith("copy", StringComparison.Ordinal) || call == "wait");
+        Assert.Empty(_programs);
+        Assert.Equal([SensorServiceManager.ServiceFolder, Path.GetDirectoryName(SensorServiceManager.ServiceFolder)!, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)],
+            SensorServiceManager.GuardedFolders);
+    }
+
+    [Fact]
+    public void A_program_that_hangs_or_an_unexpected_error_still_gives_a_result()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // sc.exe past its time (ProcessRunner ends it and throws)
+        var machine = new FakeMachine { PawnIo = new Version(2, 2, 0) };
+        SensorServiceManager.MachineForTests = machine;
+        ProcessRunner.ForTests = (_, arguments) => arguments[0] == "start" ? throw new TaskCanceledException() : new ProcessResult(0, "", "");
+        var installed = SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.InstallSensorService));
+        Assert.False(installed.Success);
+        Assert.Contains("rechtzeitig", installed.Message);
+
+        // the PawnIO setup past its 5 minutes
+        var fake = Encoding.ASCII.GetBytes("not the PawnIO setup");
+        machine.PawnIo = null;
+        machine.Download = fake;
+        SensorServiceManager.PawnIoReleaseForTests = PawnIoRelease.Pinned with { Sha256 = Convert.ToHexStringLower(SHA256.HashData(fake)), Size = fake.Length };
+        ProcessRunner.ForTests = (file, _) => file.EndsWith("PawnIO_setup.exe", StringComparison.Ordinal) ? throw new OperationCanceledException() : new ProcessResult(0, "", "");
+        var driver = SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.InstallPawnIo));
+        Assert.False(driver.Success);
+        Assert.Contains("5 Minuten", driver.Message);
+
+        // anything else the elevated host did not expect: the result file says why (never only "ended without an answer")
+        ProcessRunner.ForTests = (_, _) => new ProcessResult(0, "", "");
+        machine.PawnIo = new Version(2, 2, 0);
+        machine.CopyThrows = new NotSupportedException("Das Dateisystem kann das nicht.");
+        ElevationService.IsElevatedForTests = () => true;
+        var json = JsonSerializer.Serialize(new ElevatedJob(ElevatedJobKind.InstallSensorService), SenseStore.Json);
+        var jobFile = Path.Combine(_data.Folder, "elevated-crash.json");
+        File.WriteAllText(jobFile, json);
+        Assert.Equal(1, ElevationService.RunHost(jobFile, ElevationService.HashOf(json)));
+        Assert.Contains("Dateisystem", File.ReadAllText(Path.Combine(_data.Folder, "elevated-crash.result.json")));
+    }
+
+    [Fact]
+    public async Task The_uninstall_job_removes_the_service_its_folders_thixsenses_pawnio_and_its_key()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var machine = new FakeMachine
+        {
+            PawnIo = new Version(2, 2, 0), IsPawnIoOurs = true, Service = ServiceRunState.Running,
+            UninstallString = "\"C:\\Program Files\\PawnIO\\uninstall.exe\" -uninstall",
+        };
+        SensorServiceManager.MachineForTests = machine;
+        var result = SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.UninstallSensorService));
+        Assert.True(result.Success, result.Message);
+        Assert.Contains("PawnIO ist entfernt", result.Message);
+        // the service is not started again around PawnIO's uninstaller: it is gone
+        Assert.Equal(["sc.exe stop", "sc.exe delete", "uninstall.exe -uninstall -silent"],
+            _programs.Select(program => $"{Path.GetFileName(program.File)} {string.Join(' ', program.Arguments.Where(argument => argument != "ThixSense.Sensors"))}"));
+        Assert.Equal([$"rmdir {SensorServiceManager.ServiceFolder}", $"rmdir-if-empty {Path.GetDirectoryName(SensorServiceManager.ServiceFolder)}", "delete-key"],
+            machine.Calls.Where(call => call != "wait"));
+        Assert.False(machine.IsPawnIoOurs);
+
+        // another program's PawnIO stays; ThixSense's key goes
+        _programs.Clear();
+        machine.Calls.Clear();
+        machine.IsPawnIoOurs = false;
+        machine.Service = ServiceRunState.NotInstalled;
+        Assert.Equal("Der Sensordienst ist entfernt.", SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.UninstallSensorService)).Message);
+        Assert.DoesNotContain(_programs, program => program.File.EndsWith("uninstall.exe", StringComparison.Ordinal));
+        Assert.Contains("delete-key", machine.Calls);
+
+        // ThixSense's PawnIO that does not go keeps the marker (a later ThixSense still offers to remove it)
+        machine.Calls.Clear();
+        machine.IsPawnIoOurs = true;
+        _exitCodes = (file, _) => file.EndsWith("uninstall.exe", StringComparison.Ordinal) ? 1603 : 0;
+        var failed = SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.UninstallSensorService));
+        Assert.False(failed.Success);
+        Assert.Contains("1603", failed.Message);
+        Assert.DoesNotContain("delete-key", machine.Calls);
+        Assert.True(machine.IsPawnIoOurs);
+
+        // the policy DisableSensorService forbids installing, never removing
+        AccessPolicy.UsePolicyReaderForTests(name => name == "DisableSensorService");
+        Assert.False(ElevationService.Installs(ElevatedJobKind.UninstallSensorService));
+        Assert.Equal("Test", (await ElevationService.RunAsync(new ElevatedJob(ElevatedJobKind.UninstallSensorService), "ThixSense.exe")).Message);
+        await Assert.ThrowsAsync<BusinessException>(() => ElevationService.RunAsync(new ElevatedJob(ElevatedJobKind.InstallPawnIo), "ThixSense.exe"));
+    }
+
+    [Fact]
+    public async Task Uninstalling_thixsense_asks_once_for_the_service_and_goes_on_when_declined()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var jobs = new List<ElevatedJobKind>();
+        ElevationService.ForTests = job =>
+        {
+            jobs.Add(job.Kind);
+            return new ElevatedResult(true, "Der Sensordienst ist entfernt.");
+        };
+
+        // nothing of the service: no prompt at all
+        SensorServiceManager.FactsForTests = () => new SensorServiceFacts(ServiceRunState.NotInstalled, null, null, null, null, false);
+        Assert.Null(await SensorServiceManager.UninstallAsync("ThixSense.exe"));
+        Assert.Empty(jobs);
+
+        // the service, or only ThixSense's PawnIO: one job
+        SensorServiceManager.FactsForTests = () => new SensorServiceFacts(ServiceRunState.Running, ServiceAvailability.NoAnswer, null, null, new Version(2, 2, 0), true);
+        Assert.True((await SensorServiceManager.UninstallAsync("ThixSense.exe"))!.Success);
+        SensorServiceManager.FactsForTests = () => new SensorServiceFacts(ServiceRunState.NotInstalled, null, null, null, new Version(2, 2, 0), true);
+        Assert.True((await SensorServiceManager.UninstallAsync("ThixSense.exe"))!.Success);
+        Assert.Equal([ElevatedJobKind.UninstallSensorService, ElevatedJobKind.UninstallSensorService], jobs);
+
+        // the UAC prompt declined: a result that says so (the uninstall of the app goes on), never an exception
+        ElevationService.ForTests = null;
+        ElevationService.LauncherForTests = (_, _) => throw new Win32Exception(ElevationService.DeclinedCode);
+        var declined = await SensorServiceManager.UninstallAsync("ThixSense.exe");
+        Assert.False(declined!.Success);
+        Assert.StartsWith("Abgebrochen", declined.Message);
+        Assert.Contains("entfernen", declined.Message);
+    }
+
+    // ---- The service's pipe and the composite source -------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_silent_client_is_ended_and_one_account_cannot_take_every_instance()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        SensorPipeServer.IdleTimeout = TimeSpan.FromMilliseconds(400);
+        SensorPipeServer.ClientsPerAccount = 1;
+        var pipeName = $"ThixSense.Sensors.Test.{Guid.NewGuid():N}";
+        var state = ServiceStateOf(MiniPc(), new Dictionary<string, double> { [$"{Cpu}/load/0"] = 7 });
+        using var stop = new CancellationTokenSource();
+        var server = StartServer(pipeName, () => state, stop.Token);
+
+        using (var first = Connect(pipeName, Environment.ProcessId).Source!)
+        {
+            // a second client of the same account is ended after its first request; the first goes on
+            Assert.Equal(ServiceAvailability.NoAnswer, Connect(pipeName, Environment.ProcessId).Availability);
+            Assert.NotEmpty(first.Discover().Sensors);
+
+            // silent longer than the idle timeout: ended
+            await Task.Delay(1_000);
+            Assert.ThrowsAny<IOException>(() => first.Poll(new Dictionary<string, double>()));
+        }
+
+        // its place is free again
+        using (var again = Connect(pipeName, Environment.ProcessId).Source!)
+        {
+            Assert.NotEmpty(again.Discover().Sensors);
+        }
+
+        stop.Cancel();
+        await server;
+    }
+
+    [Fact]
+    public async Task A_service_that_cannot_read_says_so_and_is_followed_when_it_works_again()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var pipeName = $"ThixSense.Sensors.Test.{Guid.NewGuid():N}";
+        var hello = new ServiceHello(1, "0.1.7-20261203", "2.2.0", true, true, "LibreHardwareMonitor: Zugriff verweigert");
+        var state = ServiceState.Starting(hello);
+        using var stop = new CancellationTokenSource();
+        var server = StartServer(pipeName, () => state, stop.Token);
+
+        using (var source = Connect(pipeName, Environment.ProcessId).Source!)
+        {
+            Assert.Empty(source.Discover().Sensors);
+            Assert.Equal(SourceState.Limited, source.Status.State);
+            Assert.Contains("nicht lesen", source.Status.Message);
+
+            // it opened at the next attempt: the client discovers again and reads everything
+            state = ServiceStateOf(MiniPc(), new Dictionary<string, double> { [$"{Cpu}/load/0"] = 7 });
+            Assert.False(source.Poll(new Dictionary<string, double>()));
+            Assert.Equal(SourceState.Full, source.Status.State);
+            Assert.NotEmpty(source.Discover().Sensors);
+        }
+
+        stop.Cancel();
+        await server;
+    }
+
+    [Fact]
+    public async Task A_later_look_for_the_service_never_holds_up_a_poll()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        WindowsSensors.TakeServiceCheckRequest();
+        using var gate = new ManualResetEventSlim();
+        var looks = 0;
+        long now = 0;
+        Task<ServiceConnection>? pending = null;
+        using var source = new WindowsSensorSource(() => new ScriptedSource(MiniPc(), new Dictionary<string, double>()), () =>
+            {
+                if (Interlocked.Increment(ref looks) == 1)
+                {
+                    return new ServiceConnection(ServiceAvailability.NotRunning);
+                }
+
+                gate.Wait(TimeSpan.FromSeconds(10));
+                return new ServiceConnection(ServiceAvailability.Newer, Detail: "Protokoll 2");
+            },
+            milliseconds: () => now, lookInBackground: connect => pending = Task.Run(connect));
+
+        // the first look waits (the start), a later one runs beside the polls
+        source.Discover();
+        Assert.Equal(1, looks);
+        now += 30_000;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(source.Poll(new Dictionary<string, double>()));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2));
+        Assert.NotNull(pending);
+        Assert.Equal("lokal", source.Status.Message);
+
+        gate.Set();
+        await pending!;
+        source.Poll(new Dictionary<string, double>());
+        Assert.Contains("neuer", source.Status.Message);
+        Assert.Contains("ThixSense aktualisieren", source.Status.Hint);
+    }
+
+    // ---- Failures, hard disks, drives, logs and the summary on ARM (pure) ---------------------------------------------------------------------
+
+    [Fact]
+    public void A_device_that_fails_every_second_is_logged_now_and_then()
+    {
+        var lines = new List<string>();
+        var failures = new RepeatedFailures(lines.Add, lines.Add);
+        Assert.True(failures.Failed("/gpu-nvidia/0", "NVAPI_ERROR"));
+        for (var count = 2; count < RepeatedFailures.Every; count++)
+        {
+            Assert.False(failures.Failed("/gpu-nvidia/0", "NVAPI_ERROR"));
+        }
+
+        Assert.True(failures.Failed("/gpu-nvidia/0", "NVAPI_ERROR"));
+        Assert.True(failures.Failed("/nvme/1", "Das Gerät ist nicht bereit."));
+        Assert.True(failures.Succeeded("/gpu-nvidia/0"));
+        Assert.False(failures.Succeeded("/gpu-nvidia/0"));
+        Assert.True(failures.Failed("/gpu-nvidia/0", "NVAPI_ERROR"));
+        Assert.Equal(5, lines.Count);
+        Assert.Contains("60 times", lines[1]);
+
+        Assert.Equal([1d, 2, 4, 8, 15, 15], Enumerable.Range(1, 6).Select(attempt => RetrySchedule.DelayAfter(attempt).TotalMinutes));
+    }
+
+    [Fact]
+    public void An_idle_or_sleeping_hard_disk_is_not_woken_and_another_drive_is_noticed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var before = new DiskPerformance(1000, 500, 0, 0, 7, 99);
+        Assert.True(HardDiskGuard.ShouldQuery(poweredUp: true, lastAsked: null, now: before, due: true));
+        Assert.False(HardDiskGuard.ShouldQuery(poweredUp: false, lastAsked: null, now: before, due: true));
+        Assert.False(HardDiskGuard.ShouldQuery(poweredUp: true, lastAsked: before, now: before with { IdleTime = 900, QueryTime = 300 }, due: true));
+        Assert.True(HardDiskGuard.ShouldQuery(poweredUp: true, lastAsked: before, now: before with { BytesRead = 4096 }, due: true));
+        Assert.True(HardDiskGuard.ShouldQuery(poweredUp: null, lastAsked: before, now: before with { BytesWritten = 1 }, due: true));
+        Assert.False(HardDiskGuard.ShouldQuery(poweredUp: true, lastAsked: before, now: before with { BytesRead = 4096 }, due: false));
+
+        var usb = new DriveIdentity(1, "Samsung PSSD T7", 7, false, 1_000_204_886_016);
+        Assert.True(DriveSensorReader.IsSameDrive(usb, ("Samsung PSSD T7", 7)));
+        Assert.False(DriveSensorReader.IsSameDrive(usb, ("SanDisk Extreme 55AE", 7)));
+        Assert.False(DriveSensorReader.IsSameDrive(usb, null));
+    }
+
+    [Fact]
+    public void Old_log_files_are_deleted_when_a_new_day_begins()
+    {
+        Directory.CreateDirectory(AppPaths.LogDirectory);
+        var old = Path.Combine(AppPaths.LogDirectory, "thixsense-20261101.log");
+        var recent = Path.Combine(AppPaths.LogDirectory, "thixsense-20261201.log");
+        File.WriteAllText(old, "alt");
+        File.WriteAllText(recent, "neu");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-30));
+        File.SetLastWriteTimeUtc(recent, DateTime.UtcNow.AddDays(-2));
+
+        Log.Info("the first line in this folder");
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(recent));
+    }
+
+    [Fact]
+    public void The_summary_of_an_arm_computer_names_its_own_features_and_its_soc_graphics()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Snapdragon X: ARMv8 with crypto, CRC32, atomics and dot product, virtualization on
+        var present = new HashSet<int> { 21, 29, 30, 31, 34, 43 };
+        Assert.Equal(["NEON", "AES", "SHA", "CRC32", "LSE", "DotProd", "Virtualisierung"], WindowsSystemInfo.ArmFeatures(present.Contains));
+
+        Assert.True(WindowsDevices.IsPhysicalAdapter(@"PCI\VEN_10DE&DEV_2704&SUBSYS_00000000&REV_A1\4&1234"));
+        Assert.True(WindowsDevices.IsPhysicalAdapter(@"ACPI\QCOM0C38\2&DABA3FF&0"));
+        Assert.False(WindowsDevices.IsPhysicalAdapter(@"ROOT\BasicRender\0000"));
+        Assert.False(WindowsDevices.IsPhysicalAdapter(@"SWD\REMOTEDISPLAYENUM\1&2"));
+        Assert.False(WindowsDevices.IsPhysicalAdapter(null));
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------------------------------------------------------
@@ -1037,6 +1631,9 @@ public sealed class WindowsTests : IDisposable
 
     private static ServiceState ServiceStateOf(RawCatalog catalog, Dictionary<string, double> values) =>
         new(new ServiceHello(1, "0.1.7-20261203", "2.2.0", true, true), catalog, values, new DateTimeOffset(2026, 12, 3, 10, 15, 0, TimeSpan.Zero));
+
+    /// <summary>Runs a later look for the service at once (the tests count the looks).</summary>
+    private static Task<ServiceConnection> AtOnce(Func<ServiceConnection> connect) => Task.FromResult(connect());
 
     [SupportedOSPlatform("windows")]
     private static Task StartServer(string pipeName, Func<ServiceState> state, CancellationToken cancellationToken)
@@ -1096,6 +1693,15 @@ public sealed class WindowsTests : IDisposable
 
         public bool CopyFails { get; set; }
 
+        /// <summary>The version of the installed service's program file (null: none).</summary>
+        public string? ServiceVersion { get; set; }
+
+        /// <summary>Folders a user could write.</summary>
+        public HashSet<string> UserWritable { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Thrown by the copy instead of copying (an error nobody expected).</summary>
+        public Exception? CopyThrows { get; set; }
+
         public void CopyOwnProgram(string target)
         {
             if (CopyFails)
@@ -1103,14 +1709,29 @@ public sealed class WindowsTests : IDisposable
                 throw new IOException("Die Datei wird von einem anderen Prozess verwendet.");
             }
 
+            if (CopyThrows is { } unexpected)
+            {
+                throw unexpected;
+            }
+
             Calls.Add($"copy {OwnProgramPath} -> {target}");
         }
 
         public void CreateFolder(string folder) => Calls.Add($"mkdir {folder}");
 
-        public bool IsAdminOnly(string folder) => AdminOnly;
+        public bool IsAdminOnly(string folder) => AdminOnly && !UserWritable.Contains(folder);
 
         public void DeleteFolder(string folder) => Calls.Add($"rmdir {folder}");
+
+        public void DeleteFolderIfEmpty(string folder) => Calls.Add($"rmdir-if-empty {folder}");
+
+        public string? ProgramVersion(string path) => ServiceVersion;
+
+        public void DeleteMachineKey()
+        {
+            Calls.Add("delete-key");
+            IsPawnIoOurs = false;
+        }
 
         public void DeleteFile(string path)
         {
