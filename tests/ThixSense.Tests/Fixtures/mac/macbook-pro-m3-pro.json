@@ -1,0 +1,179 @@
+{
+  "SPDisplaysDataType" : [
+    {
+      "_name" : "Apple M3 Pro",
+      "spdisplays_mtlgpufamilysupport" : "spdisplays_metal3",
+      "spdisplays_ndrvs" : [
+        {
+          "_name" : "Color LCD",
+          "_spdisplays_display-product-id" : "a050",
+          "_spdisplays_display-serial-number" : "fd626d62",
+          "_spdisplays_display-vendor-id" : "610",
+          "_spdisplays_display-week" : "0",
+          "_spdisplays_display-year" : "0",
+          "_spdisplays_displayID" : "1",
+          "_spdisplays_pixels" : "3024 x 1964",
+          "_spdisplays_resolution" : "1512 x 982 @ 120.00Hz",
+          "spdisplays_ambient_brightness" : "spdisplays_yes",
+          "spdisplays_connection_type" : "spdisplays_internal",
+          "spdisplays_display_type" : "spdisplays_built-in-liquid-retina-xdr",
+          "spdisplays_main" : "spdisplays_yes",
+          "spdisplays_mirror" : "spdisplays_off",
+          "spdisplays_online" : "spdisplays_yes",
+          "spdisplays_pixelresolution" : "spdisplays_3024x1964Retina",
+          "spdisplays_resolution" : "1512 x 982 @ 120.00Hz"
+        }
+      ],
+      "spdisplays_vendor" : "sppci_vendor_Apple",
+      "sppci_bus" : "spdisplays_builtin",
+      "sppci_cores" : "18",
+      "sppci_device_type" : "spdisplays_gpu",
+      "sppci_model" : "Apple M3 Pro"
+    }
+  ],
+  "SPHardwareDataType" : [
+    {
+      "_name" : "hardware_overview",
+      "activation_lock_status" : "activation_lock_disabled",
+      "boot_rom_version" : "11881.121.1",
+      "chip_type" : "Apple M3 Pro",
+      "machine_model" : "Mac15,6",
+      "machine_name" : "MacBook Pro",
+      "model_number" : "MRX33D/A",
+      "number_processors" : "proc 12:6:6",
+      "os_loader_version" : "11881.121.1",
+      "physical_memory" : "18 GB",
+      "platform_UUID" : "6A1E0F0E-FAKE-UUID-0000-ANNAMACBOOK0",
+      "provisioning_UDID" : "00006030-FAKEUDID0000ANNA",
+      "serial_number" : "FAKESERIAL01"
+    }
+  ],
+  "SPMemoryDataType" : [
+    {
+      "SPMemoryDataType" : "18 GB",
+      "dimm_manufacturer" : "Micron",
+      "dimm_type" : "LPDDR5"
+    }
+  ],
+  "SPNVMeDataType" : [
+    {
+      "_items" : [
+        {
+          "_name" : "APPLE SSD AP0512Z",
+          "bsd_name" : "disk0",
+          "detachable_drive" : "no",
+          "device_model" : "APPLE SSD AP0512Z",
+          "device_revision" : "874.120.",
+          "device_serial" : "FAKEDRIVE0001",
+          "partition_map_type" : "guid_partition_map_type",
+          "removable_media" : "no",
+          "size" : "500,28 GB",
+          "size_in_bytes" : 500277790720,
+          "smart_status" : "Verified",
+          "spnvme_trim_support" : "Yes",
+          "volumes" : [
+            {
+              "_name" : "Annas Daten",
+              "bsd_name" : "disk3s5",
+              "mount_point" : "/System/Volumes/Data",
+              "size" : "494,38 GB"
+            }
+          ]
+        }
+      ],
+      "_name" : "Apple SSD Controller"
+    }
+  ],
+  "SPNetworkDataType" : [
+    {
+      "_name" : "WLAN",
+      "DNS" : {
+        "ServerAddresses" : [
+          "192.168.178.1"
+        ]
+      },
+      "Ethernet" : {
+        "MAC Address" : "aa:bb:cc:dd:ee:01",
+        "MediaOptions" : [ ],
+        "MediaSubType" : "autoselect"
+      },
+      "IPv4" : {
+        "Addresses" : [
+          "192.168.178.42"
+        ],
+        "ConfigMethod" : "DHCP",
+        "InterfaceName" : "en0",
+        "Router" : "192.168.178.1",
+        "SubnetMasks" : [
+          "255.255.255.0"
+        ]
+      },
+      "IPv6" : {
+        "ConfigMethod" : "Automatic"
+      },
+      "hardware" : "AirPort",
+      "interface" : "en0",
+      "ip_address" : [
+        "192.168.178.42"
+      ],
+      "spnetwork_service_order" : 0,
+      "type" : "AirPort"
+    },
+    {
+      "_name" : "Thunderbolt Bridge",
+      "Ethernet" : {
+        "MAC Address" : "aa:bb:cc:dd:ee:02"
+      },
+      "IPv4" : {
+        "ConfigMethod" : "DHCP"
+      },
+      "IPv6" : {
+        "ConfigMethod" : "Automatic"
+      },
+      "hardware" : "Bridge",
+      "interface" : "bridge0",
+      "spnetwork_service_order" : 1,
+      "type" : "Bridge"
+    }
+  ],
+  "SPPowerDataType" : [
+    {
+      "_name" : "spbattery_information",
+      "sppower_battery_charge_info" : {
+        "sppower_battery_at_warn_level" : "FALSE",
+        "sppower_battery_fully_charged" : "FALSE",
+        "sppower_battery_is_charging" : "FALSE",
+        "sppower_battery_state_of_charge" : 81
+      },
+      "sppower_battery_health_info" : {
+        "sppower_battery_cycle_count" : 212,
+        "sppower_battery_health" : "Good",
+        "sppower_battery_health_maximum_capacity" : "93 %"
+      },
+      "sppower_battery_model_info" : {
+        "sppower_battery_cell_revision" : "2715",
+        "sppower_battery_device_name" : "bq40z651",
+        "sppower_battery_firmware_version" : "0d00",
+        "sppower_battery_hardware_revision" : "0100",
+        "sppower_battery_serial_number" : "FAKEBATTERY01"
+      }
+    },
+    {
+      "_name" : "sppower_ac_charger_information",
+      "sppower_battery_charger_connected" : "FALSE",
+      "sppower_battery_is_charging" : "FALSE"
+    },
+    {
+      "_name" : "sppower_information",
+      "AC Power" : {
+        "Display Sleep Timer" : 10,
+        "System Sleep Timer" : 1
+      },
+      "Battery Power" : {
+        "Display Sleep Timer" : 2,
+        "System Sleep Timer" : 1
+      }
+    }
+  ],
+  "SPSerialATADataType" : [ ]
+}
