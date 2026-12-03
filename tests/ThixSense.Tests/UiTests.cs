@@ -195,7 +195,27 @@ public sealed class UiTests
     {
         using var data = new TestData();
         var folder = Path.Combine(data.Folder, "snapshot");
-        var report = Snapshot.Render(folder);
+
+        // the pictures never ask this machine's sensor service: the snapshot pins its own facts (and gives the test's back afterwards)
+        var askedMachine = false;
+        Func<SensorServiceFacts> machine = () =>
+        {
+            askedMachine = true;
+            return new SensorServiceFacts(Core.Sensors.Windows.Native.ServiceRunState.Running, null, null, "9.9.9", null, PawnIoOurs: false);
+        };
+        SensorServiceManager.FactsForTests = machine;
+        SnapshotReport report;
+        try
+        {
+            report = Snapshot.Render(folder);
+        }
+        finally
+        {
+            Assert.Same(machine, SensorServiceManager.FactsForTests);
+            SensorServiceManager.FactsForTests = null;
+        }
+
+        Assert.False(askedMachine);
 
         // Every picture is written – only the setup assistant is left out where it does not exist (macOS).
         Assert.Equal(Snapshot.FileNames.Order(), report.Written.Concat(report.Skipped.Select(skipped => skipped.File)).Order());
