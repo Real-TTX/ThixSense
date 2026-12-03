@@ -236,7 +236,7 @@ internal static unsafe class MacNative
     [DllImport(SystemLibrary, ExactSpelling = true)]
     public static extern int sysctl(int* name, uint nameLength, void* oldValue, nuint* oldLength, void* newValue, nuint newLength);
 
-    /// <summary>The legacy export of libsyscall (mach_legacy.c); no new port right.</summary>
+    /// <summary>The legacy function export of libsyscall (mach_legacy.c); no new port right. <see cref="TaskSelf"/> prefers the global.</summary>
     [DllImport(SystemLibrary, ExactSpelling = true)]
     public static extern uint mach_task_self();
 
@@ -255,6 +255,16 @@ internal static unsafe class MacNative
 
     [DllImport(SystemLibrary, ExactSpelling = true)]
     public static extern int vm_deallocate(uint task, nuint address, nuint size);
+
+    /// <summary>
+    /// The task port of this process: the global <c>mach_task_self_</c> the header macro reads (set by libSystem at start), else the legacy function.
+    /// Neither makes a new port right.
+    /// </summary>
+    public static uint TaskSelf()
+    {
+        var global = DataExport(SystemLibrary, "mach_task_self_");
+        return global != 0 && *(uint*)global is var port and not 0 ? port : mach_task_self();
+    }
 
     // ---- availability -----------------------------------------------------------------------------------------------------
 

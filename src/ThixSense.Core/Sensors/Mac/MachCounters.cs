@@ -41,7 +41,7 @@ internal static unsafe class MachCounters
         finally
         {
             // the kernel put the array into this address space: it is given back on every call, or every poll leaks it
-            MacNative.vm_deallocate(MacNative.mach_task_self(), (nuint)info, infoCount * (nuint)sizeof(int));
+            MacNative.vm_deallocate(MacNative.TaskSelf(), (nuint)info, infoCount * (nuint)sizeof(int));
         }
     }
 

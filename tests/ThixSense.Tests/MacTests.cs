@@ -8,6 +8,7 @@ using ThixSense.Core.Models;
 using ThixSense.Core.Sensors.Mac;
 using ThixSense.Core.SystemInfo;
 using ThixSense.Core.SystemInfo.Mac;
+using Xunit.Abstractions;
 
 namespace ThixSense.Tests;
 
@@ -22,6 +23,9 @@ public sealed class MacTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
 
     private readonly TestData _data = new();
+    private readonly ITestOutputHelper _output;
+
+    public MacTests(ITestOutputHelper output) => _output = output;
 
     public void Dispose() => _data.Dispose();
 
@@ -553,6 +557,10 @@ public sealed class MacTests : IDisposable
         Assert.Equal(100, intel.LoadPercent);
         Assert.Null(intel.Temperature); // 0 = no sensor
         Assert.Equal("Grafik", intel.DisplayName("", isAppleSilicon: false));
+        Assert.True(GpuSample.IsModelIdentifier("Mac15,6"));
+        Assert.True(GpuSample.IsModelIdentifier("MacBookPro16,1"));
+        Assert.False(GpuSample.IsModelIdentifier("AMD Radeon Pro 5500M"));
+        Assert.False(GpuSample.IsModelIdentifier("Apple M3 Pro"));
     }
 
     // ---- The catalog: hardware, order, roles, status ----------------------------------------------------------------------
@@ -755,6 +763,16 @@ public sealed class MacTests : IDisposable
     public void An_m3_pro_macbook_pro_becomes_its_summary()
     {
         var profile = SystemProfilerParser.TryParse(Fixture("macbook-pro-m3-pro.json"));
+        Assert.NotNull(profile);
+        Assert.Equal(new MacHardwareProfile("MacBook Pro", "Mac15,6", "Apple M3 Pro", null, null, null, null, null, null, 18L << 30, "11881.121.1"),
+            profile.Hardware); // "proc 12:6:6" is no core count
+        Assert.Equal(new MacPowerProfile(212, "Good", 93, 81, false, null), profile.Power);
+        Assert.Equal([new MacNetworkService("WLAN", "en0", "AirPort", true, 0, null), new MacNetworkService("Thunderbolt Bridge", "bridge0", "Bridge", false, 1, null)],
+            profile.Network);
+        Assert.Equal((true, true), (profile.Gpus[0].Displays[0].IsMain, profile.Gpus[0].Displays[0].IsInternal));
+        Assert.Equal(("disk0", false), (profile.Drives[0].BsdName, profile.Drives[0].IsRemovable));
+        Assert.Equal(("Micron", null), (profile.Memory?.Manufacturer, profile.Memory?.IsUpgradeable));
+
         var facts = new MacSystemFacts
         {
             ChipName = "Apple M3 Pro", IsAppleSilicon = true, ModelIdentifier = "Mac15,6", OsVersion = "15.5", OsBuild = "24F74", PhysicalCores = 12,
@@ -789,6 +807,14 @@ public sealed class MacTests : IDisposable
     public void An_intel_imac_becomes_its_summary()
     {
         var profile = SystemProfilerParser.TryParse(Fixture("imac-intel-2019.json"));
+        Assert.NotNull(profile);
+        Assert.Equal(new MacHardwareProfile("iMac", "iMac19,1", null, "6-Core Intel Core i5", 3700, 6, 1, 256, 9216, 16L << 30, "2075.100.3.0.3"),
+            profile.Hardware);
+        Assert.Equal((true, 2), (profile.Memory?.IsUpgradeable, profile.Memory?.Modules.Count));
+        Assert.Equal([false, false], profile.Drives.Select(drive => drive.IsRemovable));
+        Assert.Null(profile.Power);
+        Assert.Equal((false, false), (profile.Gpus[0].Displays[1].IsMain, profile.Gpus[0].Displays[1].IsInternal));
+
         var facts = new MacSystemFacts
         {
             ChipName = "Intel(R) Core(TM) i5-9600K CPU @ 3.70GHz", ModelIdentifier = "iMac19,1", OsVersion = "15.5", OsBuild = "24F74",
@@ -997,6 +1023,8 @@ public sealed class MacTests : IDisposable
         Thread.Sleep(300);
         var second = new Dictionary<string, double>();
         source.Poll(second);
+        var areas = string.Join(", ", catalog.Sensors.GroupBy(sensor => sensor.Key.Split('/')[0]).Select(group => $"{group.Key} {group.Count()}"));
+        _output.WriteLine($"{source.Status.State}: {source.Status.Message} – {catalog.Sensors.Count} sensors ({areas}), {second.Count} values");
 
         Assert.Equal(catalog.Sensors.Count == 0, source.Status.State == SourceState.Unavailable); // never Full with zero sensors
         Assert.Contains(catalog.Sensors, sensor => sensor.Key == "mach/cpu/load/total"); // Mach works everywhere, also in a VM

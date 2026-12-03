@@ -7,6 +7,10 @@ internal sealed record GpuSample(int Index, string? Model, int? CoreCount, doubl
     double? MemoryUsedBytes, double? MemoryLoadPercent, double? Temperature, double? FanPercent, double? CoreClockMhz, double? MemoryClockMhz,
     double? PowerWatts)
 {
+    /// <summary>A Mac's model identifier ("Mac15,6", "MacBookPro16,1", "iMac19,1") – not the name of a GPU.</summary>
+    public static bool IsModelIdentifier(string text) =>
+        text.Contains(',', StringComparison.Ordinal) && !text.Contains(' ', StringComparison.Ordinal) && char.IsAsciiDigit(text[^1]);
+
     /// <summary>The name of its hardware: "Apple M3 Pro GPU (18 Kerne)", "AMD Radeon Pro 5500 XT", "Grafik".</summary>
     public string DisplayName(string chipName, bool isAppleSilicon)
     {
@@ -89,14 +93,17 @@ internal static class GpuStatisticsReader
         return result;
     }
 
-    /// <summary>"model" of the accelerator or its PCI provider (a CFData "AMD Radeon Pro 5500M\0" or a CFString), or null.</summary>
+    /// <summary>
+    /// "model" of the accelerator or its PCI provider (a CFData "AMD Radeon Pro 5500M\0" or a CFString), or null. The search through the providers
+    /// may reach the platform expert, whose "model" is the Mac's identifier ("Mac15,6"): that is no GPU name.
+    /// </summary>
     private static string? Model(uint entry)
     {
         var value = IORegistry.SearchProperty(entry, "model", parents: true);
         try
         {
             var text = CoreFoundation.ToTextOrDataText(value)?.Trim();
-            return string.IsNullOrEmpty(text) ? null : text;
+            return string.IsNullOrEmpty(text) || GpuSample.IsModelIdentifier(text) ? null : text;
         }
         finally
         {

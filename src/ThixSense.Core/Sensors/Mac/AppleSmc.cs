@@ -58,7 +58,7 @@ internal sealed unsafe class AppleSmc : IDisposable
     {
         AppleSmc? chosen = null;
         var chosenIsEndpoint = false;
-        var task = MacNative.mach_task_self();
+        var task = MacNative.TaskSelf();
         IORegistry.ForEachService("AppleSMC", entry =>
         {
             var isEndpoint = IORegistry.Name(entry) == "AppleSMCKeysEndpoint";
