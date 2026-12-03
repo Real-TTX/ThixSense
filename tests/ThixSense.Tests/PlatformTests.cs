@@ -21,6 +21,7 @@ public sealed class PlatformTests : IDisposable
         AutostartService.UseLaunchAgentFolderForTests(null);
         AutostartService.UseInMemoryEntry(null);
         InstallerOptions.UseConfigForTests(null);
+        AppInfo.Pin(null);
         _data.Dispose();
     }
 
@@ -192,6 +193,70 @@ public sealed class PlatformTests : IDisposable
         AccessPolicy.UsePolicyReaderForTests(name => name == "DisableUpdates");
         Assert.False(UpdateService.CanUpdate);
         await Assert.ThrowsAsync<BusinessException>(() => UpdateService.CheckAsync());
+    }
+
+    [Fact]
+    public void A_full_auto_update_waits_while_a_log_runs()
+    {
+        AppInfo.Pin("0.1.49-20261201", "release", 49);
+        var manifest = new UpdateManifest("0.1.50-20261202", "release", 50, "ThixSenseSetup.exe", "AB", DateTimeOffset.UtcNow);
+        Assert.Equal(AutoInstallDecision.Install, UpdateService.DecideAutoInstall(manifest, isWindowInUse: false));
+        Assert.Equal(AutoInstallDecision.WaitWhileWindowInUse, UpdateService.DecideAutoInstall(manifest, isWindowInUse: true));
+
+        // an overnight log in the tray: the update waits until it ends, it never cuts the measurement
+        _data.UseDemo(ticks: 1);
+        LogService.Start(new LogOptions { Name = "Nacht" });
+        Assert.Equal(AutoInstallDecision.WaitWhileLogging, UpdateService.DecideAutoInstall(manifest, isWindowInUse: false));
+        Assert.True(LogService.IsRunning);
+
+        LogService.Stop();
+        Assert.Equal(AutoInstallDecision.Install, UpdateService.DecideAutoInstall(manifest, isWindowInUse: false));
+    }
+
+    [Fact]
+    public void A_version_that_failed_to_install_is_not_installed_again_on_its_own()
+    {
+        AppInfo.Pin("0.1.49-20261201", "release", 49);
+        var manifest = new UpdateManifest("0.1.50-20261202", "release", 50, "ThixSenseSetup.exe", "AB", DateTimeOffset.UtcNow);
+        Assert.False(UpdateService.HasInstallFailed(manifest));
+
+        // handed to the installer – and the old version came back (the bundle could not be swapped, the program file not replaced)
+        UpdateService.RememberHandedOver(manifest);
+        Assert.True(UpdateService.HasInstallFailed(manifest));
+        Assert.Equal(AutoInstallDecision.SkipFailedVersion, UpdateService.DecideAutoInstall(manifest, isWindowInUse: false));
+        var next = manifest with { Version = "0.1.51-20261203", BuildNumber = 51 };
+        Assert.Equal(AutoInstallDecision.Install, UpdateService.DecideAutoInstall(next, isWindowInUse: false)); // the next version tries once
+
+        // the update took: the new version forgets the marker
+        AppInfo.Pin("0.1.50-20261202", "release", 50);
+        Assert.False(UpdateService.HasInstallFailed(manifest));
+        UpdateService.ForgetFinishedInstalls(50);
+        Assert.Empty(Directory.GetFiles(AppPaths.UpdateDirectory, "install-started-*"));
+    }
+
+    [Fact]
+    public void A_mac_bundle_that_cannot_be_swapped_where_it_is_gets_no_update()
+    {
+        static bool Writable(string _) => true;
+        static bool ReadOnly(string _) => false;
+
+        Assert.Null(MacAppBundle.ReplaceBlocker("/Applications/ThixSense.app", Writable));
+        Assert.Null(MacAppBundle.ReplaceBlocker("/Volumes/Extern/Programme/ThixSense.app", Writable)); // a writable external disk is fine
+
+        var diskImage = MacAppBundle.ReplaceBlocker("/Volumes/ThixSense/ThixSense.app", ReadOnly);
+        Assert.Contains("Disk-Image", diskImage);
+        Assert.Contains("in den Programme-Ordner ziehen", diskImage);
+
+        var translocated = MacAppBundle.ReplaceBlocker("/private/var/folders/x1/abc/T/AppTranslocation/0F1E/d/ThixSense.app", Writable);
+        Assert.Contains("App Translocation", translocated);
+        Assert.Contains("in den Programme-Ordner ziehen", translocated);
+
+        Assert.Contains("Administrator", MacAppBundle.ReplaceBlocker("/Applications/ThixSense.app", ReadOnly)); // a standard user
+
+        // the real probe: a folder it may write, and one that is not there
+        Assert.True(MacAppBundle.CanWriteFolder(_data.Folder));
+        Assert.Empty(Directory.GetFiles(_data.Folder, ".thixsense-update-check-*"));
+        Assert.False(MacAppBundle.CanWriteFolder(Path.Combine(_data.Folder, "missing")));
     }
 
     [Fact]

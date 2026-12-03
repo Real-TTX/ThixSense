@@ -250,8 +250,19 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 ### SampleData
 - `DesktopId`, `MacBookId` – the ids of the demo computers. `Create()` – favourites, tray sensors, three alerts, two logs with samples and the MacBook's ComputerEntry (once per data folder; for snapshots, self test, tests).
 
+### UpdateService (OTA updates; scaffolding + the guards of ThixSense)
+- `CanUpdate` – this build looks for updates (release/nightly, not DisableUpdates, Windows or a Mac app bundle). `InstallBlocker` – why this copy cannot replace itself (macOS: `MacAppBundle.ReplaceBlocker`), German with what to do, or null (Windows: always null).
+- `CheckAsync()` → `UpdateCheckResult(IsUpdateAvailable, Message, Manifest?, IsBlocked)`: a newer version that this copy cannot install is `IsBlocked` (not available, `Message` = "Version … ist verfügbar. " + the blocker); it also forgets the install markers of versions this build has reached.
+- `DownloadAndStartInstallerAsync(manifest, progress, ct, showWindowAfter)` – refuses with the blocker before downloading (BusinessException); after the SHA-256 check it writes the marker `updates/install-started-<build>` and hands over (Windows "--update", macOS the replacement script); a failed hand-over removes the marker.
+- `DecideAutoInstall(manifest, isWindowInUse)` → `AutoInstallDecision` Install | WaitWhileLogging (`LogService.IsRunning`: a full auto update never cuts a log) | WaitWhileWindowInUse | SkipFailedVersion (`HasInstallFailed(manifest)`: the marker of that build exists and an older build runs – the installation failed and the old version came back; only an install by hand tries it again).
+- Unchanged: `ManifestFileName`, `WindowsUpdateArgument`, `CheckInterval`, `LastCheck`, `LastResult`, `PlatformKey`, `ReleaseTag`, `ManifestUrl`, `ReleasePageUrl`, `IsNewer`, `PackageFor`, `ShowWindowAfterUpdate`, `TakeShowWindowAfterUpdate`.
+- The app's `UpdateCoordinator` checks 45 s after the start and every 6 h; a full auto update follows `DecideAutoInstall` (waiting: one more look every 10 minutes, only one pending); a blocked or failed version is told once per version and run (notification → Einstellungen › Updates). `InstallAsync` no longer stops the log first: `ExitApplication(forUpdate: true)` ends it cleanly once the installer has started.
+
+### MacAppBundle
+- `Current` (the bundle of this process or null), `ReplaceBlocker(bundle)` – null when the update script can swap the bundle; else the reason: App Translocation (path contains `/AppTranslocation/`), the disk image or a read-only drive (`/Volumes/…` without write access), a folder this account may not write (a standard user and an administrator's /Applications). Each says "ThixSense in den Programme-Ordner ziehen …" (or: an administrator installs it). The probe creates and deletes a file next to the bundle.
+
 ### Unchanged scaffolding
-AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle (setup, autostart, OTA updates) and the infrastructure
+AutostartService, InstallService, InstallerOptions (setup, autostart) and the infrastructure
 (SenseStore, SettingsStore, TokenStore, CloudClient, AppPaths, AppInfo, AppClock, Log, ProblemReports, ProcessRunner) keep their
 interfaces; `AppPaths.DatabaseFile` is `sense.db`, `AppPaths.DefaultSensorLogDirectory` is `<data>/sensor-logs`, `AppPaths.LogDirectory` is the
 diagnostic log of the program.

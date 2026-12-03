@@ -7,14 +7,21 @@ namespace ThixSense;
 /// <summary>
 /// When to look for updates and what to do with one: check shortly after start and every 6 hours (when enabled),
 /// install on its own with "full auto update", otherwise only point to it (tray, settings). A full auto update never restarts ThixSense
-/// under the hands of a person: while the window is open and was used in the last minutes, it waits and tries again later.
+/// under the hands of a person and never cuts a measurement: while a log runs, or the window is open and was used in the last minutes, it
+/// waits and tries again later (<see cref="UpdateService.DecideAutoInstall"/>). A version whose installation failed is not installed again
+/// on its own, and a copy that cannot replace itself (macOS: run from the disk image) is told so once instead of downloading.
 /// </summary>
 internal static class UpdateCoordinator
 {
     private static readonly DispatcherTimer Timer = new() { Interval = UpdateService.CheckInterval };
 
-    /// <summary>How long the window has to be left alone before a full auto update installs while it is open.</summary>
+    /// <summary>How long the window has to be left alone before a full auto update installs while it is open; also the pause between two
+    /// looks while it waits.</summary>
     private static readonly TimeSpan QuietTime = TimeSpan.FromMinutes(10);
+
+    private static bool _isRetryScheduled;
+    private static bool _isInstalling;
+    private static int _toldBuild;
 
     /// <summary>Raised on the UI thread with the newest result.</summary>
     public static event EventHandler<UpdateCheckResult>? Checked;
@@ -42,20 +49,33 @@ internal static class UpdateCoordinator
 
     /// <summary>
     /// Downloads and starts the installation, then ends ThixSense; the update starts it again - with its window when the update was asked
-    /// for there (<paramref name="showWindow"/>) or the window was open, else quietly in the tray. A running log ends cleanly first (its file and
-    /// statistics are complete; "beim Start protokollieren" starts a new one after the update).
+    /// for there (<paramref name="showWindow"/>) or the window was open, else quietly in the tray. A running log ends cleanly only on the way
+    /// out, once the installer has started (its file and statistics are complete): a failed download leaves it running.
     /// </summary>
     public static async Task InstallAsync(UpdateManifest manifest, IProgress<double>? progress = null, bool showWindow = false)
     {
-        LogService.Stop();
-        await UpdateService.DownloadAndStartInstallerAsync(manifest, progress, showWindowAfter: showWindow || App.Instance.IsMainWindowShown);
+        if (_isInstalling)
+        {
+            throw new Core.Models.BusinessException("Das Update wird bereits installiert.");
+        }
+
+        _isInstalling = true;
+        try
+        {
+            await UpdateService.DownloadAndStartInstallerAsync(manifest, progress, showWindowAfter: showWindow || App.Instance.IsMainWindowShown);
+        }
+        finally
+        {
+            _isInstalling = false;
+        }
+
         App.Instance.ExitApplication(forUpdate: true);
     }
 
     private static async Task CheckInBackgroundAsync()
     {
         var settings = SettingsService.Get();
-        if (!settings.CheckForUpdates)
+        if (!settings.CheckForUpdates || _isInstalling)
         {
             return;
         }
@@ -63,19 +83,37 @@ internal static class UpdateCoordinator
         try
         {
             var result = await CheckAsync();
-            if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && settings.InstallUpdatesAutomatically)
+            if (result is { IsBlocked: true, Manifest: { } blocked })
             {
-                if (App.Instance.IsMainWindowShown && App.Instance.MainWindow is { } window && DateTime.UtcNow - window.LastActivity < QuietTime)
-                {
-                    // somebody works in the window: the update waits until it is quiet
-                    Log.Info($"Full auto update: {manifest.Version} waits while the window is in use");
-                    DispatcherTimer.RunOnce(() => _ = CheckInBackgroundAsync(), QuietTime);
-                    return;
-                }
-
-                Log.Info($"Full auto update: installing {manifest.Version}");
-                await InstallAsync(manifest);
+                TellOnce(blocked, "Update nicht möglich", result.Message);
+                return;
             }
+
+            if (result is not { IsUpdateAvailable: true, Manifest: { } manifest } || !settings.InstallUpdatesAutomatically)
+            {
+                return;
+            }
+
+            var isWindowInUse = App.Instance.IsMainWindowShown && App.Instance.MainWindow is { } window && DateTime.UtcNow - window.LastActivity < QuietTime;
+            switch (UpdateService.DecideAutoInstall(manifest, isWindowInUse))
+            {
+                case AutoInstallDecision.SkipFailedVersion:
+                    Log.Info($"Full auto update: {manifest.Version} failed to install before, it is not installed again on its own");
+                    TellOnce(manifest, "Update fehlgeschlagen",
+                        $"ThixSense {manifest.Version} ließ sich nicht installieren und wird nicht von selbst erneut versucht. Erneut versuchen: Einstellungen › Updates.");
+                    return;
+                case AutoInstallDecision.WaitWhileLogging:
+                    Log.Info($"Full auto update: {manifest.Version} waits until the running log ends");
+                    RetryLater();
+                    return;
+                case AutoInstallDecision.WaitWhileWindowInUse:
+                    Log.Info($"Full auto update: {manifest.Version} waits while the window is in use");
+                    RetryLater();
+                    return;
+            }
+
+            Log.Info($"Full auto update: installing {manifest.Version}");
+            await InstallAsync(manifest);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or Core.Models.BusinessException)
         {
@@ -86,5 +124,33 @@ internal static class UpdateCoordinator
             // a timer callback: nothing may escape, but nothing may pass unnoticed either
             Log.Error("Automatic update failed", exception);
         }
+    }
+
+    /// <summary>One more look after <see cref="QuietTime"/> – only one is ever pending (the 6-hour timer would otherwise start another chain).</summary>
+    private static void RetryLater()
+    {
+        if (_isRetryScheduled)
+        {
+            return;
+        }
+
+        _isRetryScheduled = true;
+        DispatcherTimer.RunOnce(() =>
+        {
+            _isRetryScheduled = false;
+            _ = CheckInBackgroundAsync();
+        }, QuietTime);
+    }
+
+    /// <summary>A notification about a version that cannot be installed on its own – once per version and run, never at every check.</summary>
+    private static void TellOnce(UpdateManifest manifest, string title, string text)
+    {
+        if (_toldBuild == manifest.BuildNumber)
+        {
+            return;
+        }
+
+        _toldBuild = manifest.BuildNumber;
+        App.Instance.Notify(title, text, isWarning: true, navigate: window => window.ShowSettings(Pages.SettingsPage.UpdatesTab));
     }
 }
