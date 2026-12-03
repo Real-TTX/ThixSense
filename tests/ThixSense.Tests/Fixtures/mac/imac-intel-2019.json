@@ -1,0 +1,241 @@
+{
+  "SPDisplaysDataType" : [
+    {
+      "_name" : "Radeon Pro 580X",
+      "spdisplays_device-id" : "0x67df",
+      "spdisplays_efi-version" : "01.01.190",
+      "spdisplays_gmux-version" : "",
+      "spdisplays_metalfamily" : "spdisplays_mtlgpufamilymac2",
+      "spdisplays_ndrvs" : [
+        {
+          "_name" : "iMac",
+          "_spdisplays_display-product-id" : "ae22",
+          "_spdisplays_display-serial-number" : "fd626d62",
+          "_spdisplays_display-vendor-id" : "610",
+          "_spdisplays_displayID" : "1",
+          "_spdisplays_pixels" : "5120 x 2880",
+          "_spdisplays_resolution" : "2560 x 1440 @ 60.00Hz",
+          "spdisplays_ambient_brightness" : "spdisplays_no",
+          "spdisplays_connection_type" : "spdisplays_internal",
+          "spdisplays_display_type" : "spdisplays_built-in_retinaLCD",
+          "spdisplays_main" : "spdisplays_yes",
+          "spdisplays_mirror" : "spdisplays_off",
+          "spdisplays_online" : "spdisplays_yes",
+          "spdisplays_pixelresolution" : "spdisplays_5120x2880Retina",
+          "spdisplays_resolution" : "2560 x 1440 @ 60.00Hz"
+        },
+        {
+          "_name" : "DELL U2723QE",
+          "_spdisplays_display-product-id" : "42b8",
+          "_spdisplays_display-serial-number" : "4c4a4b41",
+          "_spdisplays_display-vendor-id" : "10ac",
+          "_spdisplays_display-week" : "18",
+          "_spdisplays_display-year" : "2023",
+          "_spdisplays_displayID" : "2",
+          "_spdisplays_pixels" : "3840 x 2160",
+          "_spdisplays_resolution" : "1920 x 1080 @ 60.00Hz",
+          "spdisplays_connection_type" : "spdisplays_displayport",
+          "spdisplays_main" : "spdisplays_no",
+          "spdisplays_mirror" : "spdisplays_off",
+          "spdisplays_online" : "spdisplays_yes",
+          "spdisplays_pixelresolution" : "spdisplays_3840x2160Retina",
+          "spdisplays_resolution" : "1920 x 1080 @ 60.00Hz"
+        }
+      ],
+      "spdisplays_pcie_width" : "x16",
+      "spdisplays_revision-id" : "0x00c0",
+      "spdisplays_rom-revision" : "113-D0010A-073",
+      "spdisplays_vbios-version" : "113-D0010A-073",
+      "spdisplays_vendor" : "sppci_vendor_amd",
+      "spdisplays_vram" : "8 GB",
+      "sppci_bus" : "spdisplays_pcie_device",
+      "sppci_device_type" : "spdisplays_gpu",
+      "sppci_model" : "Radeon Pro 580X"
+    }
+  ],
+  "SPHardwareDataType" : [
+    {
+      "_name" : "hardware_overview",
+      "boot_rom_version" : "2075.100.3.0.3",
+      "cpu_type" : "6-Core Intel Core i5",
+      "current_processor_speed" : "3,7 GHz",
+      "l2_cache_core" : "256 KB",
+      "l3_cache" : "9 MB",
+      "machine_model" : "iMac19,1",
+      "machine_name" : "iMac",
+      "model_number" : "MRR12D/A",
+      "number_processors" : 6,
+      "packages" : 1,
+      "physical_memory" : "16 GB",
+      "platform_UUID" : "0F1E2D3C-FAKE-UUID-0000-IMACINTEL001",
+      "provisioning_UDID" : "0F1E2D3C-FAKE-UDID-IMACINTEL001",
+      "serial_number" : "FAKESERIAL02"
+    }
+  ],
+  "SPMemoryDataType" : [
+    {
+      "_items" : [
+        {
+          "_name" : "BANK 0/ChannelA-DIMM0",
+          "dimm_manufacturer" : "0x80CE",
+          "dimm_part_number" : "0x4D34373141314B34334342312D43544420202020",
+          "dimm_serial_number" : "0xFAKE0001",
+          "dimm_size" : "8 GB",
+          "dimm_speed" : "2667 MHz",
+          "dimm_status" : "ok",
+          "dimm_type" : "DDR4"
+        },
+        {
+          "_name" : "BANK 0/ChannelA-DIMM1",
+          "dimm_manufacturer" : "Empty",
+          "dimm_part_number" : "Empty",
+          "dimm_serial_number" : "Empty",
+          "dimm_size" : "empty",
+          "dimm_speed" : "Empty",
+          "dimm_status" : "empty",
+          "dimm_type" : "Empty"
+        },
+        {
+          "_name" : "BANK 1/ChannelB-DIMM0",
+          "dimm_manufacturer" : "0x80CE",
+          "dimm_part_number" : "0x4D34373141314B34334342312D43544420202020",
+          "dimm_serial_number" : "0xFAKE0002",
+          "dimm_size" : "8 GB",
+          "dimm_speed" : "2667 MHz",
+          "dimm_status" : "ok",
+          "dimm_type" : "DDR4"
+        },
+        {
+          "_name" : "BANK 1/ChannelB-DIMM1",
+          "dimm_manufacturer" : "Empty",
+          "dimm_part_number" : "Empty",
+          "dimm_serial_number" : "Empty",
+          "dimm_size" : "empty",
+          "dimm_speed" : "Empty",
+          "dimm_status" : "empty",
+          "dimm_type" : "Empty"
+        }
+      ],
+      "_name" : "Memory Slots",
+      "global_ecc_state" : "ecc_disabled",
+      "is_memory_upgradeable" : "Yes"
+    }
+  ],
+  "SPNVMeDataType" : [
+    {
+      "_items" : [
+        {
+          "_name" : "APPLE SSD SM0032L",
+          "bsd_name" : "disk0",
+          "detachable_drive" : "no",
+          "device_model" : "APPLE SSD SM0032L",
+          "device_revision" : "CXS4LA0Q",
+          "device_serial" : "FAKEDRIVE0002",
+          "partition_map_type" : "guid_partition_map_type",
+          "removable_media" : "no",
+          "size" : "28 GB",
+          "size_in_bytes" : 28000000000,
+          "smart_status" : "Verified",
+          "spnvme_linkspeed" : "8.0 GT/s",
+          "spnvme_linkwidth" : "x4",
+          "spnvme_trim_support" : "Yes"
+        }
+      ],
+      "_name" : "Generic SSD Controller"
+    }
+  ],
+  "SPNetworkDataType" : [
+    {
+      "_name" : "Ethernet",
+      "Ethernet" : {
+        "MAC Address" : "aa:bb:cc:dd:ee:03",
+        "MediaOptions" : [
+          "Full Duplex",
+          "flow-control"
+        ],
+        "MediaSubType" : "1000baseT"
+      },
+      "IPv4" : {
+        "Addresses" : [
+          "192.168.178.23"
+        ],
+        "ConfigMethod" : "DHCP",
+        "InterfaceName" : "en0",
+        "Router" : "192.168.178.1"
+      },
+      "hardware" : "Ethernet",
+      "interface" : "en0",
+      "ip_address" : [
+        "192.168.178.23"
+      ],
+      "spnetwork_service_order" : 0,
+      "type" : "Ethernet"
+    },
+    {
+      "_name" : "WLAN",
+      "Ethernet" : {
+        "MAC Address" : "aa:bb:cc:dd:ee:04",
+        "MediaSubType" : "autoselect"
+      },
+      "IPv4" : {
+        "ConfigMethod" : "DHCP"
+      },
+      "hardware" : "AirPort",
+      "interface" : "en1",
+      "spnetwork_service_order" : 1,
+      "type" : "AirPort"
+    },
+    {
+      "_name" : "Thunderbolt Bridge",
+      "IPv4" : {
+        "ConfigMethod" : "DHCP"
+      },
+      "hardware" : "Bridge",
+      "interface" : "bridge0",
+      "spnetwork_service_order" : 2,
+      "type" : "Bridge"
+    }
+  ],
+  "SPPowerDataType" : [
+    {
+      "_name" : "sppower_information",
+      "AC Power" : {
+        "Display Sleep Timer" : 10,
+        "System Sleep Timer" : 0,
+        "Wake On LAN" : "TRUE"
+      }
+    }
+  ],
+  "SPSerialATADataType" : [
+    {
+      "_items" : [
+        {
+          "_name" : "APPLE HDD ST2000DM001",
+          "bsd_name" : "disk1",
+          "detachable_drive" : "no",
+          "device_model" : "APPLE HDD ST2000DM001",
+          "device_revision" : "AQ04",
+          "device_serial" : "FAKEDRIVE0003",
+          "partition_map_type" : "guid_partition_map_type",
+          "removable_media" : "no",
+          "size" : "2 TB",
+          "size_in_bytes" : 2000398934016,
+          "smart_status" : "Verified",
+          "spsata_medium_type" : "Rotational",
+          "spsata_ncq" : "Yes",
+          "spsata_ncq_depth" : "32",
+          "spsata_power_off" : "No",
+          "spsata_removable" : "No",
+          "spsata_rotational_rate" : "7200"
+        }
+      ],
+      "_name" : "Intel 300 Series Chipset SATA Controller",
+      "spsata_linkspeed" : "6 Gigabit",
+      "spsata_negotiatedlinkspeed" : "6 Gigabit",
+      "spsata_physical_interconnect" : "SATA",
+      "spsata_portdescription" : "AHCI Port 0",
+      "spsata_product" : "300 Series Chipset SATA Controller",
+      "spsata_vendor" : "Intel Corporation"
+    }
+  ]
+}
