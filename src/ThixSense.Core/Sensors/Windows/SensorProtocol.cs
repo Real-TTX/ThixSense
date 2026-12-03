@@ -6,8 +6,11 @@ using ThixSense.Core.Business;
 
 namespace ThixSense.Core.Sensors.Windows;
 
-/// <summary>What the sensor service says about itself (its answer to "hello").</summary>
-internal sealed record ServiceHello(int Protocol, string Version, string? PawnIoVersion, bool PawnIoLoaded, bool Elevated);
+/// <summary>
+/// What the sensor service says about itself (its answer to "hello"). <see cref="Error"/>: it cannot read the sensors now (LibreHardwareMonitor
+/// did not open – it tries again); also in every answer to "poll", so a connected client learns when it fails or works again.
+/// </summary>
+internal sealed record ServiceHello(int Protocol, string Version, string? PawnIoVersion, bool PawnIoLoaded, bool Elevated, string? Error = null);
 
 /// <summary>What the sensor service serves: its hello, the catalog and the values of its last poll (immutable; clients only read it).</summary>
 internal sealed record ServiceState(ServiceHello Hello, RawCatalog Catalog, IReadOnlyDictionary<string, double> Values, DateTimeOffset Time)
@@ -15,10 +18,18 @@ internal sealed record ServiceState(ServiceHello Hello, RawCatalog Catalog, IRea
     public static ServiceState Starting(ServiceHello hello) => new(hello, RawCatalog.Empty, new Dictionary<string, double>(), DateTimeOffset.MinValue);
 }
 
-/// <summary>An answer of the sensor service ThixSense cannot use; <see cref="IsVersionMismatch"/>: the service speaks another protocol.</summary>
-internal sealed class SensorProtocolException(string message, bool isVersionMismatch = false) : Exception(message)
+/// <summary>
+/// An answer of the sensor service ThixSense cannot use; <see cref="IsVersionMismatch"/>: the service speaks another protocol,
+/// <see cref="ServerProtocol"/> (-1: unknown) – a higher one than this ThixSense means the service is newer.
+/// </summary>
+internal sealed class SensorProtocolException(string message, bool isVersionMismatch = false, int serverProtocol = -1) : Exception(message)
 {
     public bool IsVersionMismatch { get; } = isVersionMismatch;
+
+    public int ServerProtocol { get; } = serverProtocol;
+
+    /// <summary>The service speaks a newer protocol than this ThixSense (ThixSense needs the update, not the service).</summary>
+    public bool IsServiceNewer => IsVersionMismatch && ServerProtocol > SensorProtocol.Version;
 }
 
 /// <summary>
@@ -29,6 +40,7 @@ internal sealed class SensorProtocolException(string message, bool isVersionMism
 /// → {"v":1,"type":"catalog"}   ← {"v":1,"type":"catalog","catalogVersion":7,"hardware":[{"key","name","type","parent"}],"sensors":[{"key","hardware","name","type","index"}]}
 /// → {"v":1,"type":"poll"}      ← {"v":1,"type":"values","catalogVersion":7,"time":"…","values":{"/amdcpu/0/temperature/2":54.5,…}}
 /// </code>
+/// Hello and values carry "error" while the service cannot read the sensors (an additional field: clients that do not know it ignore it).
 /// Another "v" is answered with {"v":1,"type":"error","message":"protocol"} and the connection ends; the app then reads in its own process and
 /// says "Sensordienst aktualisieren". Pure functions: the server (<see cref="Answer"/>) and the client (Parse…) are tested without a pipe.
 /// </summary>
@@ -104,6 +116,10 @@ internal static class SensorProtocol
         writer.WriteString("pawnIo", hello.PawnIoVersion);
         writer.WriteBoolean("pawnIoLoaded", hello.PawnIoLoaded);
         writer.WriteBoolean("elevated", hello.Elevated);
+        if (hello.Error is not null)
+        {
+            writer.WriteString("error", hello.Error);
+        }
     });
 
     public static string CatalogAnswer(RawCatalog catalog, int protocol = Version) => Write(writer =>
@@ -142,6 +158,11 @@ internal static class SensorProtocol
         Header(writer, protocol, "values");
         writer.WriteNumber("catalogVersion", state.Catalog.Version);
         writer.WriteString("time", state.Time.ToString("O", CultureInfo.InvariantCulture));
+        if (state.Hello.Error is not null)
+        {
+            writer.WriteString("error", state.Hello.Error);
+        }
+
         writer.WriteStartObject("values");
         foreach (var (key, value) in state.Values)
         {
@@ -167,7 +188,7 @@ internal static class SensorProtocol
         var root = document.RootElement;
         return new ServiceHello(Version, String(root, "version") ?? "", String(root, "pawnIo"),
             root.TryGetProperty("pawnIoLoaded", out var loaded) && loaded.ValueKind == JsonValueKind.True,
-            root.TryGetProperty("elevated", out var elevated) && elevated.ValueKind == JsonValueKind.True);
+            root.TryGetProperty("elevated", out var elevated) && elevated.ValueKind == JsonValueKind.True, String(root, "error"));
     }
 
     public static RawCatalog ParseCatalog(string? line)
@@ -196,8 +217,11 @@ internal static class SensorProtocol
         return new RawCatalog(hardware, sensors, CatalogVersionOf(root));
     }
 
-    /// <summary>The values of a poll and the catalog version they belong to (another version than the client knows: discover again).</summary>
-    public static (long CatalogVersion, Dictionary<string, double> Values) ParseValues(string? line)
+    /// <summary>
+    /// The values of a poll, the catalog version they belong to (another version than the client knows: discover again) and the service's error
+    /// (null: it reads).
+    /// </summary>
+    public static (long CatalogVersion, Dictionary<string, double> Values, string? Error) ParseValues(string? line)
     {
         using var document = Open(line, "values");
         var root = document.RootElement;
@@ -213,7 +237,7 @@ internal static class SensorProtocol
             }
         }
 
-        return (CatalogVersionOf(root), values);
+        return (CatalogVersionOf(root), values, String(root, "error"));
     }
 
     /// <summary>Parses an answer and checks its version and type (an "error" answer becomes the exception it means).</summary>
@@ -240,7 +264,7 @@ internal static class SensorProtocol
         if (version != Version || (type == "error" && String(root, "message") == "protocol"))
         {
             document.Dispose();
-            throw new SensorProtocolException($"Der Sensordienst spricht Protokoll {version}, ThixSense {Version}.", isVersionMismatch: true);
+            throw new SensorProtocolException($"Der Sensordienst spricht Protokoll {version}, ThixSense {Version}.", isVersionMismatch: true, serverProtocol: version);
         }
 
         if (type != expectedType)
