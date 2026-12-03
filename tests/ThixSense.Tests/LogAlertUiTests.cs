@@ -123,6 +123,70 @@ public sealed class LogAlertUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void A_threshold_typed_with_the_German_thousands_dot_is_the_number_the_page_shows()
+    {
+        // the way ThixSense writes numbers ("4.812 MHz", "1.250 U/min") is the way they are read back; a decimal point still works
+        foreach (var (text, number) in new[] { ("4.500", 4500d), ("4.500,5", 4500.5), ("1,25", 1.25), ("1.25", 1.25), ("0.500", 0.5), ("−12,5", -12.5), ("1 250", 1250), ("85", 85) })
+        {
+            Assert.True(Ui.TryParseNumber(text, out var value), text);
+            Assert.Equal(number, value, 6);
+        }
+
+        Assert.False(Ui.TryParseNumber("heiß", out _));
+        Assert.False(Ui.TryParseNumber("1,250.5", out _));
+        Assert.True(Ui.TryParseWholeNumber("3.600", out var seconds));
+        Assert.Equal(3600, seconds);
+        Assert.False(Ui.TryParseWholeNumber("1.5", out _));
+
+        using var data = new TestData();
+        data.UseDemo(ticks: 3, start: Start);
+        var window = Open();
+        window.ShowNewAlert();
+        Settle(window);
+        var form = window.AlertsPage.Form;
+        form.RoleBox.SelectedItem = SensorFormat.RoleName(SensorRole.CpuClock);
+        Settle(window);
+        Assert.Equal("MHz", form.UnitText);
+        Type(window, form.NameBox, "Takt zu niedrig");
+        form.ComparisonBox.SelectedIndex = 1;
+        Type(window, form.ThresholdBox, "3.000");
+        Type(window, form.DurationBox, "1.200");
+        Click(form.SaveButton);
+        Settle(window);
+        var rule = Assert.Single(AlertService.List());
+        Assert.Equal((3000d, 1200), (rule.Threshold, rule.DurationSeconds));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Protokoll_starten_is_left_out_of_a_rule_of_this_computer_when_a_policy_forbids_logs()
+    {
+        using var data = new TestData();
+        data.UseDemo(ticks: 3, start: Start);
+        AccessPolicy.UsePolicyReaderForTests(name => name == "DisableLogging");
+        var window = Open();
+        window.ShowNewAlert("demo/gpu/temperature/hotspot");
+        Settle(window);
+        var form = window.AlertsPage.Form;
+        Assert.True(form.BySensor.IsChecked);
+        Assert.False(form.StartLogBox.IsVisible);
+
+        // a rule for every computer may still start a log on the others
+        form.ByRole.IsChecked = true;
+        Settle(window);
+        Assert.True(form.StartLogBox.IsVisible);
+        Assert.Contains("Richtlinie", ToolTip.GetTip(form.StartLogBox) as string);
+
+        // a rule of this computer saves without a log it could never start
+        form.BySensor.IsChecked = true;
+        form.StartLogBox.IsChecked = true;
+        Click(form.SaveButton);
+        Settle(window);
+        Assert.False(Assert.Single(AlertService.List()).StartLog);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_log_is_started_stopped_opened_exported_and_deleted()
     {
         using var data = new TestData();

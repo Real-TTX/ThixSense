@@ -1,4 +1,3 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -186,17 +185,17 @@ public sealed class AlertForm : UserControl
     {
         _message.Hide();
         FormErrors.ShowError(this, null, "");
-        if (!TryNumber(_threshold.Text, out var shown))
+        if (!Ui.TryParseNumber(_threshold.Text, out var shown))
         {
-            return Error(nameof(AlertInput.Threshold), "Bitte eine Zahl angeben, z. B. 85 oder 1,2.");
+            return Error(nameof(AlertInput.Threshold), "Bitte eine Zahl angeben, z. B. 85, 1,2 oder 4.500.");
         }
 
-        if (!int.TryParse((_duration.Text ?? "").Trim(), NumberStyles.Integer, SensorFormat.German, out var duration))
+        if (!Ui.TryParseWholeNumber(_duration.Text, out var duration))
         {
             return Error(nameof(AlertInput.DurationSeconds), "Bitte eine ganze Zahl von Sekunden angeben.");
         }
 
-        if (!int.TryParse((_cooldown.Text ?? "").Trim(), NumberStyles.Integer, SensorFormat.German, out var cooldown))
+        if (!Ui.TryParseWholeNumber(_cooldown.Text, out var cooldown))
         {
             return Error(nameof(AlertInput.CooldownMinutes), "Bitte eine ganze Zahl von Minuten angeben.");
         }
@@ -208,7 +207,7 @@ public sealed class AlertForm : UserControl
             DurationSeconds = duration,
             CooldownMinutes = cooldown,
             Notify = _notify.IsChecked == true,
-            StartLog = _startLog.IsChecked == true,
+            StartLog = _startLog.IsChecked == true && _startLog.IsVisible,
             IsEnabled = _enabled.IsChecked == true,
         };
         if (_bySensor.IsChecked == true)
@@ -293,7 +292,26 @@ public sealed class AlertForm : UserControl
     {
         _role.IsVisible = _byRole.IsChecked == true;
         _sensor.IsVisible = _bySensor.IsChecked == true;
+        UpdateStartLog();
         UpdateUnit();
+    }
+
+    /// <summary>
+    /// "Protokoll starten" where it can take effect (hide what does not apply): a policy that forbids logs on this computer hides it for a rule of
+    /// this computer; a rule for every computer may still start one on the others, which the tooltip says.
+    /// </summary>
+    private void UpdateStartLog()
+    {
+        if (!AccessPolicy.IsLoggingDisabled)
+        {
+            _startLog.IsVisible = true;
+            ToolTip.SetTip(_startLog, null);
+            return;
+        }
+
+        var onlyHere = _bySensor.IsChecked == true || (_rule is { SensorKey.Length: 0 } && _computerId == ComputerService.ThisComputerId);
+        _startLog.IsVisible = !onlyHere;
+        ToolTip.SetTip(_startLog, "Auf diesem Computer verbietet eine Richtlinie Protokolle – die Warnung startet eines nur auf deinen anderen Computern.");
     }
 
     /// <summary>The unit beside the threshold, and the current value of the chosen sensor as the hint.</summary>
@@ -334,17 +352,6 @@ public sealed class AlertForm : UserControl
         _ when snapshot.StatsOf(sensor.Key) is { } stats => Math.Round(Math.Max(Math.Abs(stats.Maximum), Math.Abs(stats.Current)) * 1.25, 2),
         _ => 0,
     };
-
-    private static bool TryNumber(string? text, out double value)
-    {
-        var cleaned = (text ?? "").Trim().Replace(" ", "", StringComparison.Ordinal);
-        if (cleaned.Contains('.') && !cleaned.Contains(','))
-        {
-            cleaned = cleaned.Replace('.', ',');
-        }
-
-        return double.TryParse(cleaned, NumberStyles.Float | NumberStyles.AllowThousands, SensorFormat.German, out value) && double.IsFinite(value);
-    }
 
     private AlertRule? Error(string field, string message)
     {

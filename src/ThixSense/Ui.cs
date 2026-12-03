@@ -13,7 +13,7 @@ namespace ThixSense;
 /// Colours, sizes and named looks are MatDesktop's (<c>control.Use(property, "Mat.TextMuted")</c>,
 /// <c>control.Themed("MatButton.Primary")</c>), icons are <c>MatIcon</c> with the name of the sprite.
 /// </summary>
-internal static class Ui
+internal static partial class Ui
 {
     private static WindowIcon? _appIcon;
     private static Bitmap? _logo;
@@ -153,6 +153,44 @@ internal static class Ui
     /// <summary>"12,5 %".</summary>
     public static string FormatShare(long part, long whole) =>
         whole <= 0 ? "–" : (100.0 * part / whole).ToString(part * 1000 < whole ? "0.0" : "0.#", German) + " %";
+
+    /// <summary>
+    /// A number as a person types it in German (the way ThixSense writes numbers: "4.812 MHz", "1.250 U/min"): the thousands dot ("4.500",
+    /// "1.250,5"), the decimal comma ("1,25") – and a decimal point ("1.25", "0.500"), which many type out of habit: a dot is the thousands dot
+    /// only where it groups three digits ("1.250" is 1250). Spaces and the real minus are fine.
+    /// </summary>
+    public static bool TryParseNumber(string? text, out double value)
+    {
+        var cleaned = CleanNumber(text);
+        if (cleaned.Contains('.') && !cleaned.Contains(',') && !ThousandsGrouped().IsMatch(cleaned))
+        {
+            cleaned = cleaned.Replace('.', ',');
+        }
+
+        return double.TryParse(cleaned, System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands, German, out value)
+               && double.IsFinite(value);
+    }
+
+    /// <summary>A whole number as a person types it in German ("3.600" is 3600; "1.5" is no whole number).</summary>
+    public static bool TryParseWholeNumber(string? text, out int value)
+    {
+        var cleaned = CleanNumber(text);
+        if (cleaned.Contains('.') && !ThousandsGrouped().IsMatch(cleaned))
+        {
+            value = 0;
+            return false;
+        }
+
+        return int.TryParse(cleaned, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands, German, out value);
+    }
+
+    private static string CleanNumber(string? text) =>
+        (text ?? "").Trim().Replace(" ", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)
+        .Replace('−', '-');
+
+    /// <summary>"4.500", "-1.250.000": digits in groups of three after the first (which is not 0).</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^-?[1-9]\d{0,2}(\.\d{3})+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ThousandsGrouped();
 
     /// <summary>"3 Min. 12 s", "45 s".</summary>
     public static string FormatDuration(TimeSpan duration) => duration.TotalSeconds < 60
