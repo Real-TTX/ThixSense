@@ -313,6 +313,40 @@ public sealed class CoreTests : IDisposable
         SensorPreferenceService.SetCompact(new CompactOptions { Columns = 2 });
         Assert.Throws<BusinessException>(() => SensorPreferenceService.SetCompact(new CompactOptions { Columns = 4 }));
 
+        // two sensors in the tray belong to hardware that is gone (a swapped graphics card): they no longer block the tray
+        foreach (var key in new[] { "demo/cpu/load/total", "demo/gpu/load/core" })
+        {
+            SensorPreferenceService.Set(key, SensorPreferenceService.Of(key) with { ShowInTray = false });
+        }
+
+        foreach (var gone in new[] { "/gpu-nvidia/0/temperature/0", "/gpu-nvidia/0/load/0" })
+        {
+            SenseStore.Save(SensorPreferenceService.Get() with
+            {
+                Sensors = new Dictionary<string, SensorPreference>(SensorPreferenceService.Get().Sensors) { [gone] = new() { ShowInTray = true } },
+            });
+            SensorPreferenceService.ResetForTests();
+        }
+
+        SensorPreferenceService.Set("demo/memory/load/0", SensorPreferenceService.Of("demo/memory/load/0") with { ShowInTray = true });
+        SensorPreferenceService.Set("demo/cpu/load/total", SensorPreferenceService.Of("demo/cpu/load/total") with { ShowInTray = true });
+        Assert.Equal(4, SensorPreferenceService.TraySensors(catalog).Count);
+        Assert.Equal("ShowInTray", Assert.Throws<BusinessException>(() => SensorPreferenceService.Set("demo/gpu/load/core", new SensorPreference { ShowInTray = true })).Field);
+
+        // a favourite of hardware that is gone keeps its place, the index counts what the list shows
+        SenseStore.Save(SensorPreferenceService.Get() with
+        {
+            Sensors = new Dictionary<string, SensorPreference>(SensorPreferenceService.Get().Sensors)
+            {
+                ["/gpu-nvidia/0/temperature/0"] = new() { ShowInTray = true, IsFavorite = true, FavoriteOrder = -1 },
+            },
+        });
+        SensorPreferenceService.ResetForTests();
+        SensorPreferenceService.SetFavorite("demo/gpu/temperature/core", true);
+        Assert.Equal(["demo/memory/load/0", "demo/cpu/temperature/package", "demo/gpu/temperature/core"], SensorPreferenceService.Favorites(catalog).Select(sensor => sensor.Key));
+        SensorPreferenceService.MoveFavorite("demo/memory/load/0", 1);
+        Assert.Equal(["demo/cpu/temperature/package", "demo/memory/load/0", "demo/gpu/temperature/core"], SensorPreferenceService.Favorites(catalog).Select(sensor => sensor.Key));
+
         // they live in the synced row of this computer and come back from the store
         SensorPreferenceService.ResetForTests();
         SenseStore.Close();

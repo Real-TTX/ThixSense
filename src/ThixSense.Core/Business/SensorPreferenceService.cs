@@ -66,7 +66,10 @@ public static class SensorPreferenceService
             .ToList();
     }
 
-    /// <summary>Sets the preference of a sensor (checked: the name's length, at most four in the tray). A favourite new to the list goes last.</summary>
+    /// <summary>
+    /// Sets the preference of a sensor (checked: the name's length, at most four in the tray – counted among the sensors this computer has now, so
+    /// the preferences of hardware that is gone never block the tray). A favourite new to the list goes last.
+    /// </summary>
     public static SensorPreference Set(string sensorKey, SensorPreference preference)
     {
         if (string.IsNullOrWhiteSpace(sensorKey))
@@ -82,7 +85,8 @@ public static class SensorPreferenceService
 
         var current = Get();
         var others = current.Sensors.Where(pair => pair.Key != sensorKey).ToList();
-        if (preference.ShowInTray && others.Count(pair => pair.Value.ShowInTray) >= MaxTraySensors)
+        var present = PresentKeys();
+        if (preference.ShowInTray && others.Count(pair => pair.Value.ShowInTray && IsPresent(pair.Key, present)) >= MaxTraySensors)
         {
             throw new BusinessException($"Höchstens {MaxTraySensors} Sensoren können im Infobereich stehen.", nameof(SensorPreference.ShowInTray));
         }
@@ -107,7 +111,10 @@ public static class SensorPreferenceService
     /// <summary>Marks a sensor as favourite (last in the order) or takes it out.</summary>
     public static void SetFavorite(string sensorKey, bool isFavorite) => Set(sensorKey, Of(sensorKey) with { IsFavorite = isFavorite });
 
-    /// <summary>Moves a favourite to another place (0 = first); the others close up.</summary>
+    /// <summary>
+    /// Moves a favourite to another place among the favourites this computer has now (0 = first, as <see cref="Favorites"/> lists them); the others
+    /// close up, favourites of hardware that is gone keep their place among them.
+    /// </summary>
     public static void MoveFavorite(string sensorKey, int newIndex)
     {
         var current = Get();
@@ -117,7 +124,12 @@ public static class SensorPreferenceService
             throw new BusinessException("Dieser Sensor ist kein Favorit.");
         }
 
-        favorites.Insert(Math.Clamp(newIndex, 0, favorites.Count), sensorKey);
+        var present = PresentKeys();
+        var shown = favorites.Where(key => IsPresent(key, present)).ToList();
+        var position = newIndex <= 0 || shown.Count == 0 ? 0
+            : newIndex >= shown.Count ? favorites.IndexOf(shown[^1]) + 1
+            : favorites.IndexOf(shown[newIndex]);
+        favorites.Insert(position, sensorKey);
         var sensors = current.Sensors.ToDictionary(pair => pair.Key, pair => pair.Value);
         for (var order = 0; order < favorites.Count; order++)
         {
@@ -146,6 +158,15 @@ public static class SensorPreferenceService
             _cached = null;
         }
     }
+
+    /// <summary>The sensor keys of the hub's current catalog (null: no catalog yet – then every stored key counts).</summary>
+    private static HashSet<string>? PresentKeys()
+    {
+        var sensors = SensorHub.Current.Catalog.Sensors;
+        return sensors.Count == 0 ? null : sensors.Select(sensor => sensor.Key).ToHashSet();
+    }
+
+    private static bool IsPresent(string key, HashSet<string>? present) => present is null || present.Contains(key);
 
     private static void Save(SensorPreferences preferences)
     {
