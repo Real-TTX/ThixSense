@@ -13,7 +13,8 @@ namespace ThixSense.Setup;
 /// The Windows setup of ThixSense in MatDesktop's setup window (SETUP-01, SETUP-02): one window for install, update and
 /// uninstall, 600 × 560, the footer with "Version x · channel" (SETUP-07). Install: Welcome (per user, no administrator
 /// rights, where to: SETUP-03) → Options → Progress → Finish. Update: Welcome with the installed and the new version →
-/// Progress → Finish. Uninstall: what goes and "Auch meine Daten auf diesem Computer löschen" (off) → Progress → Finish (SETUP-04). The work
+/// Progress → Finish. Uninstall: what goes – with the sensor service and ThixSense's PawnIO when they are there (one UAC prompt while it runs) –
+/// and "Auch meine Daten auf diesem Computer löschen" (off) → Progress → Finish (SETUP-04). The work
 /// (InstallService, business layer) runs on a background task and reports its steps; the window only steers and cannot be
 /// closed halfway through.
 /// </summary>
@@ -26,6 +27,8 @@ internal static class ThixSenseSetup
         var removeProgramFolder = false;
         var isUpdate = !isUninstall && InstallService.IsInstalled;
         var source = App.ExecutablePath;
+        // the service serves every account and runs as SYSTEM: the text says that it goes too (its state takes up to 0.3 s when it runs)
+        var removesSensorService = isUninstall && SensorServiceManager.GetStatus() is { IsInstalled: true } or { IsDriverRemovable: true };
         MatSetupWindow? window = null;
         window = Create(isUninstall, isUpdate, InstallService.InstalledVersion, InstallService.ProgramFolder, async run =>
         {
@@ -49,7 +52,7 @@ internal static class ThixSenseSetup
                 Log.Error(isUninstall ? "Uninstall failed" : "Setup failed", exception);
                 throw new InvalidOperationException($"{exception.Message}\n\nDetails stehen im Protokoll ({AppPaths.LogDirectory}).", exception);
             }
-        });
+        }, removesSensorService);
 
         window.Finished += (_, _) =>
         {
@@ -67,16 +70,18 @@ internal static class ThixSenseSetup
     /// <summary>
     /// The window for install (or update) or uninstall, with what it shows decided here once: the mode, the installed
     /// version and the program folder. <paramref name="work"/> is the work of the Install, Update or Uninstall button.
-    /// The self test and the snapshots pass work that touches nothing.
+    /// <paramref name="removesSensorService"/>: the uninstall also removes the sensor service (and says so). The self test and the snapshots pass
+    /// work that touches nothing.
     /// </summary>
-    public static MatSetupWindow Create(bool isUninstall, bool isUpdate, string? installedVersion, string programFolder, Func<MatSetupRun, Task> work)
+    public static MatSetupWindow Create(bool isUninstall, bool isUpdate, string? installedVersion, string programFolder, Func<MatSetupRun, Task> work,
+        bool removesSensorService = false)
     {
         var mode = isUninstall ? MatSetupMode.Uninstall : isUpdate ? MatSetupMode.Update : MatSetupMode.Setup;
         IReadOnlyList<MatSetupStep> steps = mode switch
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der ThixCloud, wenn verbunden)."),
+                MatSetupStep.Uninstall(UninstallText(removesSensorService)),
             ],
             MatSetupMode.Update =>
             [
@@ -157,6 +162,11 @@ internal static class ThixSenseSetup
         note.Show(text, InfoSeverity.Info);
         return note;
     }
+
+    /// <summary>What the uninstall removes; with the sensor service it says that this affects every account and needs administrator rights.</summary>
+    internal static string UninstallText(bool removesSensorService) => removesSensorService
+        ? "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt – und der Sensordienst mit dem von ThixSense eingerichteten PawnIO, für alle Benutzer dieses Computers (Windows fragt dafür nach Administratorrechten; ohne sie bleibt der Dienst, der Rest wird trotzdem entfernt). Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der ThixCloud, wenn verbunden)."
+        : "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der ThixCloud, wenn verbunden).";
 
     private static string UninstalledText(bool deleteData) =>
         deleteData ? "Programm und Daten wurden entfernt." : "Das Programm wurde entfernt. Deine Daten bleiben erhalten.";
