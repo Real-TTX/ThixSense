@@ -89,6 +89,7 @@ public sealed class DevicesPage : UserControl, ISensePage
             }
         };
         SyncService.StatusChanged += (_, _) => Ui.Post(Refresh);
+        SystemInfoService.Changed += (_, _) => Ui.Post(Refresh);
         Refresh();
     }
 
@@ -144,11 +145,15 @@ public sealed class DevicesPage : UserControl, ISensePage
         _detail.Load(entry);
     }
 
-    /// <summary>The computers: this one first with its values now, then the others as they shared their status.</summary>
+    /// <summary>
+    /// The computers: this one first with its values now, then the others as they shared their status. This one only once its summary is read
+    /// (never waiting for it on the UI thread: <see cref="SystemInfoService.Changed"/> loads the list again).
+    /// </summary>
     private void Load()
     {
         var thisId = ComputerService.ThisComputerId;
-        _computers = [ComputerService.BuildThisComputer(), .. ComputerService.List().Where(entry => entry.Id != thisId)];
+        var others = ComputerService.List().Where(entry => entry.Id != thisId);
+        _computers = SystemInfoService.TryGet() is null ? [.. others] : [ComputerService.BuildThisComputer(), .. others];
         Show();
     }
 
@@ -320,7 +325,7 @@ public sealed class DeviceDetail : UserControl
         }
 
         _tiles.IsVisible = _tiles.Children.Count > 0;
-        _summary.Show(entry.Summary);
+        _summary.Show(entry.Summary, DevicesPage.IsThisComputer(entry) ? null : entry.LastSeen);
         _removeButton.IsVisible = !DevicesPage.IsThisComputer(entry);
     }
 

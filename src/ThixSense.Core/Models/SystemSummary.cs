@@ -31,9 +31,20 @@ public sealed record SystemSummary
     public static SystemSummary Empty { get; } = new();
 }
 
-/// <summary>The operating system: "Windows 11 Pro", "24H2", build "26100.2605", "x64"; macOS: "macOS Sequoia", "15.5", "24F74", "arm64".</summary>
+/// <summary>
+/// The operating system: "Windows 11 Pro", "24H2", build "26100.2605", "x64"; macOS: "macOS Sequoia", "15.5", "24F74", "arm64". <see cref="Uptime"/> is
+/// how long the system ran when the summary was read (or shared); <see cref="BootTime"/> is when it started, so the uptime of any moment follows
+/// (<see cref="UptimeAt"/>) – a summary kept for days still tells it right.
+/// </summary>
 public sealed record OsSummary(string Name, string? Version = null, string? Build = null, string? Architecture = null, DateTimeOffset? InstallDate = null,
-    TimeSpan? Uptime = null);
+    TimeSpan? Uptime = null)
+{
+    /// <summary>When the system started (UTC); null when unknown (a summary of an older ThixSense, a fixed one).</summary>
+    public DateTimeOffset? BootTime { get; init; }
+
+    /// <summary>How long the system has run at <paramref name="moment"/>: from <see cref="BootTime"/> when known, else <see cref="Uptime"/> as read.</summary>
+    public TimeSpan? UptimeAt(DateTimeOffset moment) => BootTime is { } boot && moment >= boot ? moment - boot : Uptime;
+}
 
 /// <summary>The computer: its name, the model and maker ("ROG STRIX X670E-E" by ASUS, "MacBook Pro (14 Zoll, 2023)" by Apple).</summary>
 public sealed record ComputerSummary(string Name, string? Model = null, string? Manufacturer = null);

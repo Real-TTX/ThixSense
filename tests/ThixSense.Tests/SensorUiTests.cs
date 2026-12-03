@@ -303,6 +303,31 @@ public sealed class SensorUiTests
         Assert.Equal("–", SensorFormat.ValueScaled(SensorKind.Power, double.NaN, 1));
     }
 
+    [Fact]
+    public void Axis_labels_write_every_tick_exactly()
+    {
+        // 38 to 47 °C: steps of 2,5 – the ticks read 37,5 · 40 · 42,5, not 38 · 40 · 43
+        var (first, last, step) = ChartPaint.NiceRange(38, 47);
+        Assert.Equal(2.5, step);
+        Assert.Equal(["37,5", "40,0", "42,5", "45,0", "47,5"], Enumerable.Range(0, (int)Math.Round((last - first) / step) + 1).Select(index => ChartPaint.AxisNumber(first + index * step, step)));
+        Assert.Equal("0,75", ChartPaint.AxisNumber(0.75, 0.25));
+        Assert.Equal("1.250", ChartPaint.AxisNumber(1250, 250));
+        Assert.Equal("0,5", ChartPaint.AxisNumber(0.5, 0.5));
+        Assert.Equal("−20", ChartPaint.AxisNumber(-20, 10));
+        Assert.Equal((1, 2, 0, 3), (ChartPaint.AxisDecimals(2.5), ChartPaint.AxisDecimals(0.25), ChartPaint.AxisDecimals(1000), ChartPaint.AxisDecimals(0.0005)));
+    }
+
+    [AvaloniaFact]
+    public void The_numbers_of_a_tile_have_figures_of_equal_width()
+    {
+        // the favourites of the overview change every second: proportional digits (San Francisco on a Mac) would make them jitter
+        var tile = new StatTile("sun", "CPU", compact: true) { Value = "47 °C", Detail = "Min 38 °C  ·  Max 71 °C" };
+        var texts = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(tile).OfType<TextBlock>()
+            .Where(text => text.Text is "47 °C" or "Min 38 °C  ·  Max 71 °C").ToList();
+        Assert.Equal(2, texts.Count);
+        Assert.All(texts, text => Assert.Equal(Ui.TabularFigures, text.FontFeatures));
+    }
+
     /// <summary>A source with many sensors (temperatures that move with the time) on ten pieces of hardware.</summary>
     private sealed class ManySensorsSource(int count) : ISensorSource
     {

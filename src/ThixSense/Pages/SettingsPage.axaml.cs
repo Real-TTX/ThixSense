@@ -410,9 +410,5 @@ public partial class SettingsPage : UserControl, ISensePage
 
     private void OnOpenDataFolderClick(object? sender, RoutedEventArgs e) => Ui.OpenExternal(AppPaths.DataDirectory);
 
-    private void OnOpenLogFolderClick(object? sender, RoutedEventArgs e)
-    {
-        Directory.CreateDirectory(AppPaths.LogDirectory);
-        Ui.OpenExternal(AppPaths.LogDirectory);
-    }
+    private void OnOpenLogFolderClick(object? sender, RoutedEventArgs e) => Ui.OpenExternal(ReportService.EnsureDiagnosticFolder());
 }

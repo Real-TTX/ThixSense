@@ -90,9 +90,27 @@ internal static class Texts
         _ => "activity",
     };
 
-    /// <summary>"Sensor" with the name of its hardware: "AMD Ryzen 9 7950X › Core (Tctl/Tdie)".</summary>
-    public static string SensorPath(SensorInfo sensor, SensorCatalog catalog) =>
-        catalog.FindHardware(sensor.HardwareKey) is { } hardware ? $"{hardware.Name} › {SensorPreferenceService.DisplayName(sensor)}" : SensorPreferenceService.DisplayName(sensor);
+    /// <summary>
+    /// "Sensor" with the name of its hardware: "AMD Ryzen 9 7950X › Core (Tctl/Tdie)" – and its kind when another sensor of the same hardware has the
+    /// same name ("NVIDIA GeForce RTX 4080 › GPU-Kern (Temperatur)" beside "… › GPU-Kern (Auslastung)"): the pickers of alerts, the tray and the
+    /// compact view never list two entries alike.
+    /// </summary>
+    public static string SensorPath(SensorInfo sensor, SensorCatalog catalog)
+    {
+        var name = SensorPreferenceService.DisplayName(sensor);
+        var hasTwin = catalog.SensorsOf(sensor.HardwareKey)
+            .Any(other => other.Key != sensor.Key && string.Equals(SensorPreferenceService.DisplayName(other), name, StringComparison.CurrentCultureIgnoreCase));
+        var shown = hasTwin ? WithKind(name, sensor.Kind) : name;
+        return catalog.FindHardware(sensor.HardwareKey) is { } hardware ? $"{hardware.Name} › {shown}" : shown;
+    }
+
+    /// <summary>A sensor's name with its kind, to tell it from a sensor of the same name: "GPU-Kern (Temperatur)".</summary>
+    public static string WithKind(string name, SensorKind kind) => $"{name} ({SensorFormat.KindName(kind)})";
+
+    /// <summary>The keys of the logged sensors whose hardware has another one of the same name (they are shown <see cref="WithKind"/>).</summary>
+    public static HashSet<string> Twins(IEnumerable<LoggedSensor> sensors) =>
+        sensors.GroupBy(sensor => (sensor.Hardware, Name: sensor.Name.ToUpperInvariant())).Where(group => group.Count() > 1)
+            .SelectMany(group => group).Select(sensor => sensor.Key).ToHashSet();
 
     /// <summary>The words of the source's state ("Alle Sensoren", "Eingeschränkt", "Keine Sensoren").</summary>
     public static string SourceStateName(SourceState state) => state switch

@@ -46,9 +46,15 @@ public sealed class LogForm : UserControl
     private readonly Button _exportButton = PageLayout.Button("download", "CSV exportieren …");
     private readonly Button _deleteButton = PageLayout.Delete();
     private readonly List<CheckBox> _pickBoxes = [];
+    private readonly List<Ellipse> _pickDots = [];
+    private readonly Dictionary<int, int> _pickColors = [];
     private readonly List<LineChart> _chartList = [];
+    private HashSet<string> _twins = [];
     private LogSession? _log;
     private LogSamples _samples = LogSamples.Empty;
+    private bool _isReadingSamples;
+    private string? _samplesError;
+    private int _loadVersion;
 
     public LogForm()
     {
@@ -74,10 +80,10 @@ public sealed class LogForm : UserControl
 
         _statistics = new DataTable(
         [
-            new TableColumn("Sensor", new GridLength(1, GridUnitType.Star), row => DataTable.TwoLines(((LoggedSensor)row).Name, ((LoggedSensor)row).Hardware)),
+            new TableColumn("Sensor", new GridLength(1, GridUnitType.Star), row => DataTable.TwoLines(ShownName((LoggedSensor)row), ((LoggedSensor)row).Hardware), MinWidth: 140),
             new TableColumn("Minimum", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Minimum), HorizontalAlignment.Right),
             new TableColumn("Maximum", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Maximum), HorizontalAlignment.Right),
-            new TableColumn("Durchschnitt", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Average), HorizontalAlignment.Right),
+            new TableColumn("Durchschnitt", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Average), HorizontalAlignment.Right, DropOrder: 1),
         ], "Statistik des Protokolls", pageSize: 100)
         {
             KeyOf = row => ((LoggedSensor)row).Key,
@@ -142,6 +148,13 @@ public sealed class LogForm : UserControl
 
     public Button DeleteButton => _deleteButton;
 
+    /// <summary>The values of the log are read (off the UI thread) right now.</summary>
+    public bool IsReadingSamples => _isReadingSamples;
+
+    /// <summary>
+    /// Shows a log: name, facts, statistics and the choice of sensors at once; its values (a CSV of up to gigabytes) are read off the UI thread –
+    /// the chart says "Werte werden geladen …" until they are there.
+    /// </summary>
     public void Load(LogSession log)
     {
         _log = log;
@@ -159,17 +172,56 @@ public sealed class LogForm : UserControl
         _name.Text = log.Name;
         _note.Text = log.Note;
         _facts.Facts = Facts(log, running);
-        _samples = LogService.HasSamples(log) ? LogService.ReadSamples(log) : LogSamples.Empty;
-        _exportButton.IsEnabled = LogService.HasSamples(log);
-        ToolTip.SetTip(_exportButton, LogService.HasSamples(log) ? null : $"Die Werte liegen nur auf {log.ComputerName}.");
+        var hasSamples = LogService.HasSamples(log);
+        _samples = LogSamples.Empty;
+        _samplesError = null;
+        _isReadingSamples = hasSamples;
+        _exportButton.IsEnabled = hasSamples;
+        ToolTip.SetTip(_exportButton, hasSamples ? null : $"Die Werte liegen nur auf {log.ComputerName}.");
         _deleteButton.IsEnabled = !running;
         ToolTip.SetTip(_deleteButton, running ? "Das Protokoll läuft noch – erst stoppen." : null);
+        _twins = Texts.Twins(log.Sensors);
         BuildPicks(log);
         ShowCharts();
         _statisticsToolbar.Search.Text = "";
         ShowStatistics();
         SelectTab(ChartTab);
         _saveButton.IsVisible = false;
+        var version = ++_loadVersion;
+        if (hasSamples)
+        {
+            ReadSamples(log, version);
+        }
+    }
+
+    /// <summary>
+    /// Reads the values of the log off the UI thread and shows the charts – unless another log was opened meanwhile. (async void: started like a
+    /// click; what cannot be read is said in the chart.)
+    /// </summary>
+    private async void ReadSamples(LogSession log, int version)
+    {
+        LogSamples samples;
+        string? error = null;
+        try
+        {
+            samples = await Task.Run(() => LogService.ReadSamples(log));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or OutOfMemoryException)
+        {
+            Core.Infrastructure.Log.Warning($"The values of log {log.Id} could not be read: {exception.Message}");
+            samples = LogSamples.Empty;
+            error = exception is OutOfMemoryException ? "Die Datei ist zu groß, um sie hier zu zeigen." : exception.Message;
+        }
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        _samples = samples;
+        _samplesError = error;
+        _isReadingSamples = false;
+        ShowCharts();
     }
 
     public void SelectTab(string header) => _tabs.SelectedItem = _tabs.Items.OfType<TabItem>().First(tab => tab.Header as string == header);
@@ -196,17 +248,18 @@ public sealed class LogForm : UserControl
         }
     }
 
-    /// <summary>Writes the CSV of the log to a path (the save dialog's answer; tests).</summary>
-    public bool ExportTo(string path)
+    /// <summary>Writes the CSV of the log to a path (the save dialog's answer; tests) – off the UI thread, the button waits for it.</summary>
+    public async Task<bool> ExportToAsync(string path)
     {
-        if (_log is null)
+        if (_log is not { } log)
         {
             return false;
         }
 
+        _exportButton.IsEnabled = false;
         try
         {
-            LogService.Export(_log, path);
+            await Task.Run(() => LogService.Export(log, path));
             _message.Show($"Exportiert nach {path}.", InfoSeverity.Success, "Ordner öffnen", () => Ui.OpenExternal(System.IO.Path.GetDirectoryName(path) ?? path), "folder-open");
             return true;
         }
@@ -214,6 +267,13 @@ public sealed class LogForm : UserControl
         {
             _message.Show(exception.Message, InfoSeverity.Error);
             return false;
+        }
+        finally
+        {
+            if (_log?.Id == log.Id)
+            {
+                _exportButton.IsEnabled = true;
+            }
         }
     }
 
@@ -238,15 +298,23 @@ public sealed class LogForm : UserControl
         return facts;
     }
 
+    /// <summary>
+    /// The choice of sensors for the chart: a box per sensor (its name with its kind when the hardware has another of the same name), the first
+    /// four chosen. Each chosen sensor gets a colour of its own: the first free one of the palette, kept while it stays chosen – eight picks, eight
+    /// colours, never two alike in one chart.
+    /// </summary>
     private void BuildPicks(LogSession log)
     {
         _picks.Children.Clear();
         _pickBoxes.Clear();
+        _pickDots.Clear();
+        _pickColors.Clear();
         for (var index = 0; index < log.Sensors.Count; index++)
         {
             var sensor = log.Sensors[index];
-            var dot = new Ellipse { Width = 10, Height = 10, Fill = DataColors.Brush(index % DataColors.Count), VerticalAlignment = VerticalAlignment.Center };
-            var name = new TextBlock { Text = sensor.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.Medium };
+            var sensorIndex = index;
+            var dot = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock { Text = ShownName(sensor), TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.Medium };
             var hardware = new TextBlock { Text = sensor.Hardware, TextTrimming = TextTrimming.CharacterEllipsis }.Themed("MatText.Faint");
             hardware.TextWrapping = TextWrapping.NoWrap;
             var box = new CheckBox
@@ -260,7 +328,12 @@ public sealed class LogForm : UserControl
                     Children = { dot, new StackPanel { Width = 200, Children = { name, hardware } } },
                 },
             };
-            AutomationProperties.SetName(box, $"{sensor.Hardware} – {sensor.Name}");
+            if (index < 4)
+            {
+                _pickColors[index] = index % DataColors.Count;
+            }
+
+            AutomationProperties.SetName(box, $"{sensor.Hardware} – {ShownName(sensor)}");
             box.IsCheckedChanged += (_, _) =>
             {
                 // never more than eight, however the box was checked
@@ -270,15 +343,55 @@ public sealed class LogForm : UserControl
                     return;
                 }
 
+                UpdatePickColor(sensorIndex, box.IsChecked == true);
                 UpdatePickLimit();
                 ShowCharts();
             };
             _pickBoxes.Add(box);
+            _pickDots.Add(dot);
             _picks.Children.Add(box);
         }
 
+        PaintPickDots();
         UpdatePickLimit();
     }
+
+    /// <summary>The name of a logged sensor as the form shows it ("GPU-Kern (Temperatur)" when its hardware has another "GPU-Kern").</summary>
+    private string ShownName(LoggedSensor sensor) => _twins.Contains(sensor.Key) ? Texts.WithKind(sensor.Name, sensor.Kind) : sensor.Name;
+
+    /// <summary>A chosen sensor takes the first colour no other chosen one has; a sensor taken out gives its colour back.</summary>
+    private void UpdatePickColor(int sensorIndex, bool isChosen)
+    {
+        if (!isChosen)
+        {
+            _pickColors.Remove(sensorIndex);
+        }
+        else if (!_pickColors.ContainsKey(sensorIndex))
+        {
+            _pickColors[sensorIndex] = Enumerable.Range(0, DataColors.Count).FirstOrDefault(color => !_pickColors.ContainsValue(color));
+        }
+
+        PaintPickDots();
+    }
+
+    /// <summary>The dot of a chosen sensor in its colour (the colour of its line), the others quiet.</summary>
+    private void PaintPickDots()
+    {
+        for (var index = 0; index < _pickDots.Count; index++)
+        {
+            if (_pickColors.TryGetValue(index, out var color))
+            {
+                _pickDots[index].Fill = DataColors.Brush(color);
+            }
+            else
+            {
+                _pickDots[index].Use(Shape.FillProperty, "Mat.Border");
+            }
+        }
+    }
+
+    /// <summary>The colour of a chosen sensor's line and dot (tests).</summary>
+    internal int? ColorOfPick(int sensorIndex) => _pickColors.TryGetValue(sensorIndex, out var color) ? color : null;
 
     /// <summary>At most eight sensors: the other boxes wait until one is taken out.</summary>
     private void UpdatePickLimit()
@@ -294,6 +407,16 @@ public sealed class LogForm : UserControl
     private void ShowCharts()
     {
         _chartList.Clear();
+        if (_isReadingSamples || _samplesError is not null)
+        {
+            _chartArea.Content = _isReadingSamples
+                ? PageLayout.EmptyState("file-text", "Werte werden geladen …", "Die Werte des Protokolls werden aus seiner Datei gelesen – bei einem langen Protokoll dauert das einen Moment.")
+                : PageLayout.EmptyState("alert", "Die Werte lassen sich nicht lesen", _samplesError ?? "");
+            _resetZoom.IsVisible = false;
+            _chartHint.IsVisible = false;
+            return;
+        }
+
         if (_log is null || _samples.Times.Count == 0)
         {
             var computer = _log?.ComputerName ?? "";
@@ -329,7 +452,7 @@ public sealed class LogForm : UserControl
                 Ceiling = scale.Ceiling,
                 MinHeight = 150,
                 Margin = new Thickness(0, 0, 0, 10),
-                Series = group.Select(index => new ChartSeries(_samples.Series[index].Sensor.Name, index % DataColors.Count, _samples.Times,
+                Series = group.Select(index => new ChartSeries(ShownName(_samples.Series[index].Sensor), _pickColors.GetValueOrDefault(index), _samples.Times,
                     _samples.Series[index].Values.Select(scale.ToChart).ToList(), scale.Format)).ToList(),
             };
             chart.ZoomChanged += (sender, _) =>
@@ -404,7 +527,7 @@ public sealed class LogForm : UserControl
         });
         if (file?.TryGetLocalPath() is { } path)
         {
-            ExportTo(path);
+            await ExportToAsync(path);
         }
     }
 

@@ -32,7 +32,8 @@ public sealed record SensorActionRequest(SensorAction Action, SensorInfo Sensor)
 /// mainboard) indented inside –, groups that fold (remembered: <see cref="SettingsService.RememberSensorTable"/>), the columns Sensor | Aktuell |
 /// Minimum | Maximum | Durchschnitt | Verlauf with the numbers right-aligned in figures of equal width and one unit per row, a star for the
 /// favourites and a menu per row (Umbenennen, Favorit, Im Infobereich, Ausblenden, Warnung anlegen, Kopieren). Two densities: normal and
-/// <see cref="IsCompactDensity"/> (tight rows).
+/// <see cref="IsCompactDensity"/> (tight rows). The names stay readable at every width the window allows: below <see cref="MinNameWidth"/> the
+/// table leaves out Verlauf, then Durchschnitt, then Minimum (<see cref="HiddenColumns"/>).
 /// <para>
 /// Built for many sensors at a fast interval: the rows are built once per catalog version (or when the page's filter or order changes); a tick
 /// only changes the texts and sparklines of the rows that are on screen – the others are marked and catch up when they are scrolled into view.
@@ -42,7 +43,17 @@ public sealed record SensorActionRequest(SensorAction Action, SensorInfo Sensor)
 public sealed class SensorTree : UserControl
 {
     public const double StarWidth = 30;
+
+    /// <summary>The narrowest the name column gets: below it the table leaves out value columns (<see cref="HiddenColumns"/>).</summary>
+    public const double MinNameWidth = 160;
+
     private const double CardPaddingX = 8;
+
+    /// <summary>The headers of the columns (after the star).</summary>
+    private static readonly string[] Titles = ["Sensor", "Aktuell", "Minimum", "Maximum", "Durchschnitt", "Verlauf"];
+
+    /// <summary>The grid columns that make room for the names in a narrow window, in this order: Verlauf, Durchschnitt, Minimum.</summary>
+    private static readonly int[] DroppableColumns = [6, 5, 3];
 
     private readonly Grid _header;
     private readonly ScrollViewer _scroll;
@@ -54,6 +65,7 @@ public sealed class SensorTree : UserControl
     private SensorSnapshot _snapshot = SensorSnapshot.Empty;
     private long _builtVersion = -1;
     private bool _compact;
+    private int _hiddenColumns;
     private int _focused = -1;
 
     public SensorTree(string name)
@@ -109,9 +121,57 @@ public sealed class SensorTree : UserControl
             }
 
             _compact = value;
+            _hiddenColumns = HiddenColumnsFor(Bounds.Width, value);
             _header.ColumnDefinitions = Columns(value);
             BuildHeader();
             Rebuild();
+        }
+    }
+
+    /// <summary>
+    /// How many value columns the table leaves out so that the names stay readable (<see cref="MinNameWidth"/>): 0 in a wide window, then Verlauf,
+    /// Durchschnitt and Minimum in this order – Aktuell and Maximum always stay.
+    /// </summary>
+    public int HiddenColumns => _hiddenColumns;
+
+    /// <summary>The headers of the columns shown.</summary>
+    public IReadOnlyList<string> ShownColumns => _header.Children.OfType<TextBlock>().Where(text => text.IsVisible).Select(text => text.Text ?? "").ToList();
+
+    /// <summary>The value columns to leave out at a width of the table: the name keeps <see cref="MinNameWidth"/> as long as it can.</summary>
+    internal static int HiddenColumnsFor(double width, bool compact)
+    {
+        if (width <= 0)
+        {
+            return 0;
+        }
+
+        var widths = ColumnWidths(compact);
+        var nameWidth = width - 2 * (CardPaddingX + 1) - widths.Sum();
+        var hidden = 0;
+        while (nameWidth < MinNameWidth && hidden < DroppableColumns.Length)
+        {
+            nameWidth += widths[DroppableColumns[hidden]];
+            hidden++;
+        }
+
+        return hidden;
+    }
+
+    /// <summary>The width changed: when another set of columns fits, the header and every row follow (no rebuild of the rows).</summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var hidden = HiddenColumnsFor(e.NewSize.Width, _compact);
+        if (hidden == _hiddenColumns)
+        {
+            return;
+        }
+
+        _hiddenColumns = hidden;
+        ApplyColumns(_header, _compact, hidden);
+        foreach (var row in _rows)
+        {
+            row.ApplyColumns(hidden);
         }
     }
 
@@ -262,7 +322,7 @@ public sealed class SensorTree : UserControl
             content.Children.Add(header);
             foreach (var sensor in sensors)
             {
-                var row = new SensorRow(sensor, depth, _compact, this);
+                var row = new SensorRow(sensor, depth, _compact, _hiddenColumns, this);
                 header.Rows.Add(row);
                 _rows.Add(row);
                 _rowsByKey[sensor.Key] = row;
@@ -449,36 +509,64 @@ public sealed class SensorTree : UserControl
     private void BuildHeader()
     {
         _header.Children.Clear();
-        string[] titles = ["Sensor", "Aktuell", "Minimum", "Maximum", "Durchschnitt", "Verlauf"];
-        for (var index = 0; index < titles.Length; index++)
+        for (var index = 0; index < Titles.Length; index++)
         {
             var text = new TextBlock
             {
-                Text = titles[index],
+                Text = Titles[index],
                 FontSize = MatTokens.Type.FsXs,
                 FontWeight = FontWeight.SemiBold,
                 HorizontalAlignment = index is > 0 and < 5 ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                 Margin = index == 5 ? new Thickness(16, 0, 0, 0) : default,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             }.Themed("MatText.Muted");
+            text.TextWrapping = TextWrapping.NoWrap; // after the theme: MatText.Muted wraps
             Grid.SetColumn(text, index + 1);
             _header.Children.Add(text);
         }
+
+        ApplyColumns(_header, _compact, _hiddenColumns);
     }
 
     /// <summary>The columns of the header and of every row: star, name, four values, sparkline.</summary>
     internal static Grid ColumnGrid(bool compact) => new() { ColumnDefinitions = Columns(compact) };
 
+    /// <summary>Leaves out the first <paramref name="hidden"/> droppable columns of a header or row grid (width 0, their cells hidden) and shows the others.</summary>
+    internal static void ApplyColumns(Grid grid, bool compact, int hidden)
+    {
+        var widths = ColumnWidths(compact);
+        var dropped = DroppableColumns.Take(hidden).ToHashSet();
+        for (var column = 2; column < grid.ColumnDefinitions.Count; column++)
+        {
+            grid.ColumnDefinitions[column].Width = new GridLength(dropped.Contains(column) ? 0 : widths[column], GridUnitType.Pixel);
+        }
+
+        foreach (var cell in grid.Children)
+        {
+            if (Grid.GetColumn(cell) >= 2)
+            {
+                cell.IsVisible = !dropped.Contains(Grid.GetColumn(cell));
+            }
+        }
+    }
+
+    /// <summary>The fixed widths of the columns (the name, column 1, takes the rest: 0 here).</summary>
+    private static double[] ColumnWidths(bool compact)
+    {
+        double value = compact ? 96 : 112;
+        return [StarWidth, 0, value, value, value, value, compact ? 104 : 128];
+    }
+
     private static ColumnDefinitions Columns(bool compact)
     {
-        var value = compact ? 96 : 112;
-        return
-        [
-            new ColumnDefinition(StarWidth, GridUnitType.Pixel), new ColumnDefinition(1, GridUnitType.Star),
-            new ColumnDefinition(value, GridUnitType.Pixel), new ColumnDefinition(value, GridUnitType.Pixel),
-            new ColumnDefinition(value, GridUnitType.Pixel), new ColumnDefinition(value, GridUnitType.Pixel),
-            new ColumnDefinition(compact ? 104 : 128, GridUnitType.Pixel),
-        ];
+        var widths = ColumnWidths(compact);
+        var columns = new ColumnDefinitions();
+        for (var column = 0; column < widths.Length; column++)
+        {
+            columns.Add(column == 1 ? new ColumnDefinition(1, GridUnitType.Star) : new ColumnDefinition(widths[column], GridUnitType.Pixel));
+        }
+
+        return columns;
     }
 }
 
@@ -577,14 +665,16 @@ public sealed class SensorRow : Border
     private readonly MatIcon _hiddenMark = new() { Icon = "eye-off", Size = 13, IsVisible = false, Margin = new Thickness(8, 0, 0, 0) };
     private readonly TextBlock[] _values = new TextBlock[4];
     private readonly Sparkline _sparkline;
+    private readonly bool _compact;
     private bool _hovered;
     private bool _focusedRow;
     private bool _favorite;
 
-    internal SensorRow(SensorInfo sensor, int depth, bool compact, SensorTree tree)
+    internal SensorRow(SensorInfo sensor, int depth, bool compact, int hiddenColumns, SensorTree tree)
     {
         Sensor = sensor;
         _tree = tree;
+        _compact = compact;
         Height = compact ? 25 : 34;
         BorderThickness = new Thickness(0, 1, 0, 0);
         this.Use(BorderBrushProperty, "Mat.Border");
@@ -650,6 +740,7 @@ public sealed class SensorRow : Border
 
         Grid.SetColumn(_sparkline, 6);
         grid.Children.Add(_sparkline);
+        SensorTree.ApplyColumns(grid, compact, hiddenColumns);
         Child = grid;
         ContextRequested += (_, e) =>
         {
@@ -680,6 +771,18 @@ public sealed class SensorRow : Border
     public Button StarButton => _star;
 
     public Sparkline Sparkline => _sparkline;
+
+    /// <summary>The width the name column has now (tests: readable in a narrow window).</summary>
+    public double NameColumnWidth => Child is Grid grid ? grid.ColumnDefinitions[1].ActualWidth : 0;
+
+    /// <summary>Leaves out the value columns the table leaves out (a narrow window), shows the others.</summary>
+    internal void ApplyColumns(int hiddenColumns)
+    {
+        if (Child is Grid grid)
+        {
+            SensorTree.ApplyColumns(grid, _compact, hiddenColumns);
+        }
+    }
 
     internal bool IsFocusedRow
     {

@@ -102,12 +102,34 @@ internal static class ChartPaint
     /// <summary>"12.345" (German thousands); "−120" with a real minus.</summary>
     public static string Number(double value) => value < 0 ? "−" + (-value).ToString("N0", German) : value.ToString("N0", German);
 
-    /// <summary>A number of an axis with as many decimals as its step needs ("0,5", "1.250", "−20").</summary>
+    /// <summary>
+    /// A number of an axis with as many decimals as its step needs – the fewest (up to three) that write every tick exactly: "0,5", "1.250",
+    /// "−20", "37,5" for steps of 2,5, "0,75" for steps of 0,25.
+    /// </summary>
     public static string AxisNumber(double value, double step)
     {
-        var decimals = step >= 1 || step <= 0 ? 0 : Math.Min(3, (int)Math.Ceiling(-Math.Log10(step) - 1e-9));
-        var text = Math.Abs(value).ToString("N" + decimals, German);
+        var text = Math.Abs(value).ToString("N" + AxisDecimals(step), German);
         return value < 0 && text.Any(digit => digit is >= '1' and <= '9') ? "−" + text : text;
+    }
+
+    /// <summary>The fewest decimals (0–3) for which every multiple of <paramref name="step"/> is written exactly (2,5 → 1, 0,25 → 2, 1.000 → 0).</summary>
+    public static int AxisDecimals(double step)
+    {
+        if (!double.IsFinite(step) || step <= 0)
+        {
+            return 0;
+        }
+
+        for (var decimals = 0; decimals < 3; decimals++)
+        {
+            var scaled = step * Math.Pow(10, decimals);
+            if (Math.Abs(scaled - Math.Round(scaled)) <= 1e-6 * Math.Max(1, scaled))
+            {
+                return decimals;
+            }
+        }
+
+        return 3;
     }
 
     /// <summary>

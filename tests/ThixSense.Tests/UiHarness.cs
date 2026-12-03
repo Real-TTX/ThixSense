@@ -51,6 +51,34 @@ internal static class UiHarness
         window.UpdateLayout();
     }
 
+    /// <summary>
+    /// Lets the dispatcher run until <paramref name="condition"/> holds – for work the UI does in the background (reading files, the system
+    /// summary) and posts back; fails after <paramref name="seconds"/>.
+    /// </summary>
+    public static void WaitFor(TopLevel? window, Func<bool> condition, double seconds = 15)
+    {
+        var until = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < until, "The UI did not get there in time");
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Thread.Sleep(10);
+        }
+
+        if (window is not null)
+        {
+            Settle(window);
+        }
+    }
+
+    /// <summary>The result of UI work that runs in the background (an export, a start), once it is done.</summary>
+    public static T Await<T>(TopLevel? window, Task<T> task)
+    {
+        WaitFor(window, () => task.IsCompleted);
+        return task.GetAwaiter().GetResult();
+    }
+
     public static void Save(TopLevel window, string name)
     {
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();

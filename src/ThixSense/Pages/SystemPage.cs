@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using MatDesktop;
 using ThixSense.Controls;
 using ThixSense.Core.Business;
@@ -10,7 +11,8 @@ namespace ThixSense.Pages;
 
 /// <summary>
 /// "System": what this computer is made of (HWiNFO's summary) in the tabs of <see cref="SummaryView"/> – only those with data –, and the actions
-/// "Bericht kopieren", "Bericht speichern …" (a text report) and "Neu einlesen" (a drive or screen added; the readers run off the UI thread).
+/// "Bericht kopieren", "Bericht speichern …" (a text report) and "Neu einlesen" (a drive or screen added). The readers never run on the UI thread:
+/// while the summary is read (at the app's start, system_profiler takes seconds on a Mac) the page says so and the report waits.
 /// </summary>
 public sealed class SystemPage : UserControl, ISensePage
 {
@@ -18,10 +20,12 @@ public sealed class SystemPage : UserControl, ISensePage
     private readonly TextBlock _subtitle = new();
     private readonly InfoBar _message = new();
     private readonly SummaryView _summary = new();
+    private readonly Border _loading = PageLayout.EmptyState("info", "Systemdaten werden eingelesen …",
+        "ThixSense fragt das System, woraus dieser Computer besteht. Das dauert einen Moment – die Sensoren laufen schon.");
     private readonly Button _copyButton = PageLayout.Primary("copy", "Bericht kopieren");
     private readonly Button _saveButton = PageLayout.Button("save", "Bericht speichern …");
     private readonly Button _refreshButton = PageLayout.Button("refresh", "Neu einlesen");
-
+    private SystemSummary? _shown;
 
     public SystemPage()
     {
@@ -29,7 +33,15 @@ public sealed class SystemPage : UserControl, ISensePage
         _copyButton.Click += async (_, _) => await CopyAsync();
         _saveButton.Click += async (_, _) => await SaveAsync();
         _refreshButton.Click += async (_, _) => await RefreshSummaryAsync();
-        Content = PageLayout.Form(PageLayout.Header(_title, _subtitle), _message, _summary, new ActionBar { Children = { _copyButton, _saveButton, _refreshButton } });
+        var body = new Panel { Children = { _summary, _loading } };
+        Content = PageLayout.Form(PageLayout.Header(_title, _subtitle), _message, body, new ActionBar { Children = { _copyButton, _saveButton, _refreshButton } });
+        SystemInfoService.Changed += (_, _) => Ui.Post(() =>
+        {
+            if (this.GetVisualRoot() is not null)
+            {
+                Show();
+            }
+        });
     }
 
     public SummaryView Summary => _summary;
@@ -42,14 +54,23 @@ public sealed class SystemPage : UserControl, ISensePage
 
     public Button RefreshButton => _refreshButton;
 
+    /// <summary>Whether the page waits for the summary (it is still read).</summary>
+    public bool IsLoading => _loading.IsVisible;
+
     public void Refresh() => Show();
 
     /// <summary>Writes the report to a path (the save dialog's answer; tests).</summary>
     public bool SaveTo(string path)
     {
+        if (_shown is not { } summary)
+        {
+            _message.Show("Die Systemdaten werden noch eingelesen – gleich noch einmal versuchen.", InfoSeverity.Info);
+            return false;
+        }
+
         try
         {
-            ReportService.SaveSystemReport(SystemInfoService.Get(), path);
+            ReportService.SaveSystemReport(summary, path);
             _message.Show($"Der Bericht ist gespeichert: {path}", InfoSeverity.Success);
             return true;
         }
@@ -60,20 +81,34 @@ public sealed class SystemPage : UserControl, ISensePage
         }
     }
 
+    /// <summary>The summary when it is there (never waiting for it), else the note that it is read.</summary>
     private void Show()
     {
-        var summary = SystemInfoService.Get();
+        var summary = SystemInfoService.TryGet();
+        _shown = summary;
+        _loading.IsVisible = summary is null;
+        _summary.IsVisible = summary is not null;
+        _copyButton.IsEnabled = summary is not null;
+        _saveButton.IsEnabled = summary is not null;
         _subtitle.Text = string.Join(" · ", new[]
         {
-            summary.Computer?.Name ?? AppInfo.MachineName,
-            string.Join(" ", new[] { summary.Computer?.Manufacturer, summary.Computer?.Model }.Where(part => !string.IsNullOrWhiteSpace(part))),
+            summary?.Computer?.Name ?? AppInfo.MachineName,
+            string.Join(" ", new[] { summary?.Computer?.Manufacturer, summary?.Computer?.Model }.Where(part => !string.IsNullOrWhiteSpace(part))),
         }.Where(part => part.Length > 0));
-        _summary.Show(summary);
+        if (summary is not null)
+        {
+            _summary.Show(summary);
+        }
     }
 
     private async Task CopyAsync()
     {
-        await Ui.CopyTextAsync(this, SystemInfoService.Report(SystemInfoService.Get()));
+        if (_shown is not { } summary)
+        {
+            return;
+        }
+
+        await Ui.CopyTextAsync(this, SystemInfoService.Report(summary));
         _message.Show("Der Bericht ist in der Zwischenablage.", InfoSeverity.Success);
     }
 

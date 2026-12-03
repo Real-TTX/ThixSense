@@ -10,6 +10,7 @@ using ThixSense.Core.Infrastructure;
 using ThixSense.Controls;
 using ThixSense.Core.Models;
 using ThixSense.Core.Sensors;
+using ThixSense.Core.Sensors.Windows.Native;
 
 namespace ThixSense;
 
@@ -250,9 +251,18 @@ internal static class Snapshot
         window.SystemPage.Summary.SelectTab(SummaryView.OverviewTab);
 
         // Protokolle: the list, a log's chart and statistics, the form that starts one
-        Shot("logs", window.ShowLogs);
+        // the list and a log's values are read off the UI thread: each picture waits for them
+        Shot("logs", () =>
+        {
+            window.ShowLogs();
+            WaitUntil(() => !window.LogsPage.IsLoading && window.LogsPage.Logs.Count > 0);
+        });
         var log = LogService.List().First(session => session.ComputerId == SampleData.DesktopId);
-        Shot("log", () => window.ShowLog(log.Id));
+        Shot("log", () =>
+        {
+            window.ShowLog(log.Id);
+            WaitUntil(() => !window.LogsPage.Form.IsReadingSamples);
+        });
         Shot("log-statistics", () => window.LogsPage.Form.SelectTab(Pages.LogForm.StatisticsTab), waitLonger: false);
         Shot("log-start", () => window.LogsPage.ShowStart());
         window.LogsPage.ShowList();
@@ -281,7 +291,15 @@ internal static class Snapshot
                      ("settings-logs", Pages.SettingsPage.LogsTab), ("settings-sensors", Pages.SettingsPage.SensorsTab),
                  })
         {
-            Shot(name, () => window.ShowSettings(tab), waitLonger: false);
+            Shot(name, () =>
+            {
+                window.ShowSettings(tab);
+                if (tab == Pages.SettingsPage.SensorsTab)
+                {
+                    // the state of the sensor service is asked off the UI thread: the picture waits for the (pinned) answer
+                    Wait(window.SettingsPage.LoadServiceAsync());
+                }
+            }, waitLonger: false);
         }
 
         // The cloud tab: the sign-in in the browser first, then the code it shows while the person confirms it there (no network: the code is
@@ -389,6 +407,22 @@ internal static class Snapshot
         topLevel.UpdateLayout();
     }
 
+    /// <summary>Lets the dispatcher run until work the UI started in the background is done (at most ten seconds).</summary>
+    private static void Wait(Task task) => WaitUntil(() => task.IsCompleted);
+
+    /// <summary>Lets the dispatcher run until <paramref name="done"/> holds (at most ten seconds).</summary>
+    private static void WaitUntil(Func<bool> done)
+    {
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (!done() && DateTime.UtcNow < until)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+    }
+
     private static void Save(TopLevel topLevel, string folder, string name, SnapshotReport report)
     {
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -399,8 +433,8 @@ internal static class Snapshot
     }
 
     /// <summary>
-    /// Pins clock, version and computer (its id, its summary, the demo desktop as the source without the polling thread) and keeps tokens,
-    /// policies and autostart in memory.
+    /// Pins clock, version and computer (its id, its summary, the demo desktop as the source without the polling thread, a sensor service that is
+    /// not set up – never the service manager, registry or pipe of this machine) and keeps tokens, policies and autostart in memory.
     /// </summary>
     private static IDisposable Isolate()
     {
@@ -410,6 +444,8 @@ internal static class Snapshot
         TokenStore.UseMemoryForTests(true);
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         ProcessRunner.ForTests = (_, _) => new ProcessResult(0, "", "");
+        var serviceFacts = SensorServiceManager.FactsForTests;
+        SensorServiceManager.FactsForTests = () => new SensorServiceFacts(ServiceRunState.NotInstalled, null, null, null, null, PawnIoOurs: false);
         ComputerService.UseComputerIdForTests(SampleData.DesktopId);
         AlertService.ResetForTests();
         SensorPreferenceService.ResetForTests();
@@ -423,6 +459,7 @@ internal static class Snapshot
             SensorPreferenceService.ResetForTests();
             AlertService.ResetForTests();
             ComputerService.UseComputerIdForTests(null);
+            SensorServiceManager.FactsForTests = serviceFacts;
             ProcessRunner.ForTests = null;
             AccessPolicy.UsePolicyReaderForTests(null);
             TokenStore.UseMemoryForTests(false);

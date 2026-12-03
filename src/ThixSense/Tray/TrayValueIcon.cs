@@ -22,7 +22,10 @@ internal static class TrayValueIcon
 
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
-    /// <summary>The number of a value in at most four characters: "54" (°C or °F), "45" (%), "4,8" (GHz), "1,2k" (U/min), "12M" (MB/s).</summary>
+    /// <summary>
+    /// The number of a value in at most four characters: "54" (°C or °F), "45" (%), "4,8" (GHz), "1,2k" (U/min), "12M" (MB/s), "2h" / "45m" / "30s"
+    /// (a time), "512G" / "35T" (GB of a drive), "980M" / "15G" (MB of graphics memory).
+    /// </summary>
     public static string ShortText(SensorKind kind, double value)
     {
         if (!double.IsFinite(value))
@@ -35,12 +38,43 @@ internal static class TrayValueIcon
         {
             SensorKind.Clock when shown >= 1000 => (shown / 1000).ToString("0.0", German),
             SensorKind.Throughput => Rate(shown),
+            SensorKind.TimeSpan => Time(shown),
+            SensorKind.Data => DataSize(shown, ["G", "T", "P"]),
+            SensorKind.SmallData => DataSize(shown, ["M", "G", "T"]),
             SensorKind.Voltage => shown.ToString(Math.Abs(shown) < 10 ? "0.00" : "0", German),
             SensorKind.Power or SensorKind.Current when Math.Abs(shown) < 10 => shown.ToString("0.0", German),
             _ when Math.Abs(shown) >= 10_000 => (shown / 1000).ToString("0", German) + "k",
             _ when Math.Abs(shown) >= 1000 => (shown / 1000).ToString("0.0", German) + "k",
             _ => Math.Round(shown).ToString("0", German),
         };
+    }
+
+    /// <summary>A time in seconds: "45s", "12m", "1,5h" (below ten hours), "14h", "5d".</summary>
+    private static string Time(double seconds)
+    {
+        var value = Math.Abs(seconds);
+        return value switch
+        {
+            < 60 => $"{value:0}s",
+            < 3600 => $"{Math.Floor(value / 60):0}m",
+            < 36_000 => (Math.Floor(value / 360) / 10).ToString("0.#", German) + "h",
+            < 360_000 => $"{Math.Floor(value / 3600):0}h",
+            _ => $"{Math.Floor(value / 86_400):0}d",
+        };
+    }
+
+    /// <summary>A size in its unit, the next one from 1000 on (1 = 1024 of the one before): "512G", "9,6G", "35T".</summary>
+    private static string DataSize(double size, string[] units)
+    {
+        var value = Math.Abs(size);
+        var unit = 0;
+        while (value >= 1000 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        return (value < 10 ? value.ToString("0.#", German) : value.ToString("0", German)) + units[unit];
     }
 
     /// <summary>The icon of a value: the square in the colour of the palette index, the number in white.</summary>

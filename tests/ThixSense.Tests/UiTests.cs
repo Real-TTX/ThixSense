@@ -112,6 +112,48 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public void The_title_bar_counts_the_hours_of_a_log_past_a_day()
+    {
+        Assert.Equal("01:05", MainWindow.ElapsedText(TimeSpan.FromSeconds(65)));
+        Assert.Equal("1:02:05", MainWindow.ElapsedText(new TimeSpan(1, 2, 5)));
+        Assert.Equal("26:00:00", MainWindow.ElapsedText(TimeSpan.FromHours(26)));
+        Assert.Equal("100:30:00", MainWindow.ElapsedText(new TimeSpan(4, 4, 30, 0)));
+
+        using var data = new TestData();
+        data.UseDemo(ticks: 1, start: Start);
+        var window = Open();
+        LogService.Start(new LogOptions { Name = "Langzeit", IntervalMs = 60_000 });
+        AppClock.Pin(Start.AddHours(26));
+        SensorHub.PollOnceForTests();
+        Settle(window);
+        Assert.Equal("Protokoll läuft · 26:00:00", window.StatusLine);
+        LogService.Stop();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Log_Ordner_oeffnen_makes_the_folder_through_the_business_layer()
+    {
+        using var data = new TestData();
+        var opened = new List<string>();
+        Ui.OpenExternalForTests = opened.Add;
+        if (Directory.Exists(AppPaths.LogDirectory))
+        {
+            Directory.Delete(AppPaths.LogDirectory, recursive: true);
+        }
+
+        var window = Open();
+        window.ShowSettings(SettingsPage.AdvancedTab);
+        Settle(window);
+        var row = window.SettingsPage.GetLogicalDescendantsNamed("LogFolderRow")!;
+        var button = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(row).OfType<Button>().First();
+        UiHarness.Click(button);
+        Assert.Equal([AppPaths.LogDirectory], opened);
+        Assert.True(Directory.Exists(AppPaths.LogDirectory));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_settings_have_their_tabs_and_change_the_unit_of_temperatures()
     {
         using var data = new TestData();
@@ -153,7 +195,27 @@ public sealed class UiTests
     {
         using var data = new TestData();
         var folder = Path.Combine(data.Folder, "snapshot");
-        var report = Snapshot.Render(folder);
+
+        // the pictures never ask this machine's sensor service: the snapshot pins its own facts (and gives the test's back afterwards)
+        var askedMachine = false;
+        Func<SensorServiceFacts> machine = () =>
+        {
+            askedMachine = true;
+            return new SensorServiceFacts(Core.Sensors.Windows.Native.ServiceRunState.Running, null, null, "9.9.9", null, PawnIoOurs: false);
+        };
+        SensorServiceManager.FactsForTests = machine;
+        SnapshotReport report;
+        try
+        {
+            report = Snapshot.Render(folder);
+        }
+        finally
+        {
+            Assert.Same(machine, SensorServiceManager.FactsForTests);
+            SensorServiceManager.FactsForTests = null;
+        }
+
+        Assert.False(askedMachine);
 
         // Every picture is written – only the setup assistant is left out where it does not exist (macOS).
         Assert.Equal(Snapshot.FileNames.Order(), report.Written.Concat(report.Skipped.Select(skipped => skipped.File)).Order());

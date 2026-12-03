@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using ThixSense.Controls;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
@@ -49,7 +50,13 @@ public sealed class LogAlertUiTests : IDisposable
         Settle(window);
         Assert.Equal("Bitte einen Namen angeben.", ErrorAt(form, nameof(AlertInput.Name)));
 
-        // a sensor of this computer, a threshold that is no number, then a good one
+        // a sensor of this computer – the choice never lists two alike: sensors of one name on one card say their kind
+        var choices = form.SensorBox.Items.Cast<string>().ToList();
+        Assert.Equal(choices.Count, choices.Distinct().Count());
+        Assert.Contains("NVIDIA GeForce RTX 4080 › GPU-Kern (Temperatur)", choices);
+        Assert.Contains("NVIDIA GeForce RTX 4080 › GPU-Kern (Auslastung)", choices);
+
+        // a threshold that is no number, then a good one
         Type(window, form.NameBox, "GPU zu heiß");
         form.BySensor.IsChecked = true;
         form.SensorBox.SelectedItem = "NVIDIA GeForce RTX 4080 › GPU-Hotspot";
@@ -122,6 +129,70 @@ public sealed class LogAlertUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void A_threshold_typed_with_the_German_thousands_dot_is_the_number_the_page_shows()
+    {
+        // the way ThixSense writes numbers ("4.812 MHz", "1.250 U/min") is the way they are read back; a decimal point still works
+        foreach (var (text, number) in new[] { ("4.500", 4500d), ("4.500,5", 4500.5), ("1,25", 1.25), ("1.25", 1.25), ("0.500", 0.5), ("−12,5", -12.5), ("1 250", 1250), ("85", 85) })
+        {
+            Assert.True(Ui.TryParseNumber(text, out var value), text);
+            Assert.Equal(number, value, 6);
+        }
+
+        Assert.False(Ui.TryParseNumber("heiß", out _));
+        Assert.False(Ui.TryParseNumber("1,250.5", out _));
+        Assert.True(Ui.TryParseWholeNumber("3.600", out var seconds));
+        Assert.Equal(3600, seconds);
+        Assert.False(Ui.TryParseWholeNumber("1.5", out _));
+
+        using var data = new TestData();
+        data.UseDemo(ticks: 3, start: Start);
+        var window = Open();
+        window.ShowNewAlert();
+        Settle(window);
+        var form = window.AlertsPage.Form;
+        form.RoleBox.SelectedItem = SensorFormat.RoleName(SensorRole.CpuClock);
+        Settle(window);
+        Assert.Equal("MHz", form.UnitText);
+        Type(window, form.NameBox, "Takt zu niedrig");
+        form.ComparisonBox.SelectedIndex = 1;
+        Type(window, form.ThresholdBox, "3.000");
+        Type(window, form.DurationBox, "1.200");
+        Click(form.SaveButton);
+        Settle(window);
+        var rule = Assert.Single(AlertService.List());
+        Assert.Equal((3000d, 1200), (rule.Threshold, rule.DurationSeconds));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Protokoll_starten_is_left_out_of_a_rule_of_this_computer_when_a_policy_forbids_logs()
+    {
+        using var data = new TestData();
+        data.UseDemo(ticks: 3, start: Start);
+        AccessPolicy.UsePolicyReaderForTests(name => name == "DisableLogging");
+        var window = Open();
+        window.ShowNewAlert("demo/gpu/temperature/hotspot");
+        Settle(window);
+        var form = window.AlertsPage.Form;
+        Assert.True(form.BySensor.IsChecked);
+        Assert.False(form.StartLogBox.IsVisible);
+
+        // a rule for every computer may still start a log on the others
+        form.ByRole.IsChecked = true;
+        Settle(window);
+        Assert.True(form.StartLogBox.IsVisible);
+        Assert.Contains("Richtlinie", ToolTip.GetTip(form.StartLogBox) as string);
+
+        // a rule of this computer saves without a log it could never start
+        form.BySensor.IsChecked = true;
+        form.StartLogBox.IsChecked = true;
+        Click(form.SaveButton);
+        Settle(window);
+        Assert.False(Assert.Single(AlertService.List()).StartLog);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_log_is_started_stopped_opened_exported_and_deleted()
     {
         using var data = new TestData();
@@ -145,7 +216,7 @@ public sealed class LogAlertUiTests : IDisposable
         start.HardwareBoxes.First(box => (box.Content as string ?? "").StartsWith("NVIDIA", StringComparison.Ordinal)).IsChecked = true;
         start.IntervalBox.SelectedIndex = Array.IndexOf(LogStartForm.Intervals, 1000);
         Click(start.StartButton);
-        Settle(window);
+        WaitFor(window, () => page.Content != start);
         Assert.True(LogService.IsRunning);
         Assert.Equal(12, LogService.Current!.Sensors.Count);
         Assert.True(page.RunningCard.IsVisible);
@@ -159,18 +230,20 @@ public sealed class LogAlertUiTests : IDisposable
         Assert.StartsWith("Protokoll läuft · 00:0", window.StatusLine);
         Save(window, "logs-running");
 
-        // stopped on its card: the list has it, "Öffnen" in the message opens it
+        // stopped on its card (off the UI thread): the list has it, "Öffnen" in the message opens it
         Click(page.RunningStopButton);
-        Settle(window);
-        Assert.False(LogService.IsRunning);
+        WaitFor(window, () => !LogService.IsRunning && page.Logs.Count == 1 && page.Logs[0].End is not null && !page.IsLoading);
         var log = Assert.Single(page.Logs);
         Assert.True(log.SampleCount >= 5);
         Assert.StartsWith("Das Protokoll „Benchmark“ ist gespeichert", page.Message.Text);
         Click(page.Message.ActionButton);
-        Settle(window, waitLonger: true);
+        Settle(window);
         var form = page.Form;
         Assert.Equal(form, page.Content);
         Assert.Equal(log.Id, form.Log!.Id);
+
+        // the values come from the file off the UI thread: meanwhile the chart says so
+        WaitFor(window, () => !form.IsReadingSamples);
 
         // the chart: four of twelve chosen, at most eight, one chart per unit; a zoom of one is a zoom of all
         Assert.Equal(12, form.SensorPicks.Count);
@@ -183,6 +256,25 @@ public sealed class LogAlertUiTests : IDisposable
         Settle(window);
         Assert.Equal(LogForm.MaxChartSensors, form.SensorPicks.Count(box => box.IsChecked == true));
         Assert.All(form.SensorPicks.Where(box => box.IsChecked != true), box => Assert.False(box.IsEnabled));
+
+        // eight picks, eight colours (by pick, not by the sensor's place in the log); a sensor taken out gives its colour to the next one chosen
+        var colors = Enumerable.Range(0, form.SensorPicks.Count).Select(form.ColorOfPick).OfType<int>().ToList();
+        Assert.Equal(LogForm.MaxChartSensors, colors.Distinct().Count());
+        var first = form.SensorPicks[0];
+        var freed = form.ColorOfPick(0);
+        first.IsChecked = false;
+        var next = form.SensorPicks.Last(box => box.IsChecked != true && box != first);
+        next.IsChecked = true;
+        Assert.Equal(freed, form.ColorOfPick(form.SensorPicks.ToList().IndexOf(next)));
+        Assert.Null(form.ColorOfPick(0));
+        next.IsChecked = false;
+        first.IsChecked = true;
+        Settle(window);
+
+        // sensors of the same name on one card say their kind ("GPU-Kern (Temperatur)", "GPU-Kern (Auslastung)")
+        var pickNames = form.SensorPicks.Select(box => Avalonia.Automation.AutomationProperties.GetName(box)).ToList();
+        Assert.Equal(pickNames.Count, pickNames.Distinct().Count());
+        Assert.Contains("NVIDIA GeForce RTX 4080 – GPU-Kern (Temperatur)", pickNames);
         Assert.True(form.Charts.Count >= 2);
         Assert.Equal(form.Charts.Select(chart => chart.Unit).Distinct().Count(), form.Charts.Count);
         var (from, to) = form.Charts[0].ShownRange;
@@ -217,20 +309,20 @@ public sealed class LogAlertUiTests : IDisposable
         Settle(window);
         Assert.Equal(("Benchmark 3DMark", "Time Spy"), (LogService.Get(log.Id)!.Name, LogService.Get(log.Id)!.Note));
 
-        // exported (the save dialog's answer), then deleted with its file
+        // exported (the save dialog's answer, off the UI thread), then deleted with its file
         page.ShowLog(log.Id);
-        Settle(window);
+        WaitFor(window, () => !form.IsReadingSamples);
         var target = Path.Combine(data.Folder, "export.csv");
-        Assert.True(form.ExportTo(target));
+        Assert.True(Await(window, form.ExportToAsync(target)));
         var bytes = File.ReadAllBytes(target);
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         Assert.StartsWith("Zeit;NVIDIA GeForce RTX 4080 – GPU-Kern [°C]", Encoding.UTF8.GetString(bytes[3..]));
-        Assert.False(form.ExportTo("export.csv"));
+        Assert.False(Await(window, form.ExportToAsync("export.csv")));
         Assert.Equal("Bitte einen vollständigen Dateipfad angeben.", form.Message.Text);
         var file = LogService.Get(log.Id)!.FileName;
         Assert.True(File.Exists(file));
         Click(form.DeleteButton);
-        Settle(window);
+        WaitFor(window, () => page.Logs.Count == 0);
         Assert.Contains("Protokoll löschen?", ConfirmDialog.AskedForTests);
         Assert.Empty(LogService.List());
         Assert.False(File.Exists(file));
@@ -242,6 +334,79 @@ public sealed class LogAlertUiTests : IDisposable
         Click(page.FolderButton);
         Assert.Equal([SettingsService.SensorLogFolder()], opened);
         Assert.True(Directory.Exists(SettingsService.SensorLogFolder()));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Many_changes_of_the_logs_read_the_list_off_the_UI_thread_once_for_many_and_not_while_another_page_shows()
+    {
+        using var data = new TestData();
+        data.UseDemo(ticks: 1, start: Start);
+        SampleData.Create();
+        var window = Open();
+        window.ShowLogs();
+        var page = window.LogsPage;
+        WaitFor(window, () => !page.IsLoading && page.Logs.Count == 2);
+
+        // a sync brings thirty logs at once: thirty changes, the list is read once or twice
+        var before = page.Loads;
+        for (var change = 0; change < 30; change++)
+        {
+            DataEvents.Raise(EntityKind.Log, Guid.NewGuid(), isRemote: true);
+        }
+
+        WaitFor(window, () => !page.IsLoading);
+        Assert.InRange(page.Loads - before, 1, 2);
+
+        // on another page the changes only mark the list; it is read when it shows again
+        window.ShowOverview();
+        Settle(window);
+        before = page.Loads;
+        for (var change = 0; change < 10; change++)
+        {
+            DataEvents.Raise(EntityKind.Log, Guid.NewGuid(), isRemote: true);
+        }
+
+        Settle(window);
+        Assert.Equal(before, page.Loads);
+        window.ShowLogs();
+        WaitFor(window, () => !page.IsLoading);
+        Assert.Equal(before + 1, page.Loads);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_log_folder_that_cannot_be_written_is_said_in_German_with_the_way_to_the_settings()
+    {
+        using var data = new TestData();
+        data.UseDemo(ticks: 2, start: Start);
+        var blocker = Path.Combine(data.Folder, "kein-ordner.txt");
+        File.WriteAllText(blocker, "a file where the folder should be (a USB drive or a NAS that is not there)");
+        var folder = Path.Combine(blocker, "Protokolle");
+        SettingsService.Update(settings => settings with { Logging = settings.Logging with { Folder = folder } });
+        var window = Open();
+        window.ShowLogs();
+        Settle(window);
+        var page = window.LogsPage;
+        page.ShowStart();
+        Settle(window);
+        var start = page.StartForm;
+        Click(start.StartButton);
+        WaitFor(window, () => start.Message.IsVisible);
+        Assert.Equal(start, page.Content);
+        Assert.False(LogService.IsRunning);
+        Assert.Equal(InfoSeverity.Error, start.Message.Severity);
+        Assert.Contains(folder, start.Message.Text);
+        Assert.DoesNotContain("Unerwarteter Fehler", start.Message.Text);
+        Save(window, "log-start-folder-missing");
+
+        // the sensors page says the same at its message
+        window.ShowSensors();
+        Settle(window);
+        Click(window.SensorsPage.LogButton);
+        WaitFor(window, () => window.SensorsPage.Message.IsVisible);
+        Assert.Equal(InfoSeverity.Error, window.SensorsPage.Message.Severity);
+        Assert.Contains(folder, window.SensorsPage.Message.Text);
         window.Close();
     }
 

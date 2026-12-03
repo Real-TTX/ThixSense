@@ -88,6 +88,13 @@ public sealed class OverviewPage : UserControl, ISensePage
         };
         Content = new ScrollViewer { Content = page, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         HubFollower.Attach(this, Show);
+        SystemInfoService.Changed += (_, _) => Ui.Post(() =>
+        {
+            if (IsAttached)
+            {
+                Show(SensorHub.Current);
+            }
+        });
         DataEvents.Changed += (_, change) =>
         {
             if (change.Kind == Core.Infrastructure.EntityKind.Preferences)
@@ -123,14 +130,19 @@ public sealed class OverviewPage : UserControl, ISensePage
         Show(SensorHub.Current);
     }
 
+    /// <summary>The line under the title: the computer, its system and model – while the summary is read, the name and "wird eingelesen".</summary>
+    public string SubtitleText => _subtitle.Text ?? "";
+
     private void Show(SensorSnapshot snapshot)
     {
-        var summary = SystemInfoService.Get();
+        // never waits for the summary (system_profiler takes seconds on a Mac): without it the page shows the sensors and says it reads the rest
+        var summary = SystemInfoService.TryGet();
         _subtitle.Text = string.Join(" · ", new[]
         {
-            summary.Computer?.Name ?? Core.Infrastructure.AppInfo.MachineName,
-            summary.Os is { } os ? $"{os.Name} {os.Version}".Trim() : null,
-            summary.Computer?.Model,
+            summary?.Computer?.Name ?? Core.Infrastructure.AppInfo.MachineName,
+            summary is null ? "Systemdaten werden eingelesen …" : null,
+            summary?.Os is { } os ? $"{os.Name} {os.Version}".Trim() : null,
+            summary?.Computer?.Model,
         }.Where(part => !string.IsNullOrWhiteSpace(part)));
         ShowSource(snapshot.Status, snapshot.Catalog.Sensors.Count);
         if (snapshot.Catalog.Version != _builtVersion)
@@ -192,7 +204,7 @@ public sealed class OverviewPage : UserControl, ISensePage
         }
     }
 
-    private void UpdateTiles(SensorSnapshot snapshot, SystemSummary summary)
+    private void UpdateTiles(SensorSnapshot snapshot, SystemSummary? summary)
     {
         var catalog = snapshot.Catalog;
         foreach (var (spec, tile, line) in _hardwareTiles)
@@ -210,17 +222,17 @@ public sealed class OverviewPage : UserControl, ISensePage
     }
 
     /// <summary>What the summary adds to a tile: the size of the memory, the count of drives, the health of the battery.</summary>
-    private static IEnumerable<(string Label, string Value)> Extra(TileSpec spec, SystemSummary summary, SensorCatalog catalog)
+    private static IEnumerable<(string Label, string Value)> Extra(TileSpec spec, SystemSummary? summary, SensorCatalog catalog)
     {
         switch (spec.Label)
         {
-            case "Arbeitsspeicher" when summary.Memory is { TotalBytes: > 0 } memory:
+            case "Arbeitsspeicher" when summary?.Memory is { TotalBytes: > 0 } memory:
                 yield return ("Gesamt", $"{Ui.FormatSize(memory.TotalBytes)}{(memory.Type is { Length: > 0 } type ? " " + type : "")}");
                 break;
             case "Laufwerke":
                 yield return ("Laufwerke", Ui.FormatCount(catalog.Hardware.Count(hardware => hardware.Kind == HardwareKind.Storage)));
                 break;
-            case "Akku" when summary.Battery is { HealthPercent: { } health }:
+            case "Akku" when summary?.Battery is { HealthPercent: { } health }:
                 yield return ("Zustand", $"{health:0} %");
                 break;
         }

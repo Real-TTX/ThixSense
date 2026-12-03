@@ -252,7 +252,7 @@ public partial class MainWindow : MatWindow
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // The X (and Alt+F4) only hides: ThixSense keeps running in the tray / menu bar.
-        if (!IsExiting)
+        if (HidesInsteadOfClosing(e.CloseReason, IsExiting))
         {
             e.Cancel = true;
             Hide();
@@ -260,6 +260,13 @@ public partial class MainWindow : MatWindow
 
         base.OnClosing(e);
     }
+
+    /// <summary>
+    /// Whether a close only hides the window: the window's own close (the X, Alt+F4, Cmd+W) while ThixSense keeps running. When the application or
+    /// the system ends (Beenden, the macOS menu or Dock, sign-out, shutdown) the window closes – refusing would cancel the system's request.
+    /// </summary>
+    internal static bool HidesInsteadOfClosing(WindowCloseReason reason, bool isExiting) =>
+        !isExiting && reason is WindowCloseReason.WindowClosing or WindowCloseReason.Undefined;
 
     private void Select(MatNavItem item, Control page)
     {
@@ -340,10 +347,9 @@ public partial class MainWindow : MatWindow
     {
         if (LogService.Current is { } log)
         {
-            var elapsed = AppClock.UtcNow - log.Start;
             StatusIcon.Icon = "file-text";
             StatusIcon.Use(MatIcon.ForegroundProperty, "Mat.DangerText");
-            StatusText.Text = $"Protokoll läuft · {(elapsed.TotalHours >= 1 ? elapsed.ToString(@"h\:mm\:ss") : elapsed.ToString(@"mm\:ss"))}";
+            StatusText.Text = $"Protokoll läuft · {ElapsedText(AppClock.UtcNow - log.Start)}";
             ToolTip.SetTip(StatusButton, $"{log.Name} – {Texts.Count((int)log.SampleCount, "Messung", "Messungen")}");
         }
         else
@@ -359,6 +365,10 @@ public partial class MainWindow : MatWindow
 
         AutomationProperties.SetName(StatusButton, StatusText.Text);
     }
+
+    /// <summary>How long the log runs: "03:12", "1:02:05", "26:00:00" – the hours go on past a day (a log may run for days).</summary>
+    internal static string ElapsedText(TimeSpan elapsed) =>
+        elapsed.TotalHours >= 1 ? $@"{(int)elapsed.TotalHours}:{elapsed:mm\:ss}" : elapsed.ToString(@"mm\:ss");
 
     /// <summary>The button of the compact view says whether it opens or closes it.</summary>
     private void RefreshCompactButton()

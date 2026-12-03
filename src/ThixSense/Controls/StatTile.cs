@@ -18,10 +18,10 @@ public sealed class StatTile : Border
 {
     private readonly TextBlock _label = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _aside = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
-    private readonly TextBlock _value = new() { FontSize = 24, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _value = new() { FontSize = 24, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, FontFeatures = Ui.TabularFigures };
     private readonly StackPanel _figures = new() { Orientation = Orientation.Horizontal, Spacing = 28, IsVisible = false };
     // one line, so every tile of a row has the same height (the names of 51 stacks would wrap); the whole line is the tool tip
-    private readonly TextBlock _detail = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _detail = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontFeatures = Ui.TabularFigures };
     private readonly MatIcon _detailIcon = new() { Size = 14, IsVisible = false, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 6, 0) };
     private readonly WrapPanel _facts = new() { IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
     private readonly ContentControl _extra = new() { IsVisible = false, Margin = new Thickness(0, 6, 0, 0) };
