@@ -49,13 +49,15 @@ public sealed class LogsPage : UserControl, ISensePage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Protokoll", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((LogSession)row).Name, ((LogSession)row).Note, "file-text")),
-            new TableColumn("Computer", new GridLength(2, GridUnitType.Star), row => ComputerCell((LogSession)row)),
+            new TableColumn("Protokoll", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((LogSession)row).Name, ((LogSession)row).Note, "file-text"), MinWidth: 160),
+            new TableColumn("Computer", new GridLength(2, GridUnitType.Star), row => ComputerCell((LogSession)row), MinWidth: 100),
             new TableColumn("Beginn", new GridLength(140), row => DataTable.Text(Ui.FormatDateTime(((LogSession)row).Start), muted: true)),
-            new TableColumn("Dauer", new GridLength(110), row => DataTable.Text(DurationText((LogSession)row), muted: true), HorizontalAlignment.Right),
+            new TableColumn("Dauer", new GridLength(110), row => DataTable.Text(DurationText((LogSession)row), muted: true), HorizontalAlignment.Right,
+                DropOrder: 3),
             new TableColumn("Messungen", new GridLength(100), row => DataTable.Text(LogService.Current?.Id == ((LogSession)row).Id ? "–" : Ui.FormatCount(((LogSession)row).SampleCount), muted: true),
-                HorizontalAlignment.Right),
-            new TableColumn("Sensoren", new GridLength(84), row => DataTable.Text(Ui.FormatCount(((LogSession)row).Sensors.Count), muted: true), HorizontalAlignment.Right),
+                HorizontalAlignment.Right, DropOrder: 2),
+            new TableColumn("Sensoren", new GridLength(84), row => DataTable.Text(Ui.FormatCount(((LogSession)row).Sensors.Count), muted: true), HorizontalAlignment.Right,
+                DropOrder: 1),
         ], "Protokolle")
         {
             KeyOf = row => ((LogSession)row).Id,

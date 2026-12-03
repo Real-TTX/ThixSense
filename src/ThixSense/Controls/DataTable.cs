@@ -11,8 +11,13 @@ using MatDesktop;
 
 namespace ThixSense.Controls;
 
-/// <summary>A column of a <see cref="DataTable"/>: its header, its width and how a row shows its cell.</summary>
-public sealed record TableColumn(string Header, GridLength Width, Func<object, Control> Cell, HorizontalAlignment Alignment = HorizontalAlignment.Left);
+/// <summary>
+/// A column of a <see cref="DataTable"/>: its header, its width and how a row shows its cell. <paramref name="MinWidth"/>: the narrowest a star column
+/// gets (a name stays readable); <paramref name="DropOrder"/> above 0: a column the table leaves out when it is too narrow for the others' widths – 1
+/// first, then 2 …
+/// </summary>
+public sealed record TableColumn(string Header, GridLength Width, Func<object, Control> Cell, HorizontalAlignment Alignment = HorizontalAlignment.Left,
+    double MinWidth = 0, int DropOrder = 0);
 
 /// <summary>A heading between the rows of a table (a group above its rows); it can be selected like a row.</summary>
 public sealed record TableGroup(string Key, string Title, string Detail, string Icon = "layers");
@@ -25,8 +30,11 @@ public sealed record TableGroup(string Key, string Title, string Detail, string 
 /// </summary>
 public sealed class DataTable : Grid
 {
+    private const double CellSpacing = 14;
+
     private readonly IReadOnlyList<TableColumn> _columns;
     private readonly HashSet<int> _hidden = [];
+    private HashSet<int> _dropped = [];
     private Grid _header;
     private readonly ListBox _list = new();
     private readonly TextBlock _empty = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 18), HorizontalAlignment = HorizontalAlignment.Left };
@@ -154,6 +162,64 @@ public sealed class DataTable : Grid
             return;
         }
 
+        _dropped = DroppedFor(Bounds.Width);
+        BuildColumns();
+    }
+
+    /// <summary>Whether a column is shown (not left out by the page, nor for the width).</summary>
+    public bool IsColumnVisible(int index) => !_hidden.Contains(index) && !_dropped.Contains(index);
+
+    /// <summary>The width changed: when another set of columns fits (<see cref="TableColumn.DropOrder"/>), header and rows follow.</summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var dropped = DroppedFor(e.NewSize.Width);
+        if (dropped.SetEquals(_dropped))
+        {
+            return;
+        }
+
+        _dropped = dropped;
+        BuildColumns();
+    }
+
+    /// <summary>
+    /// The columns to leave out at a width: those with a <see cref="TableColumn.DropOrder"/>, in that order, while the fixed widths and the
+    /// <see cref="TableColumn.MinWidth"/> of the star columns do not fit.
+    /// </summary>
+    private HashSet<int> DroppedFor(double width)
+    {
+        var dropped = new HashSet<int>();
+        if (width <= 0)
+        {
+            return dropped;
+        }
+
+        var room = width - 2 * (MatTokens.Size.Space4 + 1);
+        double Needed()
+        {
+            var shown = Enumerable.Range(0, _columns.Count).Where(index => !_hidden.Contains(index) && !dropped.Contains(index)).ToList();
+            return shown.Sum(index => _columns[index].Width.IsAbsolute ? _columns[index].Width.Value : _columns[index].MinWidth) + CellSpacing * Math.Max(0, shown.Count - 1);
+        }
+
+        var droppable = Enumerable.Range(0, _columns.Count).Where(index => _columns[index].DropOrder > 0 && !_hidden.Contains(index))
+            .OrderBy(index => _columns[index].DropOrder);
+        foreach (var index in droppable)
+        {
+            if (Needed() <= room)
+            {
+                break;
+            }
+
+            dropped.Add(index);
+        }
+
+        return dropped;
+    }
+
+    /// <summary>The header and the rows anew with the columns shown now.</summary>
+    private void BuildColumns()
+    {
         Children.Remove(_header);
         _header = BuildHeader();
         Children.Insert(0, _header);
@@ -161,19 +227,21 @@ public sealed class DataTable : Grid
         ShowPage();
     }
 
-    /// <summary>Whether a column is shown.</summary>
-    public bool IsColumnVisible(int index) => !_hidden.Contains(index);
-
     private Grid BuildHeader()
     {
-        var header = Row(_columns.Select(column => (Control)new TextBlock
+        var header = Row(_columns.Select(column =>
         {
-            Text = column.Header,
-            FontSize = MatTokens.Type.FsXs,
-            FontWeight = FontWeight.SemiBold,
-            HorizontalAlignment = column.Alignment,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        }.Themed("MatText.Muted")).ToList());
+            var text = new TextBlock
+            {
+                Text = column.Header,
+                FontSize = MatTokens.Type.FsXs,
+                FontWeight = FontWeight.SemiBold,
+                HorizontalAlignment = column.Alignment,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            }.Themed("MatText.Muted");
+            text.TextWrapping = TextWrapping.NoWrap; // after the theme: MatText.Muted wraps (a narrow header would break letter by letter)
+            return (Control)text;
+        }).ToList());
         header.Margin = new Thickness(MatTokens.Size.Space4 + 1, 0, MatTokens.Size.Space4 + 1, 6);
         return header;
     }
@@ -286,15 +354,15 @@ public sealed class DataTable : Grid
 
     private Grid Row(IReadOnlyList<Control> cells)
     {
-        var grid = new Grid { ColumnSpacing = 14 };
+        var grid = new Grid { ColumnSpacing = CellSpacing };
         for (var index = 0; index < cells.Count; index++)
         {
-            if (_hidden.Contains(index))
+            if (!IsColumnVisible(index))
             {
                 continue;
             }
 
-            grid.ColumnDefinitions.Add(new ColumnDefinition(_columns[index].Width));
+            grid.ColumnDefinitions.Add(new ColumnDefinition(_columns[index].Width) { MinWidth = _columns[index].MinWidth });
             SetColumn(cells[index], grid.ColumnDefinitions.Count - 1);
             grid.Children.Add(cells[index]);
         }

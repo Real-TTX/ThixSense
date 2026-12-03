@@ -80,10 +80,10 @@ public sealed class LogForm : UserControl
 
         _statistics = new DataTable(
         [
-            new TableColumn("Sensor", new GridLength(1, GridUnitType.Star), row => DataTable.TwoLines(ShownName((LoggedSensor)row), ((LoggedSensor)row).Hardware)),
+            new TableColumn("Sensor", new GridLength(1, GridUnitType.Star), row => DataTable.TwoLines(ShownName((LoggedSensor)row), ((LoggedSensor)row).Hardware), MinWidth: 140),
             new TableColumn("Minimum", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Minimum), HorizontalAlignment.Right),
             new TableColumn("Maximum", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Maximum), HorizontalAlignment.Right),
-            new TableColumn("Durchschnitt", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Average), HorizontalAlignment.Right),
+            new TableColumn("Durchschnitt", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Average), HorizontalAlignment.Right, DropOrder: 1),
         ], "Statistik des Protokolls", pageSize: 100)
         {
             KeyOf = row => ((LoggedSensor)row).Key,
