@@ -18,6 +18,9 @@ public enum ElevatedJobKind
     RemoveSensorService,
     InstallPawnIo,
     RemovePawnIo,
+
+    /// <summary>The uninstall of ThixSense: the service, its folders, the PawnIO ThixSense installed and ThixSense's key in HKLM.</summary>
+    UninstallSensorService,
 }
 
 /// <summary>
@@ -33,8 +36,14 @@ public sealed record ElevatedJob(ElevatedJobKind Kind)
     public Guid Id { get; init; } = Guid.NewGuid();
 }
 
-/// <summary>What an elevated job answered.</summary>
-public sealed record ElevatedResult(bool Success, string Message);
+/// <summary>
+/// What an elevated job answered: whether it worked and – in German, complete – what happened. <see cref="NeedsAttention"/>: it worked, but the
+/// message says something to do or to know (a restart of Windows, PawnIO missing, a newer service kept).
+/// </summary>
+public sealed record ElevatedResult(bool Success, string Message)
+{
+    public bool NeedsAttention { get; init; }
+}
 
 /// <summary>
 /// The one way to administrator rights (DESIGN: "what needs administrator rights"), ThixCleaner's pattern: the job is written as JSON into
@@ -53,6 +62,8 @@ public static class ElevationService
     public const int DeclinedCode = 1223;
 
     private const string DeclinedMessage = "Abgebrochen – ohne Administratorrechte kann der Sensordienst nicht eingerichtet werden.";
+
+    private const string DeclinedRemovalMessage = "Abgebrochen – ohne Administratorrechte lassen sich der Sensordienst und PawnIO nicht entfernen.";
 
     /// <summary>Tests answer instead of UAC (the whole job).</summary>
     internal static Func<ElevatedJob, ElevatedResult>? ForTests { get; set; }
@@ -89,7 +100,7 @@ public static class ElevationService
     /// </summary>
     public static async Task<ElevatedResult> RunAsync(ElevatedJob job, string executablePath, CancellationToken cancellationToken = default)
     {
-        AccessPolicy.EnsureSensorServiceAllowed();
+        EnsureAllowed(job.Kind);
         if (ForTests is { } answer)
         {
             return answer(job);
@@ -109,12 +120,12 @@ public static class ElevationService
             }
             catch (Win32Exception exception) when (exception.NativeErrorCode == DeclinedCode)
             {
-                throw new BusinessException(DeclinedMessage);
+                throw new BusinessException(DeclinedMessageOf(job.Kind));
             }
 
             if (exitCode == DeclinedCode && !File.Exists(resultFile))
             {
-                throw new BusinessException(DeclinedMessage);
+                throw new BusinessException(DeclinedMessageOf(job.Kind));
             }
 
             return ReadResult(resultFile) ?? new ElevatedResult(false, $"Der Auftrag endete ohne Antwort (Code {exitCode}).");
@@ -149,7 +160,7 @@ public static class ElevationService
         try
         {
             var job = ReadJob(File.ReadAllText(jobFile, Encoding.UTF8), expectedHash);
-            AccessPolicy.EnsureSensorServiceAllowed();
+            EnsureAllowed(job.Kind);
             if (!IsElevated)
             {
                 throw new BusinessException("Ohne Administratorrechte – nichts ausgeführt.");
@@ -158,9 +169,15 @@ public static class ElevationService
             Log.Info($"Elevated job {job.Kind} ({job.Id:N})");
             result = SensorServiceManager.RunElevated(job);
         }
-        catch (Exception exception) when (exception is BusinessException or IOException or UnauthorizedAccessException)
+        catch (BusinessException exception)
         {
             result = new ElevatedResult(false, exception.Message);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // whatever went wrong, the caller gets a result with the reason (never only "ended without an answer")
+            Log.Error("The elevated job failed", exception);
+            result = new ElevatedResult(false, $"Der Auftrag ist fehlgeschlagen: {exception.Message}");
         }
 
         Log.Info($"Elevated job: {(result.Success ? "done" : "failed")} – {result.Message}");
@@ -175,6 +192,10 @@ public static class ElevationService
             return 2;
         }
     }
+
+    /// <summary>Whether a job installs or replaces something (the policy DisableSensorService forbids those; removing stays allowed).</summary>
+    internal static bool Installs(ElevatedJobKind kind) =>
+        kind is ElevatedJobKind.InstallSensorService or ElevatedJobKind.UpdateSensorService or ElevatedJobKind.InstallPawnIo;
 
     /// <summary>
     /// Reads and checks a job: the SHA-256 of the file must be the one of the command line (the job was not changed after the prompt), the format
@@ -223,6 +244,17 @@ public static class ElevationService
         Path.IsPathFullyQualified(jobFile)
         && jobFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
         && !jobFile.Replace('\\', '/').Split('/').Contains("..");
+
+    /// <summary>The policy DisableSensorService forbids what installs; a removal (also the uninstall of ThixSense) stays allowed.</summary>
+    private static void EnsureAllowed(ElevatedJobKind kind)
+    {
+        if (Installs(kind))
+        {
+            AccessPolicy.EnsureSensorServiceAllowed();
+        }
+    }
+
+    private static string DeclinedMessageOf(ElevatedJobKind kind) => Installs(kind) ? DeclinedMessage : DeclinedRemovalMessage;
 
     private static string ResultFileOf(string jobFile) => jobFile[..^".json".Length] + ".result.json";
 

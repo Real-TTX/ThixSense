@@ -28,7 +28,16 @@ internal interface ISensorServiceMachine
 
     void DeleteFolder(string folder);
 
+    /// <summary>Deletes the folder when it exists and holds nothing (%ProgramFiles%\ThixSense after the service folder went).</summary>
+    void DeleteFolderIfEmpty(string folder);
+
     void DeleteFile(string path);
+
+    /// <summary>The ThixSense version of a program file ("0.1.42-20261202"; null when it does not exist).</summary>
+    string? ProgramVersion(string path);
+
+    /// <summary>Deletes ThixSense's key in HKLM (SOFTWARE\ThixSense\SensorService with the PawnIO marker, and SOFTWARE\ThixSense when empty).</summary>
+    void DeleteMachineKey();
 
     Stream OpenRead(string path);
 
@@ -83,11 +92,37 @@ internal sealed class WindowsServiceMachine : ISensorServiceMachine
         }
     }
 
+    public void DeleteFolderIfEmpty(string folder)
+    {
+        if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            Directory.Delete(folder);
+        }
+    }
+
     public void DeleteFile(string path)
     {
         if (File.Exists(path))
         {
             Retry(() => File.Delete(path), $"{path} is still in use");
+        }
+    }
+
+    public string? ProgramVersion(string path) => File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).ProductVersion : null;
+
+    public void DeleteMachineKey()
+    {
+        Registry.LocalMachine.DeleteSubKeyTree(PawnIoState.MarkerKey, throwOnMissingSubKey: false);
+        var parent = PawnIoState.MarkerKey[..PawnIoState.MarkerKey.LastIndexOf('\\')];
+        bool isEmpty;
+        using (var remaining = Registry.LocalMachine.OpenSubKey(parent))
+        {
+            isEmpty = remaining is { SubKeyCount: 0, ValueCount: 0 };
+        }
+
+        if (isEmpty)
+        {
+            Registry.LocalMachine.DeleteSubKey(parent, throwOnMissingSubKey: false);
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.Versioning;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
@@ -16,13 +17,16 @@ public enum SensorServiceState
     Stopped,
     Running,
 
-    /// <summary>Installed, but with another protocol version than this ThixSense: "Sensordienst aktualisieren".</summary>
+    /// <summary>Installed, but with an older protocol version than this ThixSense: "Sensordienst aktualisieren".</summary>
     Outdated,
+
+    /// <summary>Installed, but with a newer protocol version than this ThixSense (another account updated it): "ThixSense aktualisieren".</summary>
+    Newer,
 }
 
 /// <summary>
 /// The state of the sensor service and of the PawnIO driver, in words for the settings tab "Sensoren". <see cref="Version"/>: the service's
-/// version (from its answer, else from its program file).
+/// version (from its answer, else from its program file). The Can… properties say which actions the tab offers.
 /// </summary>
 public sealed record SensorServiceStatus(SensorServiceState Service, bool IsDriverInstalled, string? Version, string Message)
 {
@@ -35,8 +39,26 @@ public sealed record SensorServiceStatus(SensorServiceState Service, bool IsDriv
     /// <summary>ThixSense installed PawnIO itself – only then it offers to remove it (another program may use it).</summary>
     public bool IsDriverRemovable { get; init; }
 
-    /// <summary>The installed service is another version than this program ("Sensordienst aktualisieren" is offered, not urgent).</summary>
+    /// <summary>The installed service is an older version than this program ("Sensordienst aktualisieren" is offered, not urgent).</summary>
     public bool IsUpdateAvailable { get; init; }
+
+    /// <summary>The service is installed (running, stopped, outdated or newer).</summary>
+    public bool IsInstalled => Service is SensorServiceState.Running or SensorServiceState.Stopped or SensorServiceState.Outdated or SensorServiceState.Newer;
+
+    /// <summary>"Einrichten": the service is not installed.</summary>
+    public bool CanInstall => Service == SensorServiceState.NotInstalled;
+
+    /// <summary>"Aktualisieren": an older protocol or version, or stopped (the job starts it again) – never a newer service.</summary>
+    public bool CanUpdate => Service is SensorServiceState.Outdated or SensorServiceState.Stopped || (IsUpdateAvailable && Service == SensorServiceState.Running);
+
+    /// <summary>"Entfernen": the service is installed.</summary>
+    public bool CanRemove => IsInstalled;
+
+    /// <summary>"PawnIO einrichten": the service is installed and the driver is missing.</summary>
+    public bool CanInstallDriver => IsInstalled && !IsDriverInstalled;
+
+    /// <summary>"PawnIO entfernen": no service, and ThixSense installed PawnIO (another program's PawnIO is never offered).</summary>
+    public bool CanRemoveDriver => !IsInstalled && IsDriverRemovable;
 }
 
 /// <summary>
@@ -71,15 +93,26 @@ public static class SensorServiceManager
 
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan ScTimeout = TimeSpan.FromSeconds(60);
+
+    private static readonly TimeSpan SetupTimeout = TimeSpan.FromMinutes(5);
+
     [SupportedOSPlatformGuard("windows")]
     public static bool IsSupported => OperatingSystem.IsWindows();
 
     /// <summary>The folder the service runs from (%ProgramFiles%\ThixSense\Sensordienst).</summary>
-    public static string ServiceFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ThixSense", "Sensordienst");
+    public static string ServiceFolder => Path.Combine(ProgramFilesFolder, "ThixSense", "Sensordienst");
 
     /// <summary>The service's program file (a copy of ThixSense.exe).</summary>
     public static string ServiceExecutable => Path.Combine(ServiceFolder, "ThixSense.exe");
+
+    /// <summary>
+    /// The folders that must be writable by administrators only before anything is downloaded, copied or started in the service folder: the
+    /// folder itself, %ProgramFiles%\ThixSense (whoever may delete or rename in it could swap the service folder) and %ProgramFiles%.
+    /// </summary>
+    internal static IReadOnlyList<string> GuardedFolders => [ServiceFolder, Path.GetDirectoryName(ServiceFolder)!, ProgramFilesFolder];
+
+    private static string ProgramFilesFolder => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
 
     /// <summary>Tests: what the system would say about service and driver instead of asking it.</summary>
     internal static Func<SensorServiceFacts>? FactsForTests { get; set; }
@@ -129,6 +162,38 @@ public static class SensorServiceManager
     public static Task<ElevatedResult> RemoveDriverAsync(string executablePath, CancellationToken cancellationToken = default) =>
         RunAsync(ElevatedJobKind.RemovePawnIo, executablePath, cancellationToken);
 
+    /// <summary>
+    /// The part of ThixSense's uninstall that needs administrator rights (<see cref="InstallService.Uninstall"/> calls it while its program file
+    /// still exists): when the service is installed or ThixSense's PawnIO is left, one elevated job removes the service, its folder (and
+    /// %ProgramFiles%\ThixSense when empty), the PawnIO ThixSense installed and ThixSense's key in HKLM – one UAC prompt (none when this process is
+    /// elevated already). The service serves every account of this computer, so the prompt is the question. Null when there is nothing to
+    /// remove; never throws – a declined prompt or a failure is a result with Success false and the reason.
+    /// </summary>
+    public static async Task<ElevatedResult?> UninstallAsync(string executablePath, CancellationToken cancellationToken = default)
+    {
+        if (!IsSupported)
+        {
+            return null;
+        }
+
+        var status = GetStatus();
+        if (!status.IsInstalled && !status.IsDriverRemovable)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await RunAsync(ElevatedJobKind.UninstallSensorService, executablePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is BusinessException or IOException or UnauthorizedAccessException or InvalidOperationException
+                                              or System.ComponentModel.Win32Exception)
+        {
+            Log.Warning($"The sensor service was not removed: {exception.Message}");
+            return new ElevatedResult(false, exception.Message);
+        }
+    }
+
     // ---- The elevated side ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -153,15 +218,55 @@ public static class SensorServiceManager
                 ElevatedJobKind.RemoveSensorService => Remove(machine),
                 ElevatedJobKind.InstallPawnIo => InstallDriver(machine),
                 ElevatedJobKind.RemovePawnIo => RemoveDriver(machine),
+                ElevatedJobKind.UninstallSensorService => Uninstall(machine),
                 _ => new ElevatedResult(false, "Diesen Auftrag gibt es nicht."),
             };
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException
-                                              or HttpRequestException or BusinessException)
+        catch (OperationCanceledException exception)
+        {
+            // a program ran past its time and was ended (ProcessRunner)
+            Log.Error($"The sensor service job {job.Kind} timed out", exception);
+            return new ElevatedResult(false, "Ein Programm des Auftrags antwortete nicht rechtzeitig und wurde beendet – bitte später noch einmal versuchen.");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException
+                                              or BusinessException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
         {
             Log.Error($"The sensor service job {job.Kind} failed", exception);
             return new ElevatedResult(false, exception.Message);
         }
+    }
+
+    /// <summary>
+    /// The build number of a ThixSense version ("0.1.42-20261202" → 42, "nightly-43-20261202" → 43 – CI's run number, the same counter for both
+    /// channels); null for a local build ("local-20261202") or anything else.
+    /// </summary>
+    internal static int? BuildNumberOf(string? version)
+    {
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return null;
+        }
+
+        var text = version.Trim().Split('+')[0];
+        var parts = text.Split('-');
+        if (parts[0] == "nightly")
+        {
+            return parts.Length > 1 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var nightly) && nightly > 0 ? nightly : null;
+        }
+
+        var numbers = parts[0].Split('.');
+        return numbers.Length == 3 && int.TryParse(numbers[2], NumberStyles.None, CultureInfo.InvariantCulture, out var build) && build > 0 ? build : null;
+    }
+
+    /// <summary>How the service's version stands to this program's: below 0 older, 0 the same, above 0 newer; null when one of them is a local build.</summary>
+    internal static int? CompareVersions(string? serviceVersion, string? appVersion)
+    {
+        if (serviceVersion is not null && string.Equals(serviceVersion, appVersion, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        return BuildNumberOf(serviceVersion) is { } service && BuildNumberOf(appVersion) is { } app ? service.CompareTo(app) : null;
     }
 
     /// <summary>The sc.exe arguments that create the service (ArgumentList elements: sc wants "option=" and the value as two arguments).</summary>
@@ -201,27 +306,39 @@ public static class SensorServiceManager
             ServiceRunState.Running => DescribeRunning(facts, installed, version),
             _ => new SensorServiceStatus(SensorServiceState.NotInstalled, installed, null, "Der Zustand des Sensordienstes ist unbekannt."),
         };
+        var installedService = status.Service is SensorServiceState.Running or SensorServiceState.Stopped or SensorServiceState.Outdated;
         return status with
         {
             DriverVersion = driverVersion,
             IsDriverLoaded = facts.Hello?.PawnIoLoaded == true,
             IsDriverRemovable = installed && facts.PawnIoOurs,
-            IsUpdateAvailable = status.Service is SensorServiceState.Running or SensorServiceState.Stopped or SensorServiceState.Outdated
-                                && version is not null && version != AppInfo.Version,
+            // only an older service is offered the update: a newer one (another account's ThixSense updated it) is never downgraded
+            IsUpdateAvailable = installedService && version is not null
+                                && (CompareVersions(version, AppInfo.Version) is { } order ? order < 0 : version != AppInfo.Version),
         };
     }
 
     private static SensorServiceStatus DescribeRunning(SensorServiceFacts facts, bool driverInstalled, string? version)
     {
-        if (facts.Answer == ServiceAvailability.Outdated)
+        switch (facts.Answer)
         {
-            return new SensorServiceStatus(SensorServiceState.Outdated, driverInstalled, version,
-                "Der Sensordienst ist veraltet und wird nicht genutzt – bitte aktualisieren.");
+            case ServiceAvailability.Outdated:
+                return new SensorServiceStatus(SensorServiceState.Outdated, driverInstalled, version,
+                    "Der Sensordienst ist veraltet und wird nicht genutzt – bitte aktualisieren.");
+            case ServiceAvailability.Newer:
+                return new SensorServiceStatus(SensorServiceState.Newer, driverInstalled, version,
+                    "Der Sensordienst ist neuer als dieses ThixSense und wird nicht genutzt – bitte ThixSense aktualisieren (Einstellungen › Updates).");
         }
 
         if (facts.Answer != ServiceAvailability.Connected || facts.Hello is not { } hello)
         {
             return new SensorServiceStatus(SensorServiceState.Running, driverInstalled, version, "Der Sensordienst läuft, antwortet aber (noch) nicht.");
+        }
+
+        if (hello.Error is { Length: > 0 } error)
+        {
+            return new SensorServiceStatus(SensorServiceState.Running, driverInstalled, version,
+                $"Der Sensordienst läuft (Version {hello.Version}), kann die Sensoren aber nicht lesen ({error}) – er versucht es jede Minute erneut.");
         }
 
         return new SensorServiceStatus(SensorServiceState.Running, driverInstalled, version, hello.PawnIoLoaded
@@ -233,7 +350,11 @@ public static class SensorServiceManager
 
     private static Task<ElevatedResult> RunAsync(ElevatedJobKind kind, string executablePath, CancellationToken cancellationToken)
     {
-        AccessPolicy.EnsureSensorServiceAllowed();
+        if (ElevationService.Installs(kind))
+        {
+            AccessPolicy.EnsureSensorServiceAllowed();
+        }
+
         if (!IsSupported)
         {
             throw new BusinessException(NotSupportedMessage);
@@ -261,14 +382,18 @@ public static class SensorServiceManager
 
     private static ElevatedResult Install(ISensorServiceMachine machine)
     {
-        var driver = EnsurePawnIo(machine);
-        machine.CreateFolder(ServiceFolder);
-        if (!machine.IsAdminOnly(ServiceFolder))
+        if (EnsureAdminOnlyFolders(machine) is { } unsafeFolder)
         {
-            return new ElevatedResult(false, $"Der Ordner {ServiceFolder} ist nicht nur für Administratoren beschreibbar – der Sensordienst wird dort nicht eingerichtet.");
+            return unsafeFolder;
         }
 
         var existed = machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled;
+        if (existed && KeepNewerService(machine) is { } kept)
+        {
+            return kept;
+        }
+
+        var driver = EnsurePawnIo(machine);
         if (existed)
         {
             StopService(machine);
@@ -294,7 +419,10 @@ public static class SensorServiceManager
 
         machine.SetServiceEnvironment(ServiceName, ServiceEnvironment());
         StartService();
-        return new ElevatedResult(true, Join("Der Sensordienst ist eingerichtet und läuft.", driver.Message));
+        return new ElevatedResult(true, Join("Der Sensordienst ist eingerichtet und läuft.", driver.Message))
+        {
+            NeedsAttention = !driver.Success || driver.NeedsRestart,
+        };
     }
 
     private static ElevatedResult Update(ISensorServiceMachine machine)
@@ -302,6 +430,16 @@ public static class SensorServiceManager
         if (machine.QueryService(ServiceName).State == ServiceRunState.NotInstalled)
         {
             return Install(machine);
+        }
+
+        if (EnsureAdminOnlyFolders(machine) is { } unsafeFolder)
+        {
+            return unsafeFolder;
+        }
+
+        if (KeepNewerService(machine) is { } kept)
+        {
+            return kept;
         }
 
         StopService(machine);
@@ -318,6 +456,39 @@ public static class SensorServiceManager
 
     private static ElevatedResult Remove(ISensorServiceMachine machine)
     {
+        RemoveServiceAndFolder(machine);
+        var driverNote = machine.PawnIoVersion() is not null && machine.IsPawnIoOurs ? "PawnIO bleibt eingerichtet (Einstellungen › Sensoren: entfernen)." : null;
+        return new ElevatedResult(true, Join("Der Sensordienst ist entfernt.", driverNote));
+    }
+
+    /// <summary>
+    /// The uninstall of ThixSense: the service and its folders, the PawnIO ThixSense installed (another program's stays) and – once PawnIO is
+    /// not ThixSense's any more – ThixSense's key in HKLM. A PawnIO that could not be removed keeps the marker (a later ThixSense still offers it).
+    /// </summary>
+    private static ElevatedResult Uninstall(ISensorServiceMachine machine)
+    {
+        RemoveServiceAndFolder(machine);
+        const string removed = "Der Sensordienst ist entfernt.";
+        if (machine.PawnIoVersion() is not null && machine.IsPawnIoOurs)
+        {
+            // the service is gone (deleted, maybe only marked for deletion): never started again around the PawnIO uninstaller
+            var driver = RemoveDriver(machine, restartService: false);
+            if (!driver.Success)
+            {
+                return new ElevatedResult(false, Join(removed, driver.Message));
+            }
+
+            machine.DeleteMachineKey();
+            return new ElevatedResult(true, Join(removed, driver.Message)) { NeedsAttention = driver.NeedsAttention };
+        }
+
+        machine.DeleteMachineKey();
+        return new ElevatedResult(true, removed);
+    }
+
+    /// <summary>Stops and deletes the service, deletes its folder and %ProgramFiles%\ThixSense when nothing else is left in it.</summary>
+    private static void RemoveServiceAndFolder(ISensorServiceMachine machine)
+    {
         if (machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled)
         {
             StopService(machine);
@@ -329,12 +500,16 @@ public static class SensorServiceManager
         }
 
         machine.DeleteFolder(ServiceFolder);
-        var driverNote = machine.PawnIoVersion() is not null && machine.IsPawnIoOurs ? "PawnIO bleibt eingerichtet (Einstellungen › Sensoren: entfernen)." : null;
-        return new ElevatedResult(true, Join("Der Sensordienst ist entfernt.", driverNote));
+        machine.DeleteFolderIfEmpty(Path.GetDirectoryName(ServiceFolder)!);
     }
 
     private static ElevatedResult InstallDriver(ISensorServiceMachine machine)
     {
+        if (EnsureAdminOnlyFolders(machine) is { } unsafeFolder)
+        {
+            return unsafeFolder;
+        }
+
         var driver = EnsurePawnIo(machine);
         if (driver.Success && machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled)
         {
@@ -343,10 +518,14 @@ public static class SensorServiceManager
             StartService();
         }
 
-        return new ElevatedResult(driver.Success, driver.Message ?? "PawnIO ist eingerichtet.");
+        return new ElevatedResult(driver.Success, driver.Message ?? "PawnIO ist eingerichtet.") { NeedsAttention = driver.NeedsRestart };
     }
 
-    private static ElevatedResult RemoveDriver(ISensorServiceMachine machine)
+    /// <summary>
+    /// Removes the PawnIO ThixSense installed with PawnIO's own uninstaller. <paramref name="restartService"/>: the service (it holds the driver open)
+    /// is stopped around it and started again – not in the uninstall of ThixSense, where the service was deleted just before.
+    /// </summary>
+    private static ElevatedResult RemoveDriver(ISensorServiceMachine machine, bool restartService = true)
     {
         if (machine.PawnIoVersion() is null)
         {
@@ -365,17 +544,28 @@ public static class SensorServiceManager
             return new ElevatedResult(false, "Das Deinstallationsprogramm von PawnIO wurde nicht gefunden.");
         }
 
-        var serviceInstalled = machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled;
+        var serviceInstalled = restartService && machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled;
         if (serviceInstalled)
         {
             // the service holds the driver open
             StopService(machine);
         }
 
-        var result = ProcessRunner.Run(uninstaller, ["-uninstall", "-silent"], TimeSpan.FromMinutes(5));
-        if (serviceInstalled)
+        ProcessResult result;
+        try
         {
-            StartService();
+            result = ProcessRunner.Run(uninstaller, ["-uninstall", "-silent"], SetupTimeout);
+        }
+        catch (OperationCanceledException)
+        {
+            return new ElevatedResult(false, "Die Deinstallation von PawnIO antwortete nicht in 5 Minuten und wurde beendet.");
+        }
+        finally
+        {
+            if (serviceInstalled)
+            {
+                StartService();
+            }
         }
 
         if (result.ExitCode is not (0 or 3010))
@@ -384,7 +574,9 @@ public static class SensorServiceManager
         }
 
         machine.IsPawnIoOurs = false;
-        return new ElevatedResult(true, result.ExitCode == 3010 ? "PawnIO ist entfernt – ein Neustart ist nötig." : "PawnIO ist entfernt.");
+        return result.ExitCode == 3010
+            ? new ElevatedResult(true, "PawnIO ist entfernt – ein Neustart ist nötig.") { NeedsAttention = true }
+            : new ElevatedResult(true, "PawnIO ist entfernt.");
     }
 
     /// <summary>
@@ -392,14 +584,14 @@ public static class SensorServiceManager
     /// (kept open until the setup ran), "-install -silent" (0 or 3010 = reboot needed), ThixSense's marker set. A PawnIO ≥ 2.0 of another program
     /// is left alone; an older one is reported ("veraltet"), never upgraded.
     /// </summary>
-    private static (bool Success, string? Message) EnsurePawnIo(ISensorServiceMachine machine)
+    private static (bool Success, string? Message, bool NeedsRestart) EnsurePawnIo(ISensorServiceMachine machine)
     {
         var release = PawnIoReleaseForTests ?? PawnIoRelease.Pinned;
         if (machine.PawnIoVersion() is { } installed)
         {
             return installed >= PawnIoRelease.Minimum
-                ? (true, null)
-                : (false, $"PawnIO {installed.ToString(3)} ist veraltet – bitte von https://pawnio.eu aktualisieren.");
+                ? (true, null, false)
+                : (false, $"PawnIO {installed.ToString(3)} ist veraltet – bitte von https://pawnio.eu aktualisieren.", false);
         }
 
         machine.CreateFolder(ServiceFolder);
@@ -412,7 +604,7 @@ public static class SensorServiceManager
             }
             catch (Exception exception) when (exception is HttpRequestException or IOException or TaskCanceledException)
             {
-                return (false, $"PawnIO konnte nicht geladen werden ({exception.Message}) – es lässt sich auch von https://pawnio.eu einrichten.");
+                return (false, $"PawnIO konnte nicht geladen werden ({exception.Message}) – es lässt sich auch von https://pawnio.eu einrichten.", false);
             }
 
             ProcessResult result;
@@ -420,20 +612,27 @@ public static class SensorServiceManager
             {
                 if (!release.Matches(file))
                 {
-                    return (false, "Die geladene PawnIO-Datei stimmt nicht (Größe oder Prüfsumme) – nichts ausgeführt.");
+                    return (false, "Die geladene PawnIO-Datei stimmt nicht (Größe oder Prüfsumme) – nichts ausgeführt.", false);
                 }
 
                 // the file stays open (nobody can swap it) until the setup has started and ended
-                result = ProcessRunner.Run(setup, ["-install", "-silent"], TimeSpan.FromMinutes(5));
+                try
+                {
+                    result = ProcessRunner.Run(setup, ["-install", "-silent"], SetupTimeout);
+                }
+                catch (OperationCanceledException)
+                {
+                    return (false, "Das PawnIO-Setup antwortete nicht in 5 Minuten und wurde beendet – PawnIO lässt sich auch von https://pawnio.eu einrichten.", false);
+                }
             }
 
             if (result.ExitCode is not (0 or 3010))
             {
-                return (false, $"Das PawnIO-Setup endete mit Code {result.ExitCode}.");
+                return (false, $"Das PawnIO-Setup endete mit Code {result.ExitCode}.", false);
             }
 
             machine.IsPawnIoOurs = true;
-            return (true, result.ExitCode == 3010 ? "PawnIO ist eingerichtet – ein Neustart ist nötig." : "PawnIO ist eingerichtet.");
+            return result.ExitCode == 3010 ? (true, "PawnIO ist eingerichtet – ein Neustart ist nötig.", true) : (true, "PawnIO ist eingerichtet.", false);
         }
         finally
         {
@@ -517,9 +716,56 @@ public static class SensorServiceManager
 
     private static ProcessResult Sc(IReadOnlyList<string> arguments)
     {
-        var result = ProcessRunner.Run(ScProgram, arguments, TimeSpan.FromSeconds(60));
+        ProcessResult result;
+        try
+        {
+            result = ProcessRunner.Run(ScProgram, arguments, ScTimeout);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new BusinessException($"sc.exe antwortete nicht rechtzeitig ({arguments[0]}) – bitte später noch einmal versuchen.");
+        }
+
         Log.Info($"sc {string.Join(' ', arguments.Take(2))}: {result.ExitCode}");
         return result;
+    }
+
+    /// <summary>
+    /// Creates the service folder and checks it and every folder above it up to %ProgramFiles% (<see cref="GuardedFolders"/>) before anything is
+    /// downloaded, copied or started there; a folder someone else than the administrators may write ends the job (null: all safe).
+    /// </summary>
+    private static ElevatedResult? EnsureAdminOnlyFolders(ISensorServiceMachine machine)
+    {
+        machine.CreateFolder(ServiceFolder);
+        foreach (var folder in GuardedFolders)
+        {
+            if (!machine.IsAdminOnly(folder))
+            {
+                return new ElevatedResult(false, $"Der Ordner {folder} ist nicht nur für Administratoren beschreibbar – der Sensordienst wird dort nicht eingerichtet.");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The installed service is newer than this program (another account's ThixSense updated it): never replaced by an older one – it is only
+    /// started (it may have been stopped). Null when it may be replaced.
+    /// </summary>
+    private static ElevatedResult? KeepNewerService(ISensorServiceMachine machine)
+    {
+        var installed = machine.ProgramVersion(ServiceExecutable);
+        if (CompareVersions(installed, AppInfo.Version) is not > 0)
+        {
+            return null;
+        }
+
+        StartService();
+        return new ElevatedResult(true,
+            $"Der Sensordienst (Version {installed}) ist neuer als dieses ThixSense ({AppInfo.Version}) und bleibt, wie er ist – er läuft. Bitte ThixSense aktualisieren.")
+        {
+            NeedsAttention = true,
+        };
     }
 
     private static void EnsureSucceeded(ProcessResult result, string what)
