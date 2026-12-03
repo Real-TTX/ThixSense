@@ -252,7 +252,7 @@ public partial class MainWindow : MatWindow
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // The X (and Alt+F4) only hides: ThixSense keeps running in the tray / menu bar.
-        if (!IsExiting)
+        if (HidesInsteadOfClosing(e.CloseReason, IsExiting))
         {
             e.Cancel = true;
             Hide();
@@ -260,6 +260,13 @@ public partial class MainWindow : MatWindow
 
         base.OnClosing(e);
     }
+
+    /// <summary>
+    /// Whether a close only hides the window: the window's own close (the X, Alt+F4, Cmd+W) while ThixSense keeps running. When the application or
+    /// the system ends (Beenden, the macOS menu or Dock, sign-out, shutdown) the window closes – refusing would cancel the system's request.
+    /// </summary>
+    internal static bool HidesInsteadOfClosing(WindowCloseReason reason, bool isExiting) =>
+        !isExiting && reason is WindowCloseReason.WindowClosing or WindowCloseReason.Undefined;
 
     private void Select(MatNavItem item, Control page)
     {

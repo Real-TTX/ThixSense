@@ -80,7 +80,7 @@ public partial class App : Application
             return;
         }
 
-        Start(args);
+        Start(desktop, args);
     }
 
     /// <summary>The main window (null during setup).</summary>
@@ -104,9 +104,10 @@ public partial class App : Application
         }
     }
 
-    private void Start(string[] args)
+    private void Start(IClassicDesktopStyleApplicationLifetime desktop, string[] args)
     {
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
+        desktop.ShutdownRequested += OnShutdownRequested;
         UiWatchdog.Start();
         Log.Info($"ThixSense {AppInfo.Version} starting on {UpdateService.PlatformKey} ({string.Join(' ', args)})");
 
@@ -249,19 +250,55 @@ public partial class App : Application
     /// </summary>
     public void ExitApplication(bool forUpdate = false)
     {
-        if (_isExiting)
+        if (EndCleanly(forUpdate ? "for an update" : "on request"))
+        {
+            _desktop?.Shutdown(0);
+        }
+    }
+
+    /// <summary>
+    /// The system ends ThixSense (macOS: "Beenden" in the menu or the Dock, Cmd+Q, logout, restart; Windows: sign-out, restart, shutdown): the
+    /// same clean end as "Beenden" – the log ends with its statistics – and then Avalonia closes the windows and ends the loop itself (the hidden main
+    /// window no longer refuses to close, which would cancel the system's request).
+    /// </summary>
+    internal void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
+    {
+        if (e.Cancel)
         {
             return;
         }
 
+        EndCleanly("because the system asked");
+    }
+
+    /// <summary>
+    /// The steps of a clean end, once (false when the end already ran): the compact view, the running log (its statistics are saved), the sensors,
+    /// the status sharing, the sync, the tray icon, the main window and the database. A step that fails is logged and the next one runs, so the
+    /// end always comes.
+    /// </summary>
+    private bool EndCleanly(string reason)
+    {
+        if (_isExiting)
+        {
+            return false;
+        }
+
         _isExiting = true;
         UiWatchdog.Stop();
-        Log.Info(forUpdate ? "ThixSense exiting for an update" : "ThixSense exiting");
+        Log.Info($"ThixSense exiting {reason}");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         void Step(string name, Action action)
         {
             var started = watch.ElapsedMilliseconds;
-            action();
+            try
+            {
+                action();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                Log.Error($"Exit step {name} failed", exception);
+            }
+
             if (watch.ElapsedMilliseconds - started > 300)
             {
                 Log.Warning($"Exit step {name} took {watch.ElapsedMilliseconds - started} ms");
@@ -281,9 +318,9 @@ public partial class App : Application
         }
 
         Step("database", SenseStore.Close);
-        _instance?.Dispose();
+        Step("single instance", () => _instance?.Dispose());
         Log.Info($"ThixSense ended after {watch.ElapsedMilliseconds} ms");
-        _desktop?.Shutdown(0);
+        return true;
     }
 
     /// <summary>
