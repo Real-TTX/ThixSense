@@ -166,6 +166,10 @@ public sealed class DevicesPage : UserControl, ISensePage
             ? shown.OrderByDescending(entry => entry.Id == thisId).ThenByDescending(entry => entry.LastSeen)
             : shown.OrderByDescending(entry => entry.Id == thisId).ThenBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase);
         var list = shown.ToList();
+
+        // hide what does not apply: the battery when no computer has one, the graphics when none tells its values
+        _table.SetColumnVisible(3, _computers.Any(entry => entry.Values.ContainsKey(SensorRole.GpuTemperature) || entry.Values.ContainsKey(SensorRole.GpuLoad)));
+        _table.SetColumnVisible(5, _computers.Any(entry => entry.Values.ContainsKey(SensorRole.BatteryCharge)));
         _table.Items = list.Cast<object>().ToList();
         _count.Text = list.Count == _computers.Count ? Texts.Count(_computers.Count, "Computer", "Computer") : $"{list.Count} von {_computers.Count} Computern";
         _openButton.IsEnabled = _table.SelectedItems.Count == 1;

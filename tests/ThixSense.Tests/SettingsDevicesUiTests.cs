@@ -119,6 +119,32 @@ public sealed class SettingsDevicesUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void The_overview_shows_only_the_hardware_there_is_and_says_when_the_source_reads_less()
+    {
+        using var data = new TestData();
+        SensorHub.UseSourceForTests(new LimitedSource());
+        AppClock.Pin(Start);
+        SensorHub.PollOnceForTests();
+        var window = Open();
+        Settle(window, waitLonger: true);
+        var page = window.OverviewPage;
+        Assert.Equal(["Prozessor", "Arbeitsspeicher"], page.HardwareTiles.Select(tile => tile.Label));
+        Assert.Equal([("12 %", "Auslastung")], page.HardwareTiles[0].Figures);
+        Assert.True(page.Message.IsVisible);
+        Assert.Contains("Sensordienst", page.Message.Text);
+        Save(window, "overview-limited");
+
+        // the hint leads to the settings of the sensors
+        Click(page.Message.ActionButton);
+        Settle(window);
+        Assert.IsType<SettingsPage>(window.CurrentPage);
+        var tabs = window.SettingsPage.GetVisualDescendants().OfType<TabControl>().First();
+        Assert.Equal("Sensoren", (tabs.SelectedItem as TabItem)?.Header);
+        Assert.Equal("Eingeschränkt", window.SettingsPage.SourceFactsView.ValueOf("Zustand"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_system_page_shows_the_summary_in_tabs_and_saves_the_report()
     {
         using var data = new TestData();
@@ -236,6 +262,29 @@ public sealed class SettingsDevicesUiTests : IDisposable
         page.GetLogicalDescendants().OfType<T>().First(control => Avalonia.Automation.AutomationProperties.GetName(control) == name);
 
     private static void Dispatcher() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+    /// <summary>A source that reads less than everything (Windows without the sensor service): a CPU load and the memory.</summary>
+    private sealed class LimitedSource : ISensorSource
+    {
+        public SourceStatus Status { get; } = new("Windows", SourceState.Limited, "Ohne Sensordienst fehlen Temperaturen und Spannungen.",
+            "Richte den Sensordienst ein (Einstellungen › Sensoren).");
+
+        public SensorCatalog Discover() => new(
+            [new HardwareInfo("cpu", "Prozessor X", HardwareKind.Cpu), new HardwareInfo("memory", "Arbeitsspeicher", HardwareKind.Memory)],
+            [new SensorInfo("cpu/load", "cpu", "CPU gesamt", SensorKind.Load, SensorRole.CpuLoad), new SensorInfo("memory/load", "memory", "Speicher", SensorKind.Load, SensorRole.MemoryLoad)],
+            1);
+
+        public bool Poll(IDictionary<string, double> values)
+        {
+            values["cpu/load"] = 12;
+            values["memory/load"] = 40;
+            return true;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 
     /// <summary>One computer of the account: its own data folder, name and id (as in SyncTests).</summary>
     private sealed class Device(string folder, string name, Guid id)

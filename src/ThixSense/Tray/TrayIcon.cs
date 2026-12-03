@@ -44,7 +44,7 @@ internal sealed class TrayIcon : IDisposable
         _valueIcons = new TrayValueIcons(app, key => _app.ShowMainWindow(window => window.ShowSensor(key)));
         LogService.RunningChanged += OnLogChanged;
         CompactWindow.OpenChanged += OnCompactChanged;
-        _timer.Tick += (_, _) => Refresh();
+        _timer.Tick += (_, _) => OnTimer();
         _timer.Start();
         _valueIcons.Update(SettingsService.Get().Tray.ShowValueIcons);
     }
@@ -80,6 +80,21 @@ internal sealed class TrayIcon : IDisposable
         Update();
         _tray.Refresh();
         _valueIcons.Update(SettingsService.Get().Tray.ShowValueIcons);
+    }
+
+    /// <summary>
+    /// Once a second: the value icons; on Windows also the menu (it shows what the last refresh gave it). macOS asks for the menu when it opens
+    /// (MenuOpening), so there it is not built again every second while it may be open.
+    /// </summary>
+    private void OnTimer()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            _valueIcons.Update(SettingsService.Get().Tray.ShowValueIcons);
+            return;
+        }
+
+        Refresh();
     }
 
     public void Dispose()

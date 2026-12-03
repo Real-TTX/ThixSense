@@ -18,9 +18,10 @@ namespace ThixSense;
 
 /// <summary>
 /// The main window: Übersicht, Sensoren, System, Protokolle, Warnungen, Geräte, the settings and About in one window (DESK-03/04). The middle of
-/// the title bar shows the running log with its time, or the state of the sensor source. Closing the window only hides it: ThixSense keeps
-/// running in the tray / menu bar (the sensors are read on, a log goes on, alerts notify). Keys: Ctrl/Cmd+1 … 6 the sections, +, settings,
-/// +B fold the menu, F5 refresh.
+/// the title bar shows the running log with its time, or the state of the sensor source; at its right the button of the compact view. Closing
+/// the window only hides it: ThixSense keeps running in the tray / menu bar (the sensors are read on, a log goes on, alerts notify). Keys:
+/// Ctrl/Cmd+1 … 6 the sections, +, settings, +B fold the menu, +K the compact view, F5 refresh. ShowSensor, ShowLog, ShowAlert and
+/// ShowNewAlert open an item from anywhere (the overview, the tray, a notification).
 /// </summary>
 public partial class MainWindow : MatWindow
 {

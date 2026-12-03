@@ -26,6 +26,8 @@ public sealed record TableGroup(string Key, string Title, string Detail, string 
 public sealed class DataTable : Grid
 {
     private readonly IReadOnlyList<TableColumn> _columns;
+    private readonly HashSet<int> _hidden = [];
+    private Grid _header;
     private readonly ListBox _list = new();
     private readonly TextBlock _empty = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 18), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Pager _pager;
@@ -38,16 +40,8 @@ public sealed class DataTable : Grid
         _columns = columns;
         _pager = new Pager(pageSize);
         RowDefinitions = new RowDefinitions("Auto,*,Auto");
-        var header = Row(columns.Select(column => (Control)new TextBlock
-        {
-            Text = column.Header,
-            FontSize = MatTokens.Type.FsXs,
-            FontWeight = FontWeight.SemiBold,
-            HorizontalAlignment = column.Alignment,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        }.Themed("MatText.Muted")).ToList());
-        header.Margin = new Thickness(MatTokens.Size.Space4 + 1, 0, MatTokens.Size.Space4 + 1, 6);
-        Children.Add(header);
+        _header = BuildHeader();
+        Children.Add(_header);
 
         _list.Theme = Ui.Theme("MatList");
         _list.ItemContainerTheme = Ui.Theme("MatCardRow");
@@ -148,6 +142,40 @@ public sealed class DataTable : Grid
 
         ShowPage(keys);
         SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Shows or leaves out a column (UI rule: hide what does not apply – the battery of computers that have none); its room goes to the others.
+    /// </summary>
+    public void SetColumnVisible(int index, bool visible)
+    {
+        if (visible ? !_hidden.Remove(index) : !_hidden.Add(index))
+        {
+            return;
+        }
+
+        Children.Remove(_header);
+        _header = BuildHeader();
+        Children.Insert(0, _header);
+        _list.ItemsSource = null;
+        ShowPage();
+    }
+
+    /// <summary>Whether a column is shown.</summary>
+    public bool IsColumnVisible(int index) => !_hidden.Contains(index);
+
+    private Grid BuildHeader()
+    {
+        var header = Row(_columns.Select(column => (Control)new TextBlock
+        {
+            Text = column.Header,
+            FontSize = MatTokens.Type.FsXs,
+            FontWeight = FontWeight.SemiBold,
+            HorizontalAlignment = column.Alignment,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        }.Themed("MatText.Muted")).ToList());
+        header.Margin = new Thickness(MatTokens.Size.Space4 + 1, 0, MatTokens.Size.Space4 + 1, 6);
+        return header;
     }
 
     private object KeyFor(object item) => KeyOf?.Invoke(item) ?? item;
@@ -259,14 +287,15 @@ public sealed class DataTable : Grid
     private Grid Row(IReadOnlyList<Control> cells)
     {
         var grid = new Grid { ColumnSpacing = 14 };
-        foreach (var column in _columns)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition(column.Width));
-        }
-
         for (var index = 0; index < cells.Count; index++)
         {
-            SetColumn(cells[index], index);
+            if (_hidden.Contains(index))
+            {
+                continue;
+            }
+
+            grid.ColumnDefinitions.Add(new ColumnDefinition(_columns[index].Width));
+            SetColumn(cells[index], grid.ColumnDefinitions.Count - 1);
             grid.Children.Add(cells[index]);
         }
 

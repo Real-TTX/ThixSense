@@ -147,11 +147,33 @@ internal static class SelfTest
             var window = new MainWindow();
             window.ShowFromTray();
             await Settle();
-            foreach (var show in new Action[] { () => window.ShowSensors(), window.ShowSystem, window.ShowLogs, window.ShowAlerts, window.ShowDevices, () => window.ShowSettings(), window.ShowAbout })
+            // every page and the forms behind them, with the demo's values and the sample alerts and logs
+            SensorHub.UseSourceForTests(demo);
+            for (var tick = 0; tick < 3; tick++)
+            {
+                SensorHub.PollOnceForTests();
+            }
+
+            var log = LogService.List().First();
+            var rule = AlertService.List().First();
+            foreach (var show in new Action[]
+                     {
+                         () => window.ShowSensors(), () => window.ShowSensor("demo/cpu/temperature/package"), window.ShowSystem, window.ShowLogs,
+                         () => window.ShowLog(log.Id), () => window.LogsPage.ShowStart(), window.ShowAlerts, () => window.ShowAlert(rule.Id), window.ShowDevices,
+                         () => window.ShowSettings(), () => window.ShowSettings(Pages.SettingsPage.SensorsTab), window.ShowAbout,
+                     })
             {
                 show();
                 await Settle();
             }
+
+            // the compact view and a value icon of the tray (drawn, not shown in the tray)
+            var compact = Compact.CompactWindow.Open();
+            await Settle();
+            Ensure(compact.Items.Count > 0, "the compact view shows no favourite");
+            compact.Close();
+            Ensure(Tray.TrayValueIcon.Png("54", 1).Length > 100, "no value icon drawn");
+            SensorHub.Stop();
 
             if (OperatingSystem.IsWindows())
             {
