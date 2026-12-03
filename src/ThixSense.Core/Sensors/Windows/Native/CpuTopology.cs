@@ -9,6 +9,9 @@ internal sealed record CpuCore(int Group, int FirstProcessor, int Threads, int E
 {
     /// <summary>The instance name of its first logical processor in the counters "Processor Information" ("0,5").</summary>
     public string CounterInstance => $"{Group},{FirstProcessor}";
+
+    /// <summary>Its logical processors: processor group and number within the group, in order.</summary>
+    public IReadOnlyList<(int Group, int Number)> Processors { get; init; } = [];
 }
 
 /// <summary>A cache of the processor: level, "Data" / "Instruction" / "Unified", size.</summary>
@@ -29,6 +32,36 @@ internal sealed record CpuTopologyInfo(int Packages, IReadOnlyList<CpuCore> Core
     /// <summary>The total size of the caches of one level (and type: null = every type of that level) in KB.</summary>
     public int CacheKb(int level, string? type = null) =>
         (int)(Caches.Where(cache => cache.Level == level && (type is null || cache.Type == type)).Sum(cache => cache.SizeBytes) / 1024);
+
+    /// <summary>
+    /// Every logical processor by its number (the processor groups one after another, as LibreHardwareMonitor counts its threads) with its core
+    /// (1-based, Windows' order) and its thread on that core.
+    /// </summary>
+    public IReadOnlyDictionary<int, LogicalProcessor> LogicalProcessors()
+    {
+        var groupSizes = Cores.SelectMany(core => core.Processors)
+            .GroupBy(processor => processor.Group)
+            .ToDictionary(group => group.Key, group => group.Max(processor => processor.Number) + 1);
+        var groupStarts = new Dictionary<int, int>();
+        var start = 0;
+        foreach (var group in groupSizes.Keys.Order())
+        {
+            groupStarts[group] = start;
+            start += groupSizes[group];
+        }
+
+        var processors = new Dictionary<int, LogicalProcessor>();
+        for (var core = 0; core < Cores.Count; core++)
+        {
+            var threads = Cores[core].Processors;
+            for (var thread = 0; thread < threads.Count; thread++)
+            {
+                processors[groupStarts[threads[thread].Group] + threads[thread].Number] = new LogicalProcessor(core + 1, thread + 1, threads.Count);
+            }
+        }
+
+        return processors;
+    }
 }
 
 /// <summary>GetLogicalProcessorInformationEx(RelationAll) – no rights needed.</summary>
@@ -81,21 +114,19 @@ internal static class CpuTopology
     {
         var efficiencyClass = entry[9];
         var groupCount = BinaryPrimitives.ReadUInt16LittleEndian(entry[30..]);
-        var threads = 0;
-        int? group = null;
-        int? first = null;
+        var processors = new List<(int Group, int Number)>();
         for (var index = 0; index < groupCount && 32 + index * 16 + 16 <= entry.Length; index++)
         {
             var affinity = entry[(32 + index * 16)..];
             var mask = BinaryPrimitives.ReadUInt64LittleEndian(affinity);
-            threads += BitOperations.PopCount(mask);
-            if (first is null && mask != 0)
+            var group = (int)BinaryPrimitives.ReadUInt16LittleEndian(affinity[8..]);
+            for (var bits = mask; bits != 0; bits &= bits - 1)
             {
-                first = BitOperations.TrailingZeroCount(mask);
-                group = BinaryPrimitives.ReadUInt16LittleEndian(affinity[8..]);
+                processors.Add((group, BitOperations.TrailingZeroCount(bits)));
             }
         }
 
-        return new CpuCore(group ?? 0, first ?? 0, Math.Max(threads, 1), efficiencyClass);
+        var first = processors.Count > 0 ? processors[0] : (Group: 0, Number: 0);
+        return new CpuCore(first.Group, first.Number, Math.Max(processors.Count, 1), efficiencyClass) { Processors = processors };
     }
 }

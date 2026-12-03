@@ -5,7 +5,8 @@ namespace ThixSense.Core.Sensors.Windows;
 /// <summary>
 /// A Windows source that reads in LibreHardwareMonitor's words (<see cref="RawCatalog"/>) – LHM in this process, the sensor service, or both
 /// together – and hands the hub ThixSense's catalog: <see cref="SensorMapping.Build"/> (kinds, German names, order, roles, derived sensors) once
-/// per raw version, so the hub gets the same catalog reference as long as nothing changed. The derived sensors get their values after every poll.
+/// per raw version, so the hub gets the same catalog reference as long as nothing changed. After every poll the values are scaled into their base
+/// unit where LHM's differs (power-on hours → seconds) and the derived sensors get their values.
 /// </summary>
 internal abstract class RawSensorSource : ISensorSource
 {
@@ -39,6 +40,7 @@ internal abstract class RawSensorSource : ISensorSource
         var unchanged = PollRaw(values);
         if (_mapped is { } mapped)
         {
+            SensorMapping.ApplyScales(mapped.Scales, values);
             SensorMapping.ApplyDerived(mapped.Derived, values);
         }
 
