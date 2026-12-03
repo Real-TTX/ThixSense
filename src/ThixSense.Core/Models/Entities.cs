@@ -146,7 +146,7 @@ public sealed record LogSession : SenseEntity
     [JsonIgnore]
     public string FileName { get; init; } = "";
 
-    /// <summary>The CSV gzip-packed and base64 when it is small enough for the cloud (≤ 1.5 MB packed), else null: "nur auf &lt;Computer&gt;".</summary>
+    /// <summary>The CSV gzip-packed and base64 when it is small enough for the cloud (packed up to LogService.MaxSyncedSampleBytes and only while the whole record fits SyncContract.MaxDataLength), else null: "nur auf &lt;Computer&gt;".</summary>
     public string? Samples { get; init; }
 
     /// <summary>Has no end yet: it runs (LogService.Current) or the app was ended before it could stop it.</summary>

@@ -1,11 +1,11 @@
 # ThixSense – API of the business layer
 
-The public surface of `src/ThixSense.Core` that the UI codes against (state of this round: the skeleton). One line per member: what it
+The public surface of `src/ThixSense.Core` that the UI codes against. One line per member: what it
 is and what it means. All business classes are **static**; they check values **and permissions** themselves and throw
 `BusinessException(message, field)` (German message; `Field` names the input – the forms show it at the `MatFormField` whose
 `FormErrors.Field` is that name). Values are always in the **base unit** of their kind (`SensorUnits.BaseUnit`); only `SensorFormat`
 converts for people. Events come on any thread – the UI posts (`Ui.Post`). Members marked *(tests)* are `internal` (InternalsVisibleTo
-ThixSense and ThixSense.Tests). Marked *in work*: the signature is final, the implementation follows.
+ThixSense and ThixSense.Tests).
 
 ## Models (`ThixSense.Core.Models`)
 
@@ -67,7 +67,7 @@ ThixSense and ThixSense.Tests). Marked *in work*: the signature is final, the im
 - `class NullSensorSource` – no sensors; `Status` = Unavailable "Keine Sensorquelle" (`NoSourceMessage`) with a hint to `--demo`.
 - `enum DemoComputer` – Desktop ("ANNA-PC": Ryzen 9 7950X, RTX 4080, X670E-E + NCT6799D, 64 GB, two NVMe, I226-V), MacBook ("ANNAS-MACBOOK": M3 Pro, 18 GB, SSD, Wi-Fi, battery).
 - `class DemoSensorSource(computer = Desktop, clock = AppClock.UtcNow)` – deterministic simulation (values = function of the time); `Computer`, `ComputerName`, `Summary` (its SystemSummary), `Status` (Full, "Beispielrechner … (simuliert)"), `DiscoverCount`, `static NameOf(computer)`. Keys start with `demo/`.
-- `static SensorSources` – `DemoArgument` ("--demo"), `DemoVariable` ("THIXSENSE_DEMO"), `IsDemoRequested(args)` (argument or variable 1/true), `Create(demo)` (DemoSensorSource, else the platform source – Windows: `WindowsSensors.Create()`; *in work*: IOKit/IOReport on macOS).
+- `static SensorSources` – `DemoArgument` ("--demo"), `DemoVariable` ("THIXSENSE_DEMO"), `IsDemoRequested(args)` (argument or variable 1/true), `Create(demo)` (DemoSensorSource, else the platform source – Windows: `WindowsSensors.Create()`, macOS: `MacSensors.Create()`, elsewhere `NullSensorSource`).
 - `static SensorsReport` – `Argument` ("--sensors-report"), `ServicePidArgument` ("--service-pid"); `Write(args)` – "ThixSense.exe --sensors-report &lt;file&gt; [--service-pid &lt;id&gt;] [--demo]" (no window): the platform source's status, catalog with roles and the values after two polls a second apart, the times of discovery and poll, then the system report as text and as JSON; exit 0 = sensors found, 1 = none, 2 = file not writable. `Build(source, polls, interval)` → (text, sensor count) – the report of any source.
 
 ### Windows (`ThixSense.Core.Sensors.Windows`)
@@ -210,7 +210,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 
 ### SensorServiceManager (Windows)
 - `enum SensorServiceState` – NotSupported, NotInstalled, Stopped, Running, Outdated (an older protocol: not used, "bitte aktualisieren"), Newer (a newer protocol – another account's ThixSense updated it: not used, "bitte ThixSense aktualisieren").
-- `record SensorServiceStatus(Service, IsDriverInstalled, Version?, Message)` – Version: the service's (from its answer, else its program file); init properties `DriverVersion` (PawnIO "2.2.0" or null), `IsDriverLoaded` (the service has PawnIO open: all sensors), `IsDriverRemovable` (ThixSense installed PawnIO – only then offer to remove it), `IsUpdateAvailable` (the installed service is an older version than this program – by the build number; a local build: another version – offer "Sensordienst aktualisieren", not urgent; a newer service never). What the settings offer: `IsInstalled` (Running, Stopped, Outdated or Newer), `CanInstall` (NotInstalled), `CanUpdate` (Outdated, Stopped – the job starts it again – or IsUpdateAvailable; never Newer), `CanRemove` (IsInstalled), `CanInstallDriver` (installed, PawnIO missing: "PawnIO einrichten"), `CanRemoveDriver` (no service and IsDriverRemovable).
+- `record SensorServiceStatus(Service, IsDriverInstalled, Version?, Message)` – Version: the service's (from its answer, else its program file); init properties `DriverVersion` (PawnIO "2.2.0" or null), `IsDriverLoaded` (the service has PawnIO open: all sensors), `IsDriverRemovable` (ThixSense installed PawnIO – only then offer to remove it), `IsUpdateAvailable` (the installed service is an older version than this program – by the build number; a local build: another version – offer "Sensordienst aktualisieren", not urgent; a newer service never). What the settings offer: `IsInstalled` (Running, Stopped, Outdated or Newer), `CanInstall` (NotInstalled), `CanUpdate` (Outdated, Stopped – the job starts it again – or IsUpdateAvailable while it runs; never Newer), `CanRemove` (IsInstalled), `CanInstallDriver` (installed, PawnIO missing: "PawnIO einrichten"), `CanRemoveDriver` (no service and IsDriverRemovable).
 - `ServiceName` / `PipeName` ("ThixSense.Sensors"), `ProtocolVersion` (1), `ServiceArgument` ("--sensor-service"), `DisplayName` ("ThixSense Sensordienst"), `Description`, `IsSupported` (Windows; a platform guard), `ServiceFolder` (%ProgramFiles%\ThixSense\Sensordienst), `ServiceExecutable` (ServiceFolder\ThixSense.exe).
 - `GetStatus()` – never throws, needs no rights: the service control manager's state, the running service's answer (up to 0.3 s – call it off the UI thread), PawnIO's uninstall entry and ThixSense's marker. Messages: "Der Sensordienst ist nicht eingerichtet. …", "… eingerichtet, läuft aber nicht.", "… startet …", "… läuft (Version x) und liest alle Sensoren.", "… PawnIO fehlt …", "… kann die Sensoren aber nicht lesen (…) – er versucht es jede Minute erneut.", "… ist veraltet und wird nicht genutzt – bitte aktualisieren.", "… ist neuer als dieses ThixSense und wird nicht genutzt – bitte ThixSense aktualisieren …", "… läuft, antwortet aber (noch) nicht."; NotSupported on macOS.
 - `InstallAsync(exe)` (service + PawnIO when missing, one UAC prompt), `UpdateAsync(exe)` (stop, copy, start; installs when missing; a newer service is only started), `RemoveAsync(exe)` (stop, delete, the folder and an empty %ProgramFiles%\ThixSense; PawnIO stays), `InstallDriverAsync(exe)` (PawnIO alone, then the service restarts), `RemoveDriverAsync(exe)` (only a PawnIO ThixSense installed) – the installing ones check the policy DisableSensorService (removing stays allowed); through `ElevationService.RunAsync`; return the `ElevatedResult` (complete German message – also the PawnIO part, a needed restart, a newer service kept – and `NeedsAttention`; the settings show it as it is; a declined UAC prompt is a BusinessException "Abgebrochen – …"); afterwards `WindowsSensors.CheckServiceSoon()`.
@@ -222,7 +222,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `enum ElevatedJobKind` – InstallSensorService, UpdateSensorService, RemoveSensorService, InstallPawnIo, RemovePawnIo, UninstallSensorService (the uninstall of ThixSense: service, folders, ThixSense's PawnIO, its HKLM key).
 - `record ElevatedJob(Kind)` – only WHAT to do (no path); `Format` (`CurrentFormat` 1), `Id` (a new GUID: every job file and its hash differ). `record ElevatedResult(Success, Message)` – init `NeedsAttention` (it worked, but the message says something to do or know: a restart, PawnIO missing, a newer service kept).
 - `HostArgument` ("--elevated"), `DeclinedCode` (1223). `IsElevated` – this process has administrator rights.
-- `RunAsync(job, exe)` – policy DisableSensorService for the jobs that install (`Installs(kind)`: InstallSensorService, UpdateSensorService, InstallPawnIo; removing is always allowed); the job's JSON as `elevated-<id>.json` in the temp folder, `exe --elevated <job.json> <sha256 of the JSON>` with UAC (runas, hidden) / osascript; waits; reads `<job>.result.json`; deletes both. A declined prompt (1223) → BusinessException "Abgebrochen – ohne Administratorrechte kann der Sensordienst nicht eingerichtet werden." (a removal: "… lassen sich der Sensordienst und PawnIO nicht entfernen.").
+- `RunAsync(job, exe, ct)` – policy DisableSensorService for the jobs that install (`Installs(kind)`: InstallSensorService, UpdateSensorService, InstallPawnIo; removing is always allowed); the job's JSON as `elevated-<id>.json` in ThixSense's temp folder (`AppPaths.TempDirectory` = &lt;data&gt;/temp), `exe --elevated <job.json> <sha256 of the JSON>` with UAC (runas, hidden) / osascript; waits; reads `<job>.result.json`; deletes both. A declined prompt (1223) → BusinessException "Abgebrochen – ohne Administratorrechte kann der Sensordienst nicht eingerichtet werden." (a removal: "… lassen sich der Sensordienst und PawnIO nicht entfernen.").
 - `RunHost(jobFile, sha256)` – the elevated side ("--elevated", wired in Program before Avalonia): the job file must be a full path to a .json without "..", its SHA-256 the one of the command line ("Der Auftrag wurde nach der Abfrage verändert – nichts ausgeführt."), format and kind known, policy allowed, the process really elevated; then `SensorServiceManager.RunElevated`; writes `<job>.result.json` – also after an exception nobody expected ("Der Auftrag ist fehlgeschlagen: …"); exit 0 success, 1 failed or refused, 2 no result written. Windows 11's redirection guard on (no user junctions followed).
 - `ForTests` (the whole job), `LauncherForTests` (the elevated start: exit code or Win32Exception 1223), `IsElevatedForTests`, `ReadJob(json, sha256)`, `HashOf(json)`, `IsJobFilePath(path)`, `Installs(kind)` *(tests)*.
 
@@ -235,6 +235,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `RememberCompactPosition(x, y)` – the compact view's position (no lock).
 - `RememberSensorTable(change)` – the folded groups and the density of the sensor table (no lock).
 - `SensorLogFolder()` – the log folder (setting or data folder/sensor-logs).
+- `UpdateCloud(change)`, `UpdateLogFiles(change)` *(internal: sync, logs, snapshots)* – the cloud connection and the CSV paths of the logs (no lock).
 
 ### ReportService
 - `SaveSystemReport(summary, targetPath)` – writes `SystemInfoService.Report(summary)` as UTF-8 text with BOM ("Bericht speichern …"); field ReportPath (no full path, or the file cannot be written).
@@ -242,7 +243,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 
 ### AccessPolicy (HKLM\SOFTWARE\Policies\ThixSense, macOS profile info.schmoldt.thixsense)
 - `IsConfigurationLocked`, `IsCloudDisabled`, `AreUpdatesDisabled`, `IsLoggingDisabled`, `IsSensorServiceDisabled`, `IsStatusSharingDisabled` – the policies.
-- `Names` – their names; `IsAnySet` – one of them is set.
+- `Names` – their names; `IsAnySet` – one of them is set. `MacPolicyDomain` ("info.schmoldt.thixsense"; read from `/Library/Managed Preferences`, value true or 1). `UsePolicyReaderForTests(reader)` *(tests)*.
 - `EnsureConfigurationEditable()`, `EnsureCloudAllowed()`, `EnsureUpdatesAllowed()`, `EnsureLoggingAllowed()`, `EnsureSensorServiceAllowed()` – throw the German BusinessException of the policy.
 
 ### SyncService (unchanged from the scaffolding; app `sense`)
@@ -273,6 +274,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 AutostartService, InstallService, InstallerOptions (setup, autostart) and the infrastructure
 (SenseStore, SettingsStore, TokenStore, CloudClient, AppPaths, AppInfo, AppClock, Log, ProblemReports, ProcessRunner) keep their
 interfaces; `AppPaths.DatabaseFile` is `sense.db`, `AppPaths.DefaultSensorLogDirectory` is `<data>/sensor-logs`, `AppPaths.LogDirectory` is the
-diagnostic log of the program (daily files; those older than 14 days are deleted when a day's first line is written).
+diagnostic log of the program (daily files `thixsense-<date>.log`; those older than 14 days are deleted when a day's first line is written),
+`AppPaths.TempDirectory` is `<data>/temp` (the elevated jobs).
 `InstallService.Uninstall(deleteUserData, log)` (Windows) first removes the sensor service, its folder, ThixSense's PawnIO and its HKLM key through
 `SensorServiceManager.UninstallAsync` (one UAC prompt while the program file still exists; declined or failed: a logged step, the uninstall goes on).

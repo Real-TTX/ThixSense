@@ -43,7 +43,7 @@
               <TextBlock Grid.Row="2" Text="Daten" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="DataText" Margin="0,3" TextWrapping="Wrap" />
             </Grid>
-            <TextBlock Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz)." Theme="{StaticResource MatText.Faint}" />
+            <TextBlock TextWrapping="Wrap" Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Sensoren unter Windows: LibreHardwareMonitor (MPL-2.0, github.com/LibreHardwareMonitor/LibreHardwareMonitor); der Treiber PawnIO (GPL-2.0, github.com/namazso/PawnIO) wird nur auf Wunsch vom Projekt selbst geladen." Theme="{StaticResource MatText.Faint}" />
           </StackPanel>
         </Border>
         <controls:ActionBar>

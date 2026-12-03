@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Models, business layer (static classes), the sensor sources (the demo source today, the platform sources next), infrastructure and the
+    Models, business layer (static classes), the sensor sources (Windows: LibreHardwareMonitor + the sensor service; macOS: SMC, IOHID, IOReport, Mach; the demo), infrastructure and the
     native parts of the desktop app (shortcuts, window activation) for Windows and macOS. No UI. Windows-only code is guarded by
     OperatingSystem.IsWindows() or [SupportedOSPlatform("windows")].
     MatCloud/ is a COPY of the contract of MatCloud (routes, DTOs, MatCloudClient): never edited here, copied again with
