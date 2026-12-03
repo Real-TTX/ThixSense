@@ -32,7 +32,12 @@ internal sealed unsafe class IOReportSampler : IDisposable
     private const double MaximumSeconds = 60;
 
     private nint _subscription;
-    private nint _channels; // the subscribed channels (out-parameter of IOReportCreateSubscription)
+    /// <summary>
+    /// The subscribed channels (out-parameter of IOReportCreateSubscription). Never released: who owns it is undocumented (macmon and stats
+    /// never release it either). Leaving one dictionary per source is harmless; releasing a reference the subscription still holds would
+    /// crash when the subscription goes.
+    /// </summary>
+    private nint _channels;
     private nint _previous;
     private long _previousTimestamp;
 
@@ -101,8 +106,7 @@ internal sealed unsafe class IOReportSampler : IDisposable
             var subscription = MacNative.IOReportCreateSubscription(0, merged, &subscribed, 0, 0);
             if (subscription == 0 || subscribed == 0)
             {
-                CoreFoundation.Release(subscription);
-                CoreFoundation.Release(subscribed);
+                CoreFoundation.Release(subscription); // the out-parameter is never released: see _channels
                 return null;
             }
 
@@ -165,7 +169,6 @@ internal sealed unsafe class IOReportSampler : IDisposable
     public void Dispose()
     {
         CoreFoundation.Release(_previous);
-        CoreFoundation.Release(_channels);
         CoreFoundation.Release(_subscription);
         _previous = 0;
         _channels = 0;
