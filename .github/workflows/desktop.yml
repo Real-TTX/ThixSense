@@ -129,6 +129,18 @@ jobs:
           if (Test-Path self-test.txt) { Get-Content self-test.txt } else { Write-Host 'no report written' }
           if ($process.ExitCode -ne 0) { throw "self test failed (exit code $($process.ExitCode))" }
 
+      # The published program reads this runner's sensors once (LibreHardwareMonitor and Windows' own interfaces, trimmed, without rights):
+      # proof that trimming kept what the Windows source and the system summary need. A VM has few sensors – a missing or unwritable report
+      # fails the build, an empty catalog only warns.
+      - name: Sensors report of the published program
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $process = Start-Process -FilePath publish\ThixSense.exe -ArgumentList '--sensors-report', "$PWD\sensors-report.txt" -Wait -PassThru
+          if (Test-Path sensors-report.txt) { Get-Content sensors-report.txt -TotalCount 80 } else { throw 'no sensors report written' }
+          if ($process.ExitCode -eq 2) { throw 'the sensors report could not be written' }
+          if ($process.ExitCode -ne 0) { Write-Host '::warning::the platform source found no sensors on this runner' }
+
       # ThixSense.exe is its own setup (InstallService): started from the download it installs itself per user,
       # "--update" is the silent update, "--uninstall" the uninstaller. No installer tool needed.
       - name: Package setup

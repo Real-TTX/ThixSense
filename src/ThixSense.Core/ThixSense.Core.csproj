@@ -29,4 +29,21 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
   </ItemGroup>
 
+  <!--
+    Windows sensors (Sensors/Windows): LibreHardwareMonitorLib (MPL-2.0) exists only for Windows, so it is referenced only when building on
+    Windows. LHM loads Mono.Posix only on Unix (by reflection): on Windows its assembly and two native helpers are dead weight that the single
+    file would extract at every start – excluded. The sensor service runs as a ServiceBase (System.ServiceProcess.ServiceController).
+    Everything that needs these packages lies in Sensors/Windows/Lhm and is compiled only for Windows (the macOS build is plain net10.0);
+    the rest of Sensors/Windows (mapping, pipe protocol, the service client, the Windows interfaces) compiles everywhere and runs only on Windows.
+  -->
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" ExcludeAssets="all" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
+    <Compile Remove="Sensors\Windows\Lhm\**" />
+  </ItemGroup>
+
 </Project>
