@@ -1,0 +1,521 @@
+using ThixSense.Core.Business;
+using ThixSense.Core.Infrastructure;
+using ThixSense.Core.Models;
+using ThixSense.Core.Sensors;
+
+namespace ThixSense.Tests;
+
+/// <summary>
+/// The sensor hub against scripted sources (statistics, reset, the history window, discovering again, a source that throws, its own thread), the
+/// demo computers (deterministic, plausible, the roles), the formatting of values (German numbers, °F, units, data rates) and the alerts that the
+/// hub evaluates. No test reads a real sensor.
+/// </summary>
+public sealed class SensorTests : IDisposable
+{
+    private static readonly DateTimeOffset Start = new(2026, 11, 30, 13, 0, 0, TimeSpan.Zero);
+
+    private readonly TestData _data = new();
+
+    public void Dispose() => _data.Dispose();
+
+    // ---- The hub ------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_hub_keeps_current_minimum_maximum_average_and_count_of_every_sensor()
+    {
+        var source = new ScriptedSource();
+        source.Values.Enqueue(new() { ["cpu/temp"] = 40, ["cpu/load"] = 10 });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 60, ["cpu/load"] = 30 });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 50 });
+        SensorHub.UseSourceForTests(source);
+
+        Tick(3);
+        var temperature = SensorHub.Current.StatsOf("cpu/temp")!.Value;
+        Assert.Equal(new SensorStats(50, 40, 60, 50, 3), temperature);
+        var load = SensorHub.Current.StatsOf("cpu/load")!.Value;
+        Assert.Equal((30, 10, 30, 20, 2), (load.Current, load.Minimum, load.Maximum, load.Average, load.Count));
+        Assert.Equal(2, SensorHub.Current.Catalog.Sensors.Count);
+        Assert.Equal(SourceState.Full, SensorHub.Current.Status.State);
+        Assert.Equal(1, source.DiscoverCount);
+    }
+
+    [Fact]
+    public void Resetting_starts_the_statistics_anew_from_the_current_value()
+    {
+        var source = new ScriptedSource();
+        source.Values.Enqueue(new() { ["cpu/temp"] = 80 });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 45 });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 50 });
+        SensorHub.UseSourceForTests(source);
+        Tick(2);
+        SensorSnapshot? raised = null;
+        void OnUpdated(object? sender, SensorSnapshot snapshot) => raised = snapshot;
+        SensorHub.Updated += OnUpdated;
+        try
+        {
+            SensorHub.ResetStatistics();
+        }
+        finally
+        {
+            SensorHub.Updated -= OnUpdated;
+        }
+
+        Assert.Equal(new SensorStats(45, 45, 45, 45, 1), SensorHub.Current.StatsOf("cpu/temp"));
+        Assert.Equal(new SensorStats(45, 45, 45, 45, 1), raised?.StatsOf("cpu/temp"));
+        Tick(1, from: 2);
+        Assert.Equal(new SensorStats(50, 45, 50, 47.5, 2), SensorHub.Current.StatsOf("cpu/temp"));
+
+        // the history stays: every value of the three ticks
+        Assert.Equal([80, 45, 50], SensorHub.History("cpu/temp").Select(entry => entry.Value));
+    }
+
+    [Fact]
+    public void The_history_reaches_back_as_many_minutes_as_the_setting_says()
+    {
+        SettingsService.Update(settings => settings with { HistoryMinutes = 1 });
+        SensorHub.UseSourceForTests(new DemoSensorSource());
+        Tick(90);
+        var history = SensorHub.History("demo/cpu/temperature/package");
+        Assert.Equal(61, history.Count);
+        Assert.Equal(Start.AddSeconds(29), history[0].Time);
+        Assert.Equal(Start.AddSeconds(89), history[^1].Time);
+        Assert.Equal(SensorHub.Current.ValueOf("demo/cpu/temperature/package"), history[^1].Value);
+        Assert.Empty(SensorHub.History("no/such/sensor"));
+
+        // the statistics count every tick, not only the window
+        Assert.Equal(90, SensorHub.Current.StatsOf("demo/cpu/temperature/package")!.Value.Count);
+    }
+
+    [Fact]
+    public void When_the_hardware_changes_the_hub_discovers_again_and_forgets_what_is_gone()
+    {
+        var source = new ScriptedSource();
+        source.Sensors.RemoveAll(sensor => sensor.Key == "cpu/load");
+        source.Sensors.Add(new SensorInfo("ext/temp", "ext", "Externe SSD", SensorKind.Temperature));
+        source.Values.Enqueue(new() { ["cpu/temp"] = 40, ["ext/temp"] = 30 });
+        SensorHub.UseSourceForTests(source);
+        Tick(1);
+        var first = SensorHub.Current.Catalog;
+        Assert.Equal(2, first.Sensors.Count);
+
+        // the external drive is unplugged: Poll says so, the hub discovers again and polls once more
+        source.Sensors.RemoveAll(sensor => sensor.Key == "ext/temp");
+        source.ChangeOnNextPoll = true;
+        source.Values.Enqueue(new() { ["cpu/temp"] = 41, ["ext/temp"] = 30 });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 42 });
+        Tick(1, from: 1);
+        var second = SensorHub.Current;
+        Assert.Equal(2, source.DiscoverCount);
+        Assert.True(second.Catalog.Version > first.Version);
+        Assert.Single(second.Catalog.Sensors);
+        Assert.Null(second.StatsOf("ext/temp"));
+        Assert.Equal(new SensorStats(42, 40, 42, 41, 2), second.StatsOf("cpu/temp"));
+
+        // nothing changed: the same catalog (reference) from tick to tick
+        source.Values.Enqueue(new() { ["cpu/temp"] = 43 });
+        Tick(1, from: 2);
+        Assert.Same(second.Catalog, SensorHub.Current.Catalog);
+    }
+
+    [Fact]
+    public void A_source_that_throws_is_logged_and_tried_again_and_never_ends_the_hub()
+    {
+        var source = new ScriptedSource();
+        source.Values.Enqueue(new() { ["cpu/temp"] = 40 });
+        SensorHub.UseSourceForTests(source);
+        Tick(1);
+
+        source.ThrowOnPoll = 2;
+        Tick(2, from: 1);
+        var failed = SensorHub.Current;
+        Assert.Equal(SourceState.Unavailable, failed.Status.State);
+        Assert.Contains("Sensor gone", failed.Status.Message);
+        Assert.Equal(new SensorStats(40, 40, 40, 40, 1), failed.StatsOf("cpu/temp"));
+
+        // the next tick works again – with a new discovery
+        source.Values.Enqueue(new() { ["cpu/temp"] = 50 });
+        Tick(1, from: 3);
+        Assert.Equal(SourceState.Full, SensorHub.Current.Status.State);
+        Assert.Equal(new SensorStats(50, 40, 50, 45, 2), SensorHub.Current.StatsOf("cpu/temp"));
+        Assert.True(source.DiscoverCount >= 2);
+    }
+
+    [Fact]
+    public void The_hub_polls_on_its_own_thread_and_raises_updated_there()
+    {
+        SettingsService.Update(settings => settings with { PollingIntervalMs = 250 });
+        var ticks = new List<int>();
+        using var gate = new SemaphoreSlim(0);
+        void OnUpdated(object? sender, SensorSnapshot snapshot)
+        {
+            lock (ticks)
+            {
+                ticks.Add(Environment.CurrentManagedThreadId);
+            }
+
+            gate.Release();
+        }
+
+        SensorHub.Updated += OnUpdated;
+        try
+        {
+            SensorHub.Start(new DemoSensorSource());
+            Assert.True(SensorHub.IsRunning);
+            Assert.True(gate.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(gate.Wait(TimeSpan.FromSeconds(10)));
+            SensorHub.Stop();
+        }
+        finally
+        {
+            SensorHub.Updated -= OnUpdated;
+        }
+
+        Assert.False(SensorHub.IsRunning);
+        Assert.Null(SensorHub.Source);
+        Assert.DoesNotContain(Environment.CurrentManagedThreadId, ticks);
+        Assert.Equal(TimeSpan.FromMilliseconds(250), SensorHub.Interval);
+    }
+
+    [Fact]
+    public void Without_a_source_for_this_system_the_hub_says_so()
+    {
+        Assert.IsType<NullSensorSource>(SensorSources.Create(demo: false));
+        Assert.IsType<DemoSensorSource>(SensorSources.Create(demo: true));
+        Assert.True(SensorSources.IsDemoRequested(["--autostart", SensorSources.DemoArgument]));
+
+        SensorHub.UseSourceForTests(new NullSensorSource());
+        var snapshot = SensorHub.PollOnceForTests();
+        Assert.Equal(SourceState.Unavailable, snapshot.Status.State);
+        Assert.Equal("Keine Sensorquelle", snapshot.Status.Message);
+        Assert.Empty(snapshot.Catalog.Sensors);
+    }
+
+    // ---- The demo computers ---------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_demo_desktop_has_every_sensor_of_a_real_one_with_plausible_values_and_one_sensor_per_role()
+    {
+        var moment = Start;
+        using var source = new DemoSensorSource(DemoComputer.Desktop, () => moment);
+        var catalog = source.Discover();
+        Assert.Equal("ANNA-PC", source.ComputerName);
+        Assert.Contains(catalog.Hardware, hardware => hardware is { Name: "AMD Ryzen 9 7950X", Kind: HardwareKind.Cpu });
+        Assert.Contains(catalog.Hardware, hardware => hardware is { Name: "NVIDIA GeForce RTX 4080", Kind: HardwareKind.Gpu });
+        Assert.Contains(catalog.Hardware, hardware => hardware is { Name: "Nuvoton NCT6799D", Kind: HardwareKind.Controller, ParentKey: "demo/mainboard" });
+        Assert.Equal(2, catalog.Hardware.Count(hardware => hardware.Kind == HardwareKind.Storage));
+        Assert.Equal(16, catalog.SensorsOf("demo/cpu").Count(sensor => sensor.Kind == SensorKind.Clock && sensor.Name.StartsWith("Core #", StringComparison.Ordinal)));
+        Assert.All(catalog.Sensors, sensor => Assert.NotNull(catalog.FindHardware(sensor.HardwareKey)));
+        Assert.Equal(catalog.Sensors.Count, catalog.Sensors.Select(sensor => sensor.Key).Distinct().Count());
+
+        // every role at most once; the desktop has these
+        var roles = catalog.Sensors.Where(sensor => sensor.Role != SensorRole.None).Select(sensor => sensor.Role).ToList();
+        Assert.Equal(roles.Count, roles.Distinct().Count());
+        foreach (var role in new[] { SensorRole.CpuTemperature, SensorRole.CpuLoad, SensorRole.CpuPower, SensorRole.CpuClock, SensorRole.GpuTemperature,
+                     SensorRole.GpuLoad, SensorRole.GpuPower, SensorRole.MemoryLoad, SensorRole.MemoryUsed, SensorRole.DriveTemperature, SensorRole.NetworkDownload,
+                     SensorRole.NetworkUpload, SensorRole.FanSpeed, SensorRole.MotherboardTemperature })
+        {
+            Assert.NotNull(catalog.FindRole(role));
+        }
+
+        Assert.Null(catalog.FindRole(SensorRole.BatteryCharge));
+
+        // a working day in steps of 37 s: every value in its range
+        for (var step = 0; step < 2400; step++)
+        {
+            moment = Start.AddSeconds(step * 37);
+            var values = new Dictionary<string, double>();
+            Assert.True(source.Poll(values));
+            Assert.Equal(catalog.Sensors.Count, values.Count);
+            foreach (var sensor in catalog.Sensors)
+            {
+                AssertPlausible(sensor, values[sensor.Key]);
+            }
+        }
+    }
+
+    [Fact]
+    public void The_demo_is_a_function_of_the_time_and_moves_smoothly()
+    {
+        var moment = Start;
+        using var first = new DemoSensorSource(DemoComputer.Desktop, () => moment);
+        using var second = new DemoSensorSource(DemoComputer.Desktop, () => moment);
+        var a = new Dictionary<string, double>();
+        var b = new Dictionary<string, double>();
+        first.Poll(a);
+        second.Poll(b);
+        Assert.Equal(a, b);
+
+        // one second later the CPU temperature moved, but only a little; over minutes it covers a range
+        var temperatures = new List<double>();
+        for (var offset = 0; offset < 900; offset++)
+        {
+            moment = Start.AddSeconds(offset);
+            var values = new Dictionary<string, double>();
+            first.Poll(values);
+            temperatures.Add(values["demo/cpu/temperature/package"]);
+        }
+
+        Assert.True(temperatures.Zip(temperatures.Skip(1)).All(pair => Math.Abs(pair.First - pair.Second) < 8), "a jump of more than 8 °C in one second");
+        Assert.True(temperatures.Max() - temperatures.Min() > 8, "the temperature hardly moves");
+    }
+
+    [Fact]
+    public void The_demo_macbook_has_its_clusters_and_a_battery()
+    {
+        var moment = Start;
+        using var source = new DemoSensorSource(DemoComputer.MacBook, () => moment);
+        var catalog = source.Discover();
+        Assert.Equal("ANNAS-MACBOOK", source.ComputerName);
+        Assert.Contains(catalog.Hardware, hardware => hardware is { Name: "Apple M3 Pro", Kind: HardwareKind.Cpu });
+        Assert.Contains(catalog.Hardware, hardware => hardware.Kind == HardwareKind.Battery);
+        Assert.Contains(catalog.Sensors, sensor => sensor.Name == "P-Cluster" && sensor.Kind == SensorKind.Temperature);
+        Assert.Contains(catalog.Sensors, sensor => sensor.Name == "E-Cluster" && sensor.Kind == SensorKind.Clock);
+        Assert.Contains(catalog.Sensors, sensor => sensor.Name == "Ladezyklen");
+        foreach (var role in new[] { SensorRole.BatteryCharge, SensorRole.BatteryPower, SensorRole.SystemPower, SensorRole.CpuTemperature, SensorRole.GpuPower })
+        {
+            Assert.NotNull(catalog.FindRole(role));
+        }
+
+        for (var step = 0; step < 600; step++)
+        {
+            moment = Start.AddSeconds(step * 53);
+            var values = new Dictionary<string, double>();
+            source.Poll(values);
+            foreach (var sensor in catalog.Sensors)
+            {
+                AssertPlausible(sensor, values[sensor.Key]);
+            }
+        }
+
+        Assert.Equal(212, source.Summary.Battery!.Cycles);
+        Assert.Equal(6, source.Summary.Cpu!.PerformanceCores);
+    }
+
+    // ---- Formatting -----------------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(SensorKind.Temperature, 54.2, "54 °C")]
+    [InlineData(SensorKind.Clock, 4812.4, "4.812 MHz")]
+    [InlineData(SensorKind.Power, 65.32, "65,3 W")]
+    [InlineData(SensorKind.Voltage, 1.25, "1,250 V")]
+    [InlineData(SensorKind.Fan, 1250, "1.250 U/min")]
+    [InlineData(SensorKind.Throughput, 13_002_342, "12,4 MB/s")]
+    [InlineData(SensorKind.Throughput, 512, "512 B/s")]
+    [InlineData(SensorKind.Throughput, 1536, "1,5 KB/s")]
+    [InlineData(SensorKind.Throughput, 2_600_000_000, "2,4 GB/s")]
+    [InlineData(SensorKind.Load, 45.4, "45 %")]
+    [InlineData(SensorKind.Load, 4.5, "4,5 %")]
+    [InlineData(SensorKind.Data, 15.94, "15,9 GB")]
+    [InlineData(SensorKind.Data, 2048, "2,00 TB")]
+    [InlineData(SensorKind.SmallData, 9600, "9.600 MB")]
+    [InlineData(SensorKind.Current, 1.5, "1,50 A")]
+    [InlineData(SensorKind.Factor, 212, "212 ×")]
+    [InlineData(SensorKind.TimeSpan, 7500, "2 Std. 5 Min.")]
+    [InlineData(SensorKind.Temperature, double.NaN, "–")]
+    public void Values_read_in_german_with_their_unit(SensorKind kind, double value, string expected) =>
+        Assert.Equal(expected, SensorFormat.Value(kind, value, TemperatureUnit.Celsius));
+
+    [Fact]
+    public void Temperatures_can_be_shown_and_typed_in_fahrenheit()
+    {
+        Assert.Equal("129 °F", SensorFormat.Value(SensorKind.Temperature, 54, TemperatureUnit.Fahrenheit));
+        Assert.Equal("32 °F", SensorFormat.Value(SensorKind.Temperature, 0, TemperatureUnit.Fahrenheit));
+        Assert.Equal(90, SensorFormat.ToBase(SensorKind.Temperature, 194, TemperatureUnit.Fahrenheit), 6);
+        Assert.Equal(194, SensorFormat.FromBase(SensorKind.Temperature, 90, TemperatureUnit.Fahrenheit), 6);
+        Assert.Equal(65.3, SensorFormat.ToBase(SensorKind.Power, 65.3, TemperatureUnit.Fahrenheit));
+        Assert.Equal("°F", SensorFormat.Unit(SensorKind.Temperature, TemperatureUnit.Fahrenheit));
+
+        // the setting of this computer
+        Assert.Equal("54 °C", SensorFormat.Value(SensorKind.Temperature, 54));
+        SettingsService.Update(settings => settings with { TemperatureUnit = TemperatureUnit.Fahrenheit });
+        Assert.Equal("129 °F", SensorFormat.Value(new SensorInfo("k", "h", "CPU", SensorKind.Temperature), 54));
+        Assert.Equal("°F", SensorFormat.Unit(SensorKind.Temperature));
+        Assert.Equal(90, SensorFormat.ToBase(SensorKind.Temperature, 194), 6);
+    }
+
+    [Fact]
+    public void Every_kind_has_a_unit_and_a_german_name()
+    {
+        foreach (var kind in Enum.GetValues<SensorKind>())
+        {
+            Assert.NotEmpty(SensorFormat.KindName(kind));
+            Assert.NotEmpty(SensorUnits.BaseUnit(kind));
+            Assert.NotEmpty(SensorFormat.Unit(kind, TemperatureUnit.Celsius));
+        }
+
+        Assert.Equal("U/min", SensorFormat.Unit(SensorKind.Fan, TemperatureUnit.Celsius));
+        Assert.Equal("RPM", SensorUnits.BaseUnit(SensorKind.Fan));
+        Assert.All(Enum.GetValues<HardwareKind>(), kind => Assert.NotEmpty(SensorFormat.HardwareKindName(kind)));
+        Assert.All(Enum.GetValues<SensorRole>().Where(role => role != SensorRole.None), role => Assert.NotEmpty(SensorFormat.RoleName(role)));
+        Assert.Equal(SensorKind.Temperature, SensorFormat.KindOf(SensorRole.CpuTemperature));
+        Assert.Equal(SensorKind.Throughput, SensorFormat.KindOf(SensorRole.NetworkDownload));
+        Assert.Equal("Prozessor", SensorFormat.HardwareKindName(HardwareKind.Cpu));
+    }
+
+    // ---- Alerts -------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void An_alert_fires_after_its_duration_rearms_when_the_value_is_back_and_waits_for_its_cooldown()
+    {
+        var source = new ScriptedSource();
+        SensorHub.UseSourceForTests(source);
+        var rule = AlertService.Create(new AlertInput
+        {
+            Name = "CPU zu heiß", Role = SensorRole.CpuTemperature, Comparison = AlertComparison.Above, Threshold = 90, DurationSeconds = 10, CooldownMinutes = 1,
+        });
+        var fired = new List<AlertEvent>();
+        void OnFired(object? sender, AlertEvent alert) => fired.Add(alert);
+        AlertService.Fired += OnFired;
+        try
+        {
+            // 95 °C for 9 s: not yet; at 10 s it fires once, and not again while it stays hot
+            Run(source, [95, 95, 95, 95, 95, 95, 95, 95, 95, 95], from: 0);
+            Assert.Empty(fired);
+            Run(source, [95, 96, 97], from: 10);
+            var alert = Assert.Single(fired);
+            Assert.Equal(rule.Id, alert.Rule.Id);
+            Assert.Equal("cpu/temp", alert.Sensor.Key);
+            Assert.Equal(95, alert.Value);
+            Assert.Contains(rule.Id, AlertService.ActiveRules());
+
+            // back below for 10 s: rearmed – but hot again within the minute of cooldown: no second notification
+            Run(source, Enumerable.Repeat(70d, 11).ToList(), from: 13);
+            Assert.DoesNotContain(rule.Id, AlertService.ActiveRules());
+            Run(source, Enumerable.Repeat(95d, 12).ToList(), from: 24);
+            Assert.Single(fired);
+
+            // after the cooldown it fires again
+            Run(source, Enumerable.Repeat(70d, 11).ToList(), from: 36);
+            Run(source, Enumerable.Repeat(95d, 12).ToList(), from: 90);
+            Assert.Equal(2, fired.Count);
+        }
+        finally
+        {
+            AlertService.Fired -= OnFired;
+        }
+    }
+
+    [Fact]
+    public void An_alert_of_another_computer_or_a_disabled_one_never_fires_here()
+    {
+        var source = new ScriptedSource();
+        SensorHub.UseSourceForTests(source);
+        AlertService.Create(new AlertInput
+        {
+            Name = "Anderer Computer", Role = SensorRole.CpuTemperature, Threshold = 50, DurationSeconds = 0, ComputerId = SampleData.MacBookId,
+        });
+        AlertService.Create(new AlertInput { Name = "Aus", Role = SensorRole.CpuTemperature, Threshold = 50, DurationSeconds = 0, IsEnabled = false });
+        AlertService.Create(new AlertInput { Name = "Laufwerk", SensorKey = "no/such/sensor", Kind = SensorKind.Temperature, Threshold = 50, DurationSeconds = 0 });
+        var fired = 0;
+        void OnFired(object? sender, AlertEvent alert) => fired++;
+        AlertService.Fired += OnFired;
+        try
+        {
+            Run(source, [95, 95, 95], from: 0);
+        }
+        finally
+        {
+            AlertService.Fired -= OnFired;
+        }
+
+        Assert.Equal(0, fired);
+    }
+
+    // ---- Helpers ------------------------------------------------------------------------------------------------------------
+
+    private static void Tick(int count, int from = 0)
+    {
+        for (var tick = from; tick < from + count; tick++)
+        {
+            AppClock.Pin(Start.AddSeconds(tick));
+            SensorHub.PollOnceForTests();
+        }
+    }
+
+    /// <summary>One tick per second from <paramref name="from"/> with these CPU temperatures.</summary>
+    private static void Run(ScriptedSource source, IReadOnlyList<double> temperatures, int from)
+    {
+        for (var index = 0; index < temperatures.Count; index++)
+        {
+            source.Values.Enqueue(new() { ["cpu/temp"] = temperatures[index] });
+            AppClock.Pin(Start.AddSeconds(from + index));
+            SensorHub.PollOnceForTests();
+        }
+    }
+
+    private static void AssertPlausible(SensorInfo sensor, double value)
+    {
+        Assert.True(double.IsFinite(value), sensor.Key);
+        var (minimum, maximum) = sensor.Kind switch
+        {
+            SensorKind.Temperature => (15d, 110d),
+            SensorKind.Load or SensorKind.Control or SensorKind.Level => (0, 100),
+            SensorKind.Clock => (100, 12_000),
+            SensorKind.Power => (0, 400),
+            SensorKind.Voltage => (0.5, 14),
+            SensorKind.Fan => (0, 5000),
+            SensorKind.Data => (0, 100),
+            SensorKind.SmallData => (0, 16_384),
+            SensorKind.Throughput => (0, 3.5e9),
+            _ => (0, 1000),
+        };
+        Assert.True(value >= minimum && value <= maximum, $"{sensor.Key} = {value} is outside {minimum} … {maximum}");
+    }
+
+    /// <summary>A source whose sensors and values the test sets: values per poll from a queue, a hardware change, failures.</summary>
+    private sealed class ScriptedSource : ISensorSource
+    {
+        public List<SensorInfo> Sensors { get; } =
+        [
+            new("cpu/temp", "cpu", "CPU-Paket", SensorKind.Temperature, SensorRole.CpuTemperature),
+            new("cpu/load", "cpu", "CPU gesamt", SensorKind.Load, SensorRole.CpuLoad, 1),
+        ];
+
+        public Queue<Dictionary<string, double>> Values { get; } = new();
+
+        public bool ChangeOnNextPoll { get; set; }
+
+        public int ThrowOnPoll { get; set; }
+
+        public int DiscoverCount { get; private set; }
+
+        public SourceStatus Status { get; } = new("Test", SourceState.Full, "Testquelle");
+
+        public SensorCatalog Discover()
+        {
+            DiscoverCount++;
+            var hardware = Sensors.Select(sensor => sensor.HardwareKey).Distinct().Select(key => new HardwareInfo(key, key.ToUpperInvariant(), HardwareKind.Cpu)).ToList();
+            return new SensorCatalog(hardware, Sensors.ToList(), DiscoverCount);
+        }
+
+        public bool Poll(IDictionary<string, double> values)
+        {
+            if (ThrowOnPoll > 0)
+            {
+                ThrowOnPoll--;
+                throw new IOException("Sensor gone");
+            }
+
+            if (ChangeOnNextPoll)
+            {
+                ChangeOnNextPoll = false;
+                Values.Dequeue();
+                return false;
+            }
+
+            if (Values.Count > 0)
+            {
+                foreach (var (key, value) in Values.Dequeue())
+                {
+                    values[key] = value;
+                }
+            }
+
+            return true;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

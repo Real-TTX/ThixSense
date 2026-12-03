@@ -1,0 +1,191 @@
+using System.Globalization;
+using ThixSense.Core.Models;
+
+namespace ThixSense.Core.Business;
+
+/// <summary>
+/// The values for people: German numbers ("65,3 W", "4.812 MHz"), sensible decimals per kind, the unit of the kind – temperatures in °C or °F
+/// (setting <see cref="AppSettings.TemperatureUnit"/>), data rates scaled (B/s … GB/s). Values, thresholds and logs stay in the base unit
+/// (<see cref="SensorUnits.BaseUnit"/>); <see cref="ToBase(SensorKind, double)"/> / <see cref="FromBase(SensorKind, double)"/> convert what a person
+/// types or sees. Also the German names of kinds, hardware kinds and roles.
+/// </summary>
+public static class SensorFormat
+{
+    public static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    private static readonly string[] RateUnits = ["B/s", "KB/s", "MB/s", "GB/s"];
+
+    /// <summary>"54 °C" (or "129 °F"), "4.812 MHz", "65,3 W", "1,250 V", "1.250 U/min", "12,4 MB/s", "45 %", "15,9 GB" – in the unit of the settings.</summary>
+    public static string Value(SensorInfo sensor, double value) => Value(sensor.Kind, value, CurrentUnit);
+
+    /// <summary>A value of a kind in the unit of the settings.</summary>
+    public static string Value(SensorKind kind, double value) => Value(kind, value, CurrentUnit);
+
+    /// <summary>A value of a kind with the temperature unit given (tests, other computers' settings).</summary>
+    public static string Value(SensorKind kind, double value, TemperatureUnit unit)
+    {
+        if (!double.IsFinite(value))
+        {
+            return "–";
+        }
+
+        return kind switch
+        {
+            SensorKind.Temperature => Number(FromBase(kind, value, unit), "0") + " " + TemperatureSymbol(unit),
+            SensorKind.Throughput => Rate(value),
+            SensorKind.TimeSpan => Duration(value),
+            SensorKind.Data when Math.Abs(value) >= 1024 => Number(value / 1024, "0.00") + " TB",
+            SensorKind.SmallData when Math.Abs(value) >= 10_240 => Number(value / 1024, "0.0") + " GB",
+            _ => Number(value, Decimals(kind, value)) + " " + Unit(kind, unit),
+        };
+    }
+
+    /// <summary>Only the number of a value, without the unit ("54", "65,3"): the columns of a table whose header names the unit.</summary>
+    public static string Number(SensorKind kind, double value, TemperatureUnit unit) =>
+        double.IsFinite(value) ? Number(FromBase(kind, value, unit), Decimals(kind, value)) : "–";
+
+    /// <summary>The unit a kind is shown in with the settings of this computer ("°C" or "°F", "MHz", "U/min", "B/s" …).</summary>
+    public static string Unit(SensorKind kind) => Unit(kind, CurrentUnit);
+
+    public static string Unit(SensorKind kind, TemperatureUnit unit) => kind switch
+    {
+        SensorKind.Temperature => TemperatureSymbol(unit),
+        SensorKind.Fan => "U/min",
+        _ => SensorUnits.BaseUnit(kind),
+    };
+
+    /// <summary>What a person typed in the shown unit (°F when set) into the base unit (°C); every other kind stays as it is.</summary>
+    public static double ToBase(SensorKind kind, double shown) => ToBase(kind, shown, CurrentUnit);
+
+    public static double ToBase(SensorKind kind, double shown, TemperatureUnit unit) =>
+        kind == SensorKind.Temperature && unit == TemperatureUnit.Fahrenheit ? (shown - 32) * 5 / 9 : shown;
+
+    /// <summary>A base value (°C) into the shown unit (°F when set); every other kind stays as it is.</summary>
+    public static double FromBase(SensorKind kind, double value) => FromBase(kind, value, CurrentUnit);
+
+    public static double FromBase(SensorKind kind, double value, TemperatureUnit unit) =>
+        kind == SensorKind.Temperature && unit == TemperatureUnit.Fahrenheit ? value * 9 / 5 + 32 : value;
+
+    /// <summary>"12,4 MB/s" (1 KB = 1024 B, like the sizes of Explorer and Finder).</summary>
+    public static string Rate(double bytesPerSecond)
+    {
+        var value = Math.Abs(bytesPerSecond);
+        var unit = 0;
+        while (value >= 1024 && unit < RateUnits.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        var format = unit == 0 ? "0" : value >= 100 ? "0" : "0.0";
+        return (bytesPerSecond < 0 ? "−" : "") + value.ToString(format, German) + " " + RateUnits[unit];
+    }
+
+    /// <summary>"45 s", "12 Min.", "2 Std. 5 Min.".</summary>
+    public static string Duration(double seconds)
+    {
+        var span = System.TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return span.TotalSeconds < 60 ? $"{span.TotalSeconds:0} s"
+            : span.TotalMinutes < 60 ? $"{(int)span.TotalMinutes} Min."
+            : $"{(int)span.TotalHours} Std. {span.Minutes} Min.";
+    }
+
+    /// <summary>"Temperatur", "Auslastung", "Takt" …</summary>
+    public static string KindName(SensorKind kind) => kind switch
+    {
+        SensorKind.Temperature => "Temperatur",
+        SensorKind.Load => "Auslastung",
+        SensorKind.Clock => "Takt",
+        SensorKind.Power => "Leistung",
+        SensorKind.Voltage => "Spannung",
+        SensorKind.Current => "Strom",
+        SensorKind.Fan => "Lüfter",
+        SensorKind.Flow => "Durchfluss",
+        SensorKind.Control => "Steuerung",
+        SensorKind.Level => "Füllstand",
+        SensorKind.Data or SensorKind.SmallData => "Datenmenge",
+        SensorKind.Throughput => "Datenrate",
+        SensorKind.Energy => "Energie",
+        SensorKind.Frequency => "Frequenz",
+        SensorKind.Factor => "Faktor",
+        SensorKind.TimeSpan => "Zeit",
+        SensorKind.Humidity => "Luftfeuchtigkeit",
+        _ => "Lautstärke",
+    };
+
+    /// <summary>"Prozessor", "Grafikkarte", "Arbeitsspeicher" …</summary>
+    public static string HardwareKindName(HardwareKind kind) => kind switch
+    {
+        HardwareKind.System => "System",
+        HardwareKind.Cpu => "Prozessor",
+        HardwareKind.Gpu => "Grafikkarte",
+        HardwareKind.Memory => "Arbeitsspeicher",
+        HardwareKind.Motherboard => "Mainboard",
+        HardwareKind.Controller => "Controller",
+        HardwareKind.Storage => "Laufwerk",
+        HardwareKind.Network => "Netzwerk",
+        HardwareKind.Battery => "Akku",
+        HardwareKind.Cooler => "Kühlung",
+        _ => "Netzteil",
+    };
+
+    /// <summary>"CPU-Temperatur", "GPU-Last" … (empty for <see cref="SensorRole.None"/>).</summary>
+    public static string RoleName(SensorRole role) => role switch
+    {
+        SensorRole.CpuTemperature => "CPU-Temperatur",
+        SensorRole.CpuLoad => "CPU-Last",
+        SensorRole.CpuPower => "CPU-Leistung",
+        SensorRole.CpuClock => "CPU-Takt",
+        SensorRole.GpuTemperature => "GPU-Temperatur",
+        SensorRole.GpuLoad => "GPU-Last",
+        SensorRole.GpuPower => "GPU-Leistung",
+        SensorRole.GpuMemoryLoad => "Grafikspeicher belegt",
+        SensorRole.MemoryLoad => "Arbeitsspeicher-Last",
+        SensorRole.MemoryUsed => "Arbeitsspeicher belegt",
+        SensorRole.DriveTemperature => "Laufwerkstemperatur",
+        SensorRole.DriveActivity => "Laufwerksaktivität",
+        SensorRole.NetworkDownload => "Download",
+        SensorRole.NetworkUpload => "Upload",
+        SensorRole.BatteryCharge => "Akkuladung",
+        SensorRole.BatteryPower => "Akkuleistung",
+        SensorRole.FanSpeed => "Lüfterdrehzahl",
+        SensorRole.SystemPower => "Systemleistung",
+        SensorRole.MotherboardTemperature => "Mainboard-Temperatur",
+        _ => "",
+    };
+
+    /// <summary>The kind of the sensors of a role (the unit of an alert by role).</summary>
+    public static SensorKind KindOf(SensorRole role) => role switch
+    {
+        SensorRole.CpuTemperature or SensorRole.GpuTemperature or SensorRole.DriveTemperature or SensorRole.MotherboardTemperature => SensorKind.Temperature,
+        SensorRole.CpuPower or SensorRole.GpuPower or SensorRole.BatteryPower or SensorRole.SystemPower => SensorKind.Power,
+        SensorRole.CpuClock => SensorKind.Clock,
+        SensorRole.MemoryUsed => SensorKind.Data,
+        SensorRole.NetworkDownload or SensorRole.NetworkUpload => SensorKind.Throughput,
+        SensorRole.BatteryCharge => SensorKind.Level,
+        SensorRole.FanSpeed => SensorKind.Fan,
+        _ => SensorKind.Load,
+    };
+
+    private static TemperatureUnit CurrentUnit => SettingsService.Get().TemperatureUnit;
+
+    private static string TemperatureSymbol(TemperatureUnit unit) => unit == TemperatureUnit.Fahrenheit ? "°F" : "°C";
+
+    /// <summary>The decimals of a kind: what a person can read and compare at a glance.</summary>
+    private static string Decimals(SensorKind kind, double value) => kind switch
+    {
+        SensorKind.Temperature or SensorKind.Clock or SensorKind.Fan or SensorKind.Energy or SensorKind.Humidity => "#,##0",
+        SensorKind.Load or SensorKind.Level or SensorKind.Control => Math.Abs(value) < 10 ? "0.0" : "0",
+        SensorKind.Voltage => "0.000",
+        SensorKind.Current => "0.00",
+        SensorKind.SmallData => "#,##0",
+        SensorKind.Factor => "0.##",
+        _ => "#,##0.0",
+    };
+
+    private static string Number(double value, string format)
+    {
+        var text = value.ToString(format, German);
+        return text is "-0" or "-0,0" or "-0,00" or "-0,000" ? text[1..] : text;
+    }
+}

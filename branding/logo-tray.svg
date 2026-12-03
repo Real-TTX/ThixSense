@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 256 256">
+  <!--
+    ThixSense tray / menu bar glyph (16-22 pt): one colour, no tile - the chip as an outline with three pins per side and the pulse inside,
+    drawn like a symbol of the system. On macOS it is a template image (black + alpha; the menu bar colours it, MatTray cuts the state mark
+    into the bottom right); on Windows the tray draws the small colour tile (logo-64.png), which reads on light and dark task bars.
+  -->
+  <g fill="#000000">
+    <rect x="68" y="4" width="20" height="44" rx="8"/>
+    <rect x="118" y="4" width="20" height="44" rx="8"/>
+    <rect x="168" y="4" width="20" height="44" rx="8"/>
+    <rect x="68" y="208" width="20" height="44" rx="8"/>
+    <rect x="118" y="208" width="20" height="44" rx="8"/>
+    <rect x="168" y="208" width="20" height="44" rx="8"/>
+    <rect x="4" y="68" width="44" height="20" rx="8"/>
+    <rect x="4" y="118" width="44" height="20" rx="8"/>
+    <rect x="4" y="168" width="44" height="20" rx="8"/>
+    <rect x="208" y="68" width="44" height="20" rx="8"/>
+    <rect x="208" y="118" width="44" height="20" rx="8"/>
+    <rect x="208" y="168" width="44" height="20" rx="8"/>
+  </g>
+  <rect x="50" y="50" width="156" height="156" rx="32" fill="none" stroke="#000000" stroke-width="24"/>
+  <path d="M76 132H98L114 88L140 176L156 132H180" fill="none" stroke="#000000" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
