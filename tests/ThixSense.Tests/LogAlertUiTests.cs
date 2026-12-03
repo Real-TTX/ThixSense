@@ -50,7 +50,13 @@ public sealed class LogAlertUiTests : IDisposable
         Settle(window);
         Assert.Equal("Bitte einen Namen angeben.", ErrorAt(form, nameof(AlertInput.Name)));
 
-        // a sensor of this computer, a threshold that is no number, then a good one
+        // a sensor of this computer – the choice never lists two alike: sensors of one name on one card say their kind
+        var choices = form.SensorBox.Items.Cast<string>().ToList();
+        Assert.Equal(choices.Count, choices.Distinct().Count());
+        Assert.Contains("NVIDIA GeForce RTX 4080 › GPU-Kern (Temperatur)", choices);
+        Assert.Contains("NVIDIA GeForce RTX 4080 › GPU-Kern (Auslastung)", choices);
+
+        // a threshold that is no number, then a good one
         Type(window, form.NameBox, "GPU zu heiß");
         form.BySensor.IsChecked = true;
         form.SensorBox.SelectedItem = "NVIDIA GeForce RTX 4080 › GPU-Hotspot";
@@ -250,6 +256,25 @@ public sealed class LogAlertUiTests : IDisposable
         Settle(window);
         Assert.Equal(LogForm.MaxChartSensors, form.SensorPicks.Count(box => box.IsChecked == true));
         Assert.All(form.SensorPicks.Where(box => box.IsChecked != true), box => Assert.False(box.IsEnabled));
+
+        // eight picks, eight colours (by pick, not by the sensor's place in the log); a sensor taken out gives its colour to the next one chosen
+        var colors = Enumerable.Range(0, form.SensorPicks.Count).Select(form.ColorOfPick).OfType<int>().ToList();
+        Assert.Equal(LogForm.MaxChartSensors, colors.Distinct().Count());
+        var first = form.SensorPicks[0];
+        var freed = form.ColorOfPick(0);
+        first.IsChecked = false;
+        var next = form.SensorPicks.Last(box => box.IsChecked != true && box != first);
+        next.IsChecked = true;
+        Assert.Equal(freed, form.ColorOfPick(form.SensorPicks.ToList().IndexOf(next)));
+        Assert.Null(form.ColorOfPick(0));
+        next.IsChecked = false;
+        first.IsChecked = true;
+        Settle(window);
+
+        // sensors of the same name on one card say their kind ("GPU-Kern (Temperatur)", "GPU-Kern (Auslastung)")
+        var pickNames = form.SensorPicks.Select(box => Avalonia.Automation.AutomationProperties.GetName(box)).ToList();
+        Assert.Equal(pickNames.Count, pickNames.Distinct().Count());
+        Assert.Contains("NVIDIA GeForce RTX 4080 – GPU-Kern (Temperatur)", pickNames);
         Assert.True(form.Charts.Count >= 2);
         Assert.Equal(form.Charts.Select(chart => chart.Unit).Distinct().Count(), form.Charts.Count);
         var (from, to) = form.Charts[0].ShownRange;
