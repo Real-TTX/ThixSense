@@ -624,7 +624,10 @@ public sealed class WindowsTests : IDisposable
             "sidtype ThixSense.Sensors unrestricted",
         ], SensorServiceManager.SettingArguments().Select(arguments => string.Join(' ', arguments)));
         Assert.StartsWith("DOTNET_BUNDLE_EXTRACT_BASE_DIR=", SensorServiceManager.ServiceEnvironment()[0]);
-        Assert.EndsWith(@"ThixSense\Sensordienst\.net", SensorServiceManager.ServiceEnvironment()[0]);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.EndsWith(@"ThixSense\Sensordienst\.net", SensorServiceManager.ServiceEnvironment()[0]);
+        }
     }
 
     [Fact]
@@ -797,6 +800,20 @@ public sealed class WindowsTests : IDisposable
 
     [Fact]
     public void The_status_of_service_and_driver_in_words()
+    {
+        // a release of this program: CI builds nightly and release versions, and the comparison with the service's version depends on it
+        AppInfo.Pin("0.1.49-20261201", "release", 49);
+        try
+        {
+            DescribeServiceAndDriver();
+        }
+        finally
+        {
+            AppInfo.Pin(null);
+        }
+    }
+
+    private static void DescribeServiceAndDriver()
     {
         var hello = new ServiceHello(1, AppInfo.Version, "2.2.0", PawnIoLoaded: true, Elevated: true);
         var notInstalled = SensorServiceManager.Describe(new SensorServiceFacts(ServiceRunState.NotInstalled, null, null, null, null, false));

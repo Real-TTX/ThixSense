@@ -322,7 +322,19 @@ public sealed class SensorTests : IDisposable
     [Fact]
     public void Without_a_source_for_this_system_the_hub_says_so()
     {
-        Assert.IsType<NullSensorSource>(SensorSources.Create(demo: false));
+        // the platform source: a test host on Windows never opens real sensors (NullSensorSource); on macOS it is the real source (CI's VM)
+        using (var platform = SensorSources.Create(demo: false))
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                Assert.IsNotType<NullSensorSource>(platform);
+            }
+            else
+            {
+                Assert.IsType<NullSensorSource>(platform);
+            }
+        }
+
         Assert.IsType<DemoSensorSource>(SensorSources.Create(demo: true));
         Assert.True(SensorSources.IsDemoRequested(["--autostart", SensorSources.DemoArgument]));
 
