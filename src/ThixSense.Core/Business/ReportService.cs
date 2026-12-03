@@ -1,0 +1,29 @@
+using System.Text;
+using ThixSense.Core.Models;
+
+namespace ThixSense.Core.Business;
+
+/// <summary>Writes the text reports of the UI into files the person chose ("Bericht speichern …" on the page System).</summary>
+public static class ReportService
+{
+    /// <summary>
+    /// Writes the system report (<see cref="SystemInfoService.Report"/>) as UTF-8 text with BOM to <paramref name="targetPath"/> (a full path; field
+    /// "ReportPath").
+    /// </summary>
+    public static void SaveSystemReport(SystemSummary summary, string targetPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath) || !Path.IsPathFullyQualified(targetPath))
+        {
+            throw new BusinessException("Bitte einen vollständigen Dateipfad angeben.", "ReportPath");
+        }
+
+        try
+        {
+            File.WriteAllText(targetPath, SystemInfoService.Report(summary), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new BusinessException($"Der Bericht konnte nicht gespeichert werden: {exception.Message}", "ReportPath");
+        }
+    }
+}

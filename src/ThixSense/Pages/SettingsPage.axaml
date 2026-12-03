@@ -3,10 +3,19 @@
              xmlns:mat="using:MatDesktop"
              xmlns:controls="using:ThixSense.Controls"
              x:Class="ThixSense.Pages.SettingsPage">
-  <!-- Settings in tabs: Allgemein | Cloud | Updates | Erweitert (in work: Kompaktansicht, Infobereich, Protokolle, Sensoren). A switch applies at once (like macOS). -->
+  <!--
+    Settings in tabs: Allgemein | Kompaktansicht | Infobereich | Protokolle | Sensoren | Cloud | Updates | Erweitert. A switch applies at once
+    (like macOS); what does not apply on this system is hidden (the sensor service on macOS).
+  -->
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="28,22,28,28" MaxWidth="820" HorizontalAlignment="Left">
+      <!-- as wide as the page up to a readable width, at the left: every tab the same width -->
+      <Grid Margin="28,22,28,28">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MaxWidth="880" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+      <StackPanel>
         <TextBlock Text="Einstellungen" Theme="{StaticResource MatText.PageTitle}" />
         <TextBlock x:Name="PolicyNote" Theme="{StaticResource MatText.Muted}" Margin="0,4,0,0" IsVisible="False"
                    Text="Von deiner Organisation festgelegt: was eine Richtlinie bestimmt, ist hier ausgeschaltet." />
@@ -35,9 +44,160 @@
                   <ComboBoxItem Content="Grad Fahrenheit (°F)" />
                 </ComboBox>
               </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Abfrageintervall" Description="Wie oft ThixSense die Sensoren liest. Kürzer zeigt mehr, braucht aber etwas mehr Leistung.">
+                <ComboBox x:Name="PollingChoice" MinWidth="170" AutomationProperties.Name="Abfrageintervall" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Verlauf" Description="Wie weit Sparklines und Diagramme zurückreichen – im Arbeitsspeicher, nicht auf der Festplatte.">
+                <ComboBox x:Name="HistoryChoice" MinWidth="170" AutomationProperties.Name="Verlauf" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Kompaktansicht beim Start" Description="Das kleine Fenster mit deinen Favoriten öffnet sich, sobald ThixSense startet.">
+                <ToggleSwitch x:Name="CompactAtStartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Kompaktansicht beim Start" />
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="Bei Warnungen benachrichtigen" BorderThickness="0" Description="Eine Mitteilung, wenn eine Warnung auslöst – auch bei geschlossenem Fenster.">
                 <ToggleSwitch x:Name="NotifySwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei Warnungen benachrichtigen" />
               </mat:MatSettingRow>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Compact view ===== -->
+          <TabItem x:Name="CompactTabItem" Header="Kompaktansicht">
+            <StackPanel>
+              <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,10" TextWrapping="Wrap"
+                         Text="Ein kleines Fenster mit deinen Favoriten – ohne Rahmen, auf Wunsch immer im Vordergrund. Ziehen verschiebt es, ein Rechtsklick öffnet sein Menü." />
+              <mat:MatSettingRow Title="Immer im Vordergrund">
+                <ToggleSwitch x:Name="CompactTopSwitch" OnContent="" OffContent="" AutomationProperties.Name="Immer im Vordergrund" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Deckkraft" Description="Wie viel vom Hintergrund durchscheint (60 % bis 100 %).">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <Slider x:Name="CompactOpacitySlider" Width="180" Minimum="60" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5"
+                          IsSnapToTickEnabled="True" AutomationProperties.Name="Deckkraft" VerticalAlignment="Center" />
+                  <TextBlock x:Name="CompactOpacityText" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+                </StackPanel>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Größe">
+                <ComboBox x:Name="CompactSizeChoice" MinWidth="170" AutomationProperties.Name="Größe der Kompaktansicht">
+                  <ComboBoxItem Content="Klein" />
+                  <ComboBoxItem Content="Mittel" />
+                  <ComboBoxItem Content="Groß" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Spalten">
+                <ComboBox x:Name="CompactColumnsChoice" MinWidth="170" AutomationProperties.Name="Spalten der Kompaktansicht">
+                  <ComboBoxItem Content="1 Spalte" />
+                  <ComboBoxItem Content="2 Spalten" />
+                  <ComboBoxItem Content="3 Spalten" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Grafiken" Description="Eine Sparkline unter jedem Wert.">
+                <ToggleSwitch x:Name="CompactGraphsSwitch" OnContent="" OffContent="" AutomationProperties.Name="Grafiken" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Minimum und Maximum" Description="Der niedrigste und der höchste Wert seit dem Start unter jedem Wert.">
+                <ToggleSwitch x:Name="CompactMinMaxSwitch" OnContent="" OffContent="" AutomationProperties.Name="Minimum und Maximum" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Hardware zeigen" BorderThickness="0" Description="Der Name der Hardware über jedem Sensor.">
+                <ToggleSwitch x:Name="CompactHardwareSwitch" OnContent="" OffContent="" AutomationProperties.Name="Hardware zeigen" />
+              </mat:MatSettingRow>
+              <controls:ActionBar Margin="0,16,0,0">
+                <Button x:Name="OpenCompactButton" Theme="{StaticResource MatButton.Primary}" Click="OnOpenCompactClick">
+                  <controls:IconLabel Icon="tv" Text="Kompaktansicht öffnen" />
+                </Button>
+                <Button Click="OnManageFavoritesClick">
+                  <controls:IconLabel Icon="star" Text="Favoriten verwalten" />
+                </Button>
+              </controls:ActionBar>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Tray / menu bar ===== -->
+          <TabItem x:Name="TrayTabItem" Header="Infobereich">
+            <StackPanel>
+              <TextBlock x:Name="TrayIntro" Theme="{StaticResource MatText.Muted}" Margin="0,0,0,10" TextWrapping="Wrap" />
+              <mat:MatSettingRow Title="Werte als Symbole" BorderThickness="0" x:Name="TrayIconsRow">
+                <ToggleSwitch x:Name="TrayIconsSwitch" OnContent="" OffContent="" AutomationProperties.Name="Werte als Symbole" />
+              </mat:MatSettingRow>
+              <TextBlock Text="Sensoren" Theme="{StaticResource MatText.FieldLabel}" Margin="0,14,0,8" />
+              <StackPanel x:Name="TraySensorList" Spacing="8" />
+              <TextBlock x:Name="TrayEmptyText" Theme="{StaticResource MatText.Muted}" Margin="0,0,0,6"
+                         Text="Noch kein Sensor. Wähle bis zu vier – zum Beispiel die Temperaturen von Prozessor und Grafikkarte." />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,8,0,0" Width="620" HorizontalAlignment="Left" x:Name="TrayAddRow">
+                <ComboBox x:Name="TrayAddChoice" HorizontalAlignment="Stretch" MaxDropDownHeight="420" AutomationProperties.Name="Sensor für den Infobereich"
+                          PlaceholderText="Sensor wählen" />
+                <Button Grid.Column="1" x:Name="TrayAddButton" Click="OnTrayAddClick">
+                  <controls:IconLabel Icon="plus" Text="Hinzufügen" />
+                </Button>
+              </Grid>
+              <TextBlock x:Name="TrayLimitText" Theme="{StaticResource MatText.Faint}" Margin="0,8,0,0" />
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Logs ===== -->
+          <TabItem x:Name="LogsTabItem" Header="Protokolle">
+            <StackPanel>
+              <mat:MatFormField Label="Ordner" controls:FormErrors.Field="LogFolder" x:Name="LogFolderField">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                  <TextBox x:Name="LogFolderBox" IsReadOnly="True" AutomationProperties.Name="Ordner der Protokolle" />
+                  <Button Grid.Column="1" Click="OnChangeLogFolderClick">
+                    <controls:IconLabel Icon="folder" Text="Ändern …" />
+                  </Button>
+                  <Button Grid.Column="2" Click="OnOpenLogFolderSettingClick">
+                    <controls:IconLabel Icon="folder-open" Text="Öffnen" />
+                  </Button>
+                  <Button Grid.Column="3" x:Name="LogFolderResetButton" Click="OnResetLogFolderClick" Theme="{StaticResource MatButton.Ghost}">
+                    <controls:IconLabel Icon="restore" Text="Standard" />
+                  </Button>
+                </Grid>
+              </mat:MatFormField>
+              <mat:MatSettingRow Title="Intervall neuer Protokolle" Description="Wie oft ein Protokoll eine Zeile schreibt (im Formular „Protokoll starten“ wählbar).">
+                <ComboBox x:Name="LogIntervalChoice" MinWidth="170" AutomationProperties.Name="Intervall neuer Protokolle" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Dezimalkomma" Description="„54,3“ statt „54.3“ in der CSV-Datei – so liest ein deutsches Excel die Werte als Zahlen.">
+                <ToggleSwitch x:Name="DecimalCommaSwitch" OnContent="" OffContent="" AutomationProperties.Name="Dezimalkomma" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Größenlimit" Description="Ein Protokoll endet sauber, wenn seine Datei so groß ist.">
+                <ComboBox x:Name="LogLimitChoice" MinWidth="170" AutomationProperties.Name="Größenlimit" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Beim Start protokollieren" BorderThickness="0" Description="Ein Protokoll aller Sensoren beginnt, sobald ThixSense startet.">
+                <ToggleSwitch x:Name="LogAtStartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Beim Start protokollieren" />
+              </mat:MatSettingRow>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Sensors: the source, and on Windows the sensor service ===== -->
+          <TabItem x:Name="SensorsTabItem" Header="Sensoren">
+            <StackPanel Spacing="14">
+              <Border Theme="{StaticResource MatCard}" Padding="20,8">
+                <mat:MatFacts x:Name="SourceFacts" LabelWidth="170" />
+              </Border>
+              <StackPanel x:Name="ServicePanel" Spacing="12">
+                <TextBlock Text="Sensordienst" Theme="{StaticResource MatText.SectionTitle}" Margin="0,8,0,0" />
+                <TextBlock Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap"
+                           Text="Ohne Administratorrechte liest ThixSense Auslastung, Takt, Arbeitsspeicher, Netzwerk, Akku und die Grafikkarte. Temperaturen und Spannungen des Prozessors, die Lüfter des Mainboards und die Werte der Laufwerke (SMART) brauchen den Sensordienst: einen kleinen Windows-Dienst mit dem Treiber PawnIO, den ThixSense einmal mit Administratorrechten einrichtet. Das Fenster selbst läuft nie mit erhöhten Rechten." />
+                <Border Theme="{StaticResource MatCard}" Padding="20,8">
+                  <mat:MatFacts x:Name="ServiceFacts" LabelWidth="170" />
+                </Border>
+                <controls:InfoBar x:Name="ServiceMessage" />
+                <controls:ActionBar>
+                  <Button x:Name="ServiceInstallButton" Theme="{StaticResource MatButton.Primary}" Click="OnServiceInstallClick">
+                    <controls:IconLabel Icon="shield" Text="Einrichten …" />
+                  </Button>
+                  <Button x:Name="ServiceUpdateButton" Click="OnServiceUpdateClick">
+                    <controls:IconLabel Icon="refresh" Text="Aktualisieren …" />
+                  </Button>
+                  <Button x:Name="ServiceRemoveButton" Theme="{StaticResource MatButton.Danger}" controls:ActionBar.Separated="True" Click="OnServiceRemoveClick">
+                    <controls:IconLabel Icon="trash" Text="Entfernen …" />
+                  </Button>
+                  <Button x:Name="DriverRemoveButton" Theme="{StaticResource MatButton.Danger}" controls:ActionBar.Separated="True" Click="OnDriverRemoveClick">
+                    <controls:IconLabel Icon="trash" Text="PawnIO entfernen …" />
+                  </Button>
+                </controls:ActionBar>
+              </StackPanel>
+              <Border x:Name="MacServiceNote" Theme="{StaticResource MatCard}" Padding="20,16">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <mat:MatIcon Icon="check-circle" Size="20" Foreground="{DynamicResource Mat.SuccessText}" VerticalAlignment="Top" />
+                  <TextBlock TextWrapping="Wrap" MaxWidth="680"
+                             Text="Unter macOS braucht ThixSense keinen Dienst und keine Administratorrechte: Temperaturen, Lüfter, Leistung und Takt kommen direkt von macOS (SMC, IOReport)." />
+                </StackPanel>
+              </Border>
             </StackPanel>
           </TabItem>
 
@@ -126,6 +286,10 @@
                     <TextBlock Grid.Row="4" Grid.Column="1" x:Name="CloudLastSyncText" Margin="0,4" />
                   </Grid>
                 </Border>
+                <mat:MatSettingRow Title="Status teilen" BorderThickness="0" Width="560" HorizontalAlignment="Left"
+                                   Description="Wie oft dieser Computer seine Werte und seine Ausstattung für „Geräte“ teilt.">
+                  <ComboBox x:Name="ShareStatusChoice" MinWidth="170" AutomationProperties.Name="Status teilen" />
+                </mat:MatSettingRow>
                 <controls:ActionBar>
                   <Button Theme="{StaticResource MatButton.Primary}" Click="OnSyncNowClick">
                     <controls:IconLabel Icon="refresh" Text="Jetzt synchronisieren" />
@@ -196,6 +360,7 @@
           </TabItem>
         </TabControl>
       </StackPanel>
+      </Grid>
     </ScrollViewer>
   </Border>
 </UserControl>

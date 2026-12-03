@@ -40,6 +40,46 @@ public static class SensorFormat
         };
     }
 
+    /// <summary>
+    /// A value in the unit that <paramref name="reference"/> is shown in: the current value, minimum, maximum and average of one row share their
+    /// unit ("0,4 MB/s" beside "120,3 MB/s", not "412 KB/s"). Only the scaled kinds (throughput, data, small data) differ from
+    /// <see cref="Value(SensorKind, double)"/>; temperatures follow the setting.
+    /// </summary>
+    public static string ValueScaled(SensorKind kind, double value, double reference)
+    {
+        if (!double.IsFinite(value))
+        {
+            return "–";
+        }
+
+        var largest = Math.Abs(double.IsFinite(reference) ? reference : value);
+        switch (kind)
+        {
+            case SensorKind.Throughput:
+                var unit = 0;
+                var scaled = largest;
+                while (scaled >= 1024 && unit < RateUnits.Length - 1)
+                {
+                    scaled /= 1024;
+                    unit++;
+                }
+
+                var shown = value / Math.Pow(1024, unit);
+                var format = unit == 0 || Math.Abs(shown) >= 100 ? "0" : "0.0";
+                return Number(shown, format) + " " + RateUnits[unit];
+            case SensorKind.Data when largest >= 1024:
+                return Number(value / 1024, "0.00") + " TB";
+            case SensorKind.Data:
+                return Number(value, "#,##0.0") + " GB";
+            case SensorKind.SmallData when largest >= 10_240:
+                return Number(value / 1024, "0.0") + " GB";
+            case SensorKind.SmallData:
+                return Number(value, "#,##0") + " MB";
+            default:
+                return Value(kind, value, CurrentUnit);
+        }
+    }
+
     /// <summary>Only the number of a value, without the unit ("54", "65,3"): the columns of a table whose header names the unit.</summary>
     public static string Number(SensorKind kind, double value, TemperatureUnit unit) =>
         double.IsFinite(value) ? Number(FromBase(kind, value, unit), Decimals(kind, value)) : "–";

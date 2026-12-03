@@ -18,9 +18,10 @@ internal enum DataEnd
 }
 
 /// <summary>
-/// What the drawn charts (<see cref="BarChart"/>, <see cref="SegmentedBar"/>) share: the brushes of MatDesktop's theme for the mode the
-/// control shows now, text in the font of the window, the label colour that reads best on a filled mark and the shape of a bar. Nothing
-/// here is a colour of its own: the chrome comes from the <c>Mat.*</c> resources, the data from <see cref="DataColors"/>.
+/// What the drawn charts (<see cref="LineChart"/>, <see cref="Sparkline"/>) share: the brushes of MatDesktop's theme for the mode the
+/// control shows now, text in the font of the window, the label colour that reads best on a filled mark, the shape of a bar, round steps of an
+/// axis (<see cref="NiceRange"/>, <see cref="TimeStep"/>) and the line and area of a series. Nothing here is a colour of its own: the chrome
+/// comes from the <c>Mat.*</c> resources, the data from <see cref="DataColors"/>.
 /// </summary>
 internal static class ChartPaint
 {
@@ -100,6 +101,112 @@ internal static class ChartPaint
 
     /// <summary>"12.345" (German thousands); "−120" with a real minus.</summary>
     public static string Number(double value) => value < 0 ? "−" + (-value).ToString("N0", German) : value.ToString("N0", German);
+
+    /// <summary>A number of an axis with as many decimals as its step needs ("0,5", "1.250", "−20").</summary>
+    public static string AxisNumber(double value, double step)
+    {
+        var decimals = step >= 1 || step <= 0 ? 0 : Math.Min(3, (int)Math.Ceiling(-Math.Log10(step) - 1e-9));
+        var text = Math.Abs(value).ToString("N" + decimals, German);
+        return value < 0 && text.Any(digit => digit is >= '1' and <= '9') ? "−" + text : text;
+    }
+
+    /// <summary>
+    /// Round steps of an axis from <paramref name="minimum"/> to <paramref name="maximum"/> (1, 2, 2.5 or 5 times a power of ten), about
+    /// <paramref name="count"/> of them; the first tick is at or below the minimum, the last at or above the maximum.
+    /// </summary>
+    public static (double First, double Last, double Step) NiceRange(double minimum, double maximum, int count = 4)
+    {
+        if (!double.IsFinite(minimum) || !double.IsFinite(maximum))
+        {
+            return (0, 1, 0.25);
+        }
+
+        if (maximum - minimum < 1e-9)
+        {
+            var pad = Math.Max(1, Math.Abs(maximum) * 0.1);
+            minimum -= pad;
+            maximum += pad;
+        }
+
+        var rough = (maximum - minimum) / Math.Max(1, count);
+        var power = Math.Pow(10, Math.Floor(Math.Log10(rough)));
+        var step = new[] { 1, 2, 2.5, 5, 10 }.Select(factor => factor * power).First(candidate => candidate >= rough);
+        return (Math.Floor(minimum / step) * step, Math.Ceiling(maximum / step) * step, step);
+    }
+
+    /// <summary>A step of a time axis that gives about one label per <paramref name="pixelsPerLabel"/> px.</summary>
+    public static TimeSpan TimeStep(TimeSpan span, double width, double pixelsPerLabel = 96)
+    {
+        TimeSpan[] steps =
+        [
+            TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30),
+            TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15),
+            TimeSpan.FromMinutes(30), TimeSpan.FromHours(1), TimeSpan.FromHours(2), TimeSpan.FromHours(3), TimeSpan.FromHours(6),
+            TimeSpan.FromHours(12), TimeSpan.FromDays(1),
+        ];
+        var labels = Math.Max(1, width / pixelsPerLabel);
+        return steps.FirstOrDefault(step => span.TotalSeconds / step.TotalSeconds <= labels, steps[^1]);
+    }
+
+    /// <summary>An open line through the points; a NaN in <paramref name="values"/> breaks it (a sample without a value).</summary>
+    public static StreamGeometry Line(IReadOnlyList<Point> points)
+    {
+        var geometry = new StreamGeometry();
+        using var context = geometry.Open();
+        var open = false;
+        foreach (var point in points)
+        {
+            if (!double.IsFinite(point.Y))
+            {
+                if (open)
+                {
+                    context.EndFigure(false);
+                    open = false;
+                }
+
+                continue;
+            }
+
+            if (!open)
+            {
+                context.BeginFigure(point, false);
+                open = true;
+            }
+            else
+            {
+                context.LineTo(point);
+            }
+        }
+
+        if (open)
+        {
+            context.EndFigure(false);
+        }
+
+        return geometry;
+    }
+
+    /// <summary>The area between the line through the points and <paramref name="baseline"/> (the soft fill under a single series).</summary>
+    public static StreamGeometry Area(IReadOnlyList<Point> points, double baseline)
+    {
+        var geometry = new StreamGeometry();
+        var finite = points.Where(point => double.IsFinite(point.Y)).ToList();
+        if (finite.Count < 2)
+        {
+            return geometry;
+        }
+
+        using var context = geometry.Open();
+        context.BeginFigure(new Point(finite[0].X, baseline), true);
+        foreach (var point in finite)
+        {
+            context.LineTo(point);
+        }
+
+        context.LineTo(new Point(finite[^1].X, baseline));
+        context.EndFigure(true);
+        return geometry;
+    }
 
     private static void Corner(StreamGeometryContext context, double radius, Point end)
     {

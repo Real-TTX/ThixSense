@@ -131,6 +131,12 @@ public partial class App : Application
             _mainWindow.ShowFromTray();
         }
 
+        // The compact view at the start (setting "Kompaktansicht beim Start").
+        if (SettingsService.Get().OpenCompactAtStart)
+        {
+            Dispatcher.UIThread.Post(() => Compact.CompactWindow.Open(), DispatcherPriority.Background);
+        }
+
         // Crashed or hung last time: say so, with the report.
         Dispatcher.UIThread.Post(() => Dialogs.ProblemReportDialog.ShowUnseen(), DispatcherPriority.Background);
 
@@ -262,6 +268,7 @@ public partial class App : Application
             }
         }
 
+        Step("compact view", Compact.CompactWindow.CloseCurrent);
         Step("log", () => LogService.Stop());
         Step("sensors", SensorHub.Stop);
         Step("computer status", ComputerService.Stop);

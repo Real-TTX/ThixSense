@@ -72,6 +72,9 @@ public sealed record AppSettings
     /// <summary>The menu at the left of the main window is folded to its icons.</summary>
     public bool IsSidebarCollapsed { get; init; }
 
+    /// <summary>How the sensor table looks on this computer: its folded hardware groups and its density.</summary>
+    public SensorTableSettings SensorTable { get; init; } = new();
+
     /// <summary>The CSV file of each log on this computer (key: the log's id). Paths of this device: never part of the synced record.</summary>
     public IReadOnlyDictionary<string, string> LogFiles { get; init; } = new Dictionary<string, string>();
 
@@ -95,6 +98,16 @@ public sealed record CompactWindowSettings
     public double? X { get; init; }
 
     public double? Y { get; init; }
+}
+
+/// <summary>The sensor table on this computer (remembered by the app, like the size of the window).</summary>
+public sealed record SensorTableSettings
+{
+    /// <summary>The keys of the hardware groups that are folded (keys of this computer).</summary>
+    public IReadOnlyList<string> CollapsedHardware { get; init; } = [];
+
+    /// <summary>Tight rows, like the sensor window of HWiNFO ("Kompakt").</summary>
+    public bool IsCompact { get; init; }
 }
 
 /// <summary>The tray / menu bar.</summary>

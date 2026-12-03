@@ -48,9 +48,23 @@ public sealed class ConfirmDialog : MatWindow
         Opened += (_, _) => (hasCancel && isDestructive ? actions.Children[1] : confirm).Focus();
     }
 
+    /// <summary>Tests answer the questions instead of a person (the title of the question → the answer); null: the dialog shows.</summary>
+    internal static Func<string, bool>? AnswerForTests { get; set; }
+
+    /// <summary>The questions asked while <see cref="AnswerForTests"/> answers (tests).</summary>
+    internal static List<string> AskedForTests { get; } = [];
+
     /// <summary>Asks the question; true when the user confirmed.</summary>
-    public static Task<bool> AskAsync(Window? owner, string title, string message, string confirmText, bool isDestructive = false) =>
-        ShowAsync(new ConfirmDialog(title, message, confirmText, isDestructive, hasCancel: true), owner);
+    public static Task<bool> AskAsync(Window? owner, string title, string message, string confirmText, bool isDestructive = false)
+    {
+        if (AnswerForTests is { } answer)
+        {
+            AskedForTests.Add(title);
+            return Task.FromResult(answer(title));
+        }
+
+        return ShowAsync(new ConfirmDialog(title, message, confirmText, isDestructive, hasCancel: true), owner);
+    }
 
     /// <summary>A message with only an "OK" button.</summary>
     public static Task ShowMessageAsync(Window? owner, string title, string message) =>

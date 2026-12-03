@@ -60,6 +60,15 @@ public static class SettingsService
     public static AppSettings RememberCompactPosition(double x, double y) =>
         Save(settings => settings with { Compact = settings.Compact with { X = x, Y = y } });
 
+    /// <summary>The folded groups and the density of the sensor table (no configuration lock: the app remembers them by itself).</summary>
+    public static AppSettings RememberSensorTable(Func<SensorTableSettings, SensorTableSettings> change) =>
+        Save(settings => settings with
+        {
+            SensorTable = change(settings.SensorTable) is { } table
+                ? table with { CollapsedHardware = table.CollapsedHardware.Where(key => key.Length > 0).Distinct().ToList() }
+                : settings.SensorTable,
+        });
+
     /// <summary>The folder of the sensor logs (the setting, or "sensor-logs" in the data folder).</summary>
     public static string SensorLogFolder()
     {

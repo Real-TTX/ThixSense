@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MatDesktop;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
@@ -65,9 +66,14 @@ public sealed class UiTests
                 Save(window, $"{name}-{theme}");
             }
 
-            // the pages still in work say so
-            Assert.StartsWith("In Arbeit", window.SensorsPage.Message.Text);
-            Assert.True(window.DevicesPage.Message.IsVisible);
+            // every page shows what it is for: the tiles, every sensor, the summary, the logs and alerts (none yet), the way to the cloud
+            Assert.Equal(5, window.OverviewPage.HardwareTiles.Count);
+            Assert.Equal(SensorHub.Current.Catalog.Sensors.Count, window.SensorsPage.Tree.Rows.Count);
+            Assert.Contains("Prozessor", window.SystemPage.Summary.TabNames);
+            Assert.Empty(window.LogsPage.Logs);
+            Assert.Empty(window.AlertsPage.Rules);
+            Assert.True(window.DevicesPage.IsConnectShown);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), text => text.Text?.StartsWith("In Arbeit", StringComparison.Ordinal) == true);
 
             window.KeyPressQwerty(PhysicalKey.B, CommandModifier);
             Settle(window);
@@ -106,7 +112,7 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public void The_settings_have_their_four_tabs_and_change_the_unit_of_temperatures()
+    public void The_settings_have_their_tabs_and_change_the_unit_of_temperatures()
     {
         using var data = new TestData();
         var window = Open();
@@ -114,7 +120,18 @@ public sealed class UiTests
         Settle(window);
         var page = window.SettingsPage;
         var tabs = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(page).OfType<TabControl>().First();
-        Assert.Equal(["Allgemein", "Cloud", "Updates", "Erweitert"], tabs.Items.OfType<TabItem>().Select(tab => tab.Header as string));
+        Assert.Equal(["Allgemein", "Kompaktansicht", OperatingSystem.IsMacOS() ? "Menüleiste" : "Infobereich", "Protokolle", "Sensoren", "Cloud", "Updates", "Erweitert"],
+            tabs.Items.OfType<TabItem>().Select(tab => tab.Header as string));
+        foreach (var (tab, item) in new[] { (SettingsPage.CompactTab, 1), (SettingsPage.TrayTab, 2), (SettingsPage.LogsTab, 3), (SettingsPage.SensorsTab, 4), (SettingsPage.AdvancedTab, 7) })
+        {
+            window.ShowSettings(tab);
+            Settle(window);
+            Assert.Equal(item, tabs.SelectedIndex);
+            Save(window, $"settings-{tab}");
+        }
+
+        window.ShowSettings(SettingsPage.GeneralTab);
+        Settle(window);
 
         var unit = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(page).OfType<ComboBox>()
             .First(box => Avalonia.Automation.AutomationProperties.GetName(box) == "Temperaturen in");
@@ -224,15 +241,16 @@ public sealed class UiTests
         using var tray = new Tray.TrayIcon(App.Instance);
         var roles = tray.Menu.Build().Select(entry => entry.Role).ToList();
 
-        // TRAY-01: name and version, the state, Open, Settings and the log folder, Quit last; no Uninstall.
+        // TRAY-01: name and version, the state, Open, ThixSense's own items (no favourites yet: the compact view and the log), Settings and the
+        // log folder, Quit last; no Uninstall.
         Assert.Equal(
-            [MatTrayRole.Title, MatTrayRole.State, MatTrayRole.Separator, MatTrayRole.Open, MatTrayRole.Separator, MatTrayRole.Settings, MatTrayRole.LogFolder,
-                MatTrayRole.Separator, MatTrayRole.Quit],
+            [MatTrayRole.Title, MatTrayRole.State, MatTrayRole.Separator, MatTrayRole.Open, MatTrayRole.Separator, MatTrayRole.Own, MatTrayRole.Own,
+                MatTrayRole.Separator, MatTrayRole.Settings, MatTrayRole.LogFolder, MatTrayRole.Separator, MatTrayRole.Quit],
             roles);
         var entries = tray.Menu.Build();
         Assert.Equal($"ThixSense {AppInfo.Version}", entries[0].Text);
         Assert.Equal("ThixSense öffnen", entries[3].Text);
-        Assert.DoesNotContain(entries, entry => entry.Role == MatTrayRole.Own);
+        Assert.Equal(["Kompaktansicht", "Protokoll starten"], entries.Where(entry => entry.Role == MatTrayRole.Own).Select(entry => entry.Text));
         Assert.Equal(MatState.Running, Tray.TrayIcon.State);
         Assert.Equal("Beenden", entries[^1].Text);
 

@@ -55,7 +55,8 @@ ThixSense and ThixSense.Tests). Marked *in work*: the signature is final, the im
 
 ### AppSettings.cs (settings.json of this computer)
 - `enum ThemeChoice` – System, Light, Dark. `enum TemperatureUnit` – Celsius, Fahrenheit. `enum CompactSize` – Small, Medium, Large.
-- `record AppSettings` – Theme, TemperatureUnit, PollingIntervalMs (1000; 250–10 000), HistoryMinutes (10; 1–120), StartInTray (true), OpenCompactAtStart, Compact, Tray, Logging, ShareStatusMinutes (5; 0/1/5/15), NotifyAlerts (true), CheckForUpdates, InstallUpdatesAutomatically, WindowWidth, WindowHeight, IsSidebarCollapsed, LogFiles (log id → CSV path on this computer), Cloud.
+- `record AppSettings` – Theme, TemperatureUnit, PollingIntervalMs (1000; 250–10 000), HistoryMinutes (10; 1–120), StartInTray (true), OpenCompactAtStart, Compact, Tray, Logging, ShareStatusMinutes (5; 0/1/5/15), NotifyAlerts (true), CheckForUpdates, InstallUpdatesAutomatically, WindowWidth, WindowHeight, IsSidebarCollapsed, SensorTable, LogFiles (log id → CSV path on this computer), Cloud.
+- `record SensorTableSettings` – CollapsedHardware (keys of the folded hardware groups of the sensor table), IsCompact (tight rows); remembered by the app.
 - `record CompactWindowSettings` – AlwaysOnTop (true), Opacity (0.92; 0.6–1), Size (Medium), ShowGraphs (true), X?, Y? (null = not placed).
 - `record TraySettings` – ShowValueIcons.
 - `record LoggingSettings` – Folder ("" = data folder/sensor-logs), IntervalMs (2000; 250–60 000), DecimalComma (true), MaxFileMegabytes (200; 10–4 000), StartAtLaunch.
@@ -126,6 +127,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `German` – the de-DE culture.
 - `Value(SensorInfo, value)` / `Value(kind, value)` – "54 °C" ("129 °F" with the setting), "4.812 MHz", "65,3 W", "1,250 V", "1.250 U/min", "12,4 MB/s", "45 %" ("4,5 %" below 10), "15,9 GB" ("2,00 TB" from 1024 GB), "9.600 MB" ("10,0 GB" from 10 240 MB), "1,50 A", "212 ×", "2 Std. 5 Min."; "–" for NaN.
 - `Value(kind, value, unit)` – the same with an explicit TemperatureUnit.
+- `ValueScaled(kind, value, reference)` – the value in the unit `reference` is shown in, so that current, minimum, maximum and average of a row share one unit ("0,4 MB/s" beside "120,3 MB/s"; GB/TB, MB/GB); other kinds as `Value`.
 - `Number(kind, value, unit)` – only the number ("54", "65,3"), for columns whose header has the unit.
 - `Unit(kind)` / `Unit(kind, unit)` – the shown unit: "°C"/"°F", "U/min" for fans, else the base unit (throughput "B/s").
 - `ToBase(kind, shown)` / `ToBase(kind, shown, unit)` – a typed value (°F) into the base unit (°C); other kinds unchanged.
@@ -148,6 +150,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `ToInput(rule)` – the form's values of a rule.
 - `AppliesHere(rule)` – ComputerId null or this computer.
 - `SensorOf(rule, catalog)` – the watched sensor here: by key, else (key empty) by role; null when this computer has none.
+- `RulesFor(sensor, catalog)` – the rules of this computer that watch the sensor (by key or by role), by name (the sensor's tab "Warnungen").
 - `Describe(rule)` – "CPU-Temperatur über 90 °C für 10 s".
 - `Evaluate(snapshot)` – called by the hub after each tick: fires after DurationSeconds beyond the threshold, rearms after DurationSeconds back, not again before CooldownMinutes; StartLog starts a log when none runs.
 - `ResetForTests()` *(tests)*.
@@ -166,7 +169,8 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `Delete(id)` – a running log must be stopped first; deletes its CSV here; tombstone.
 - `ReadSamples(session)` – from the CSV here, else from `Samples`; `LogSamples.Empty` when neither.
 - `HasSamples(session)` – whether ReadSamples finds something on this computer.
-- `Export(session, targetPath)` – writes the CSV (UTF-8 BOM); field ExportPath; error "liegen nur auf &lt;Computer&gt;" without samples.
+- `EnsureFolder()` – the log folder (`SettingsService.SensorLogFolder()`), made when missing ("Ordner öffnen").
+- `Export(session, targetPath)` – writes the CSV (UTF-8 BOM); field ExportPath (also when the file cannot be written); error "liegen nur auf &lt;Computer&gt;" without samples.
 - `StartWithApp()` – at app start: open logs of this computer get their End; StartAtLaunch starts a log with the first snapshot that has sensors.
 - CSV: `;` separator, decimal comma optional, UTF-8 with BOM, header `Zeit;<Hardware> – <Sensor> [Unit]…`, time `yyyy-MM-dd HH:mm:ss` (local), values base unit with up to 3 decimals.
 - `ForgetFile(id)`, `BuildCsv(sensors, samples, decimalComma)`, `Pack(csv)` *(internal: sync, sample data)*.
@@ -223,7 +227,11 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `Update(change)` – policy LockConfiguration; validated (fields PollingIntervalMs, HistoryMinutes, CompactOpacity, ShareStatusMinutes, LogFolder, LogIntervalMs, LogMaxFileMegabytes); keeps Cloud, LogFiles and the compact position.
 - `Remember(change)` – window size and folded menu (no lock).
 - `RememberCompactPosition(x, y)` – the compact view's position (no lock).
+- `RememberSensorTable(change)` – the folded groups and the density of the sensor table (no lock).
 - `SensorLogFolder()` – the log folder (setting or data folder/sensor-logs).
+
+### ReportService
+- `SaveSystemReport(summary, targetPath)` – writes `SystemInfoService.Report(summary)` as UTF-8 text with BOM ("Bericht speichern …"); field ReportPath (no full path, or the file cannot be written).
 
 ### AccessPolicy (HKLM\SOFTWARE\Policies\ThixSense, macOS profile info.schmoldt.thixsense)
 - `IsConfigurationLocked`, `IsCloudDisabled`, `AreUpdatesDisabled`, `IsLoggingDisabled`, `IsSensorServiceDisabled`, `IsStatusSharingDisabled` – the policies.
