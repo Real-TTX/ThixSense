@@ -283,10 +283,13 @@ public sealed class LogsPage : UserControl, ISensePage
         SelectWanted();
     }
 
-    /// <summary>A change of the logs: the list follows while it is on screen, else when it comes on screen again.</summary>
+    /// <summary>
+    /// A change of the logs: the list follows while it is on screen, else when it comes on screen again (shown again, or the window back from the
+    /// tray: <see cref="Refresh"/>).
+    /// </summary>
     private void OnLogsChanged()
     {
-        if (Content == _listView && _listView.GetVisualRoot() is not null)
+        if (Content == _listView && _listView.GetVisualRoot() is Window { IsVisible: true })
         {
             Reload(afterChange: true);
             return;
