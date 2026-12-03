@@ -231,7 +231,10 @@ public sealed class LogForm : UserControl
         facts.Add(log.FileName.Length > 0
             ? new MatFact("Datei", log.FileName, IsMono: true)
             : new MatFact("Werte", log.Samples is not null ? "in der Cloud (gepackt)" : $"nur auf {log.ComputerName}"));
-        facts.Add(new MatFact("Cloud", Texts.CloudState(log.SyncState)));
+        if (SettingsService.Get().Cloud.IsConnected)
+        {
+            facts.Add(new MatFact("Cloud", Texts.CloudState(log.SyncState)));
+        }
         return facts;
     }
 

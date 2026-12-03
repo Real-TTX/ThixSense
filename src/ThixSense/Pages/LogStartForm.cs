@@ -36,7 +36,7 @@ public sealed class LogStartForm : UserControl
         this.Use(BackgroundProperty, "Mat.Surface");
         AutomationProperties.SetName(_name, "Name des Protokolls");
         AutomationProperties.SetName(_interval, "Intervall");
-        _hardware.IsCheckedChanged += (_, _) => _hardwareList.IsEnabled = _hardware.IsChecked == true;
+        _hardware.IsCheckedChanged += (_, _) => _hardwareList.IsVisible = _hardware.IsChecked == true;
         var sensors = new StackPanel { Spacing = 8, Children = { _all, _favorites, _hardware, _hardwareList } };
         var column = FormFields.Column(
             FormFields.Field("Name", _name, nameof(LogSession.Name)),
@@ -111,7 +111,7 @@ public sealed class LogStartForm : UserControl
             _hardwareList.Children.Add(box);
         }
 
-        _hardwareList.IsEnabled = false;
+        _hardwareList.IsVisible = false;
         var index = Array.IndexOf(Intervals, settings.IntervalMs);
         _interval.SelectedIndex = index >= 0 ? index : Array.IndexOf(Intervals, 2000);
     }

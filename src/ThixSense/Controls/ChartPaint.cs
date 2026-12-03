@@ -18,9 +18,10 @@ internal enum DataEnd
 }
 
 /// <summary>
-/// What the drawn charts (<see cref="BarChart"/>, <see cref="SegmentedBar"/>) share: the brushes of MatDesktop's theme for the mode the
-/// control shows now, text in the font of the window, the label colour that reads best on a filled mark and the shape of a bar. Nothing
-/// here is a colour of its own: the chrome comes from the <c>Mat.*</c> resources, the data from <see cref="DataColors"/>.
+/// What the drawn charts (<see cref="LineChart"/>, <see cref="Sparkline"/>) share: the brushes of MatDesktop's theme for the mode the
+/// control shows now, text in the font of the window, the label colour that reads best on a filled mark, the shape of a bar, round steps of an
+/// axis (<see cref="NiceRange"/>, <see cref="TimeStep"/>) and the line and area of a series. Nothing here is a colour of its own: the chrome
+/// comes from the <c>Mat.*</c> resources, the data from <see cref="DataColors"/>.
 /// </summary>
 internal static class ChartPaint
 {

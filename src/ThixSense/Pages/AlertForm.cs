@@ -174,7 +174,9 @@ public sealed class AlertForm : UserControl
         _rule = rule;
         _computerId = rule.ComputerId;
         _title.Text = rule.Name;
-        _subtitle.Text = $"Gilt für {AlertsPage.ScopeSentence(rule)} · {Texts.CloudState(rule.SyncState)}";
+        _subtitle.Text = SettingsService.Get().Cloud.IsConnected
+            ? $"Gilt für {AlertsPage.ScopeSentence(rule)} · {Texts.CloudState(rule.SyncState)}"
+            : $"Gilt für {AlertsPage.ScopeSentence(rule)}";
         _deleteButton.IsVisible = true;
         Fill(AlertService.ToInput(rule), bySensor: rule.SensorKey.Length > 0);
     }

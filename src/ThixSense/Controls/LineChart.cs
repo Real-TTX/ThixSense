@@ -169,7 +169,7 @@ public sealed class LineChart : Control
             {
                 if (_series.Count == 1)
                 {
-                    context.DrawGeometry(DataColors.Soft(series.ColorIndex, dark), null, ChartPaint.Area(points, _plot.Bottom));
+                    context.DrawGeometry(DataColors.Fade(series.ColorIndex, dark), null, ChartPaint.Area(points, _plot.Bottom));
                 }
 
                 context.DrawGeometry(null, new Pen(DataColors.Brush(series.ColorIndex, dark), 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round),

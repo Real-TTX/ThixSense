@@ -101,7 +101,7 @@ public sealed class Sparkline : Control
         var dark = ChartPaint.IsDark(this);
         if (ShowArea)
         {
-            context.DrawGeometry(DataColors.Soft(ColorIndex, dark), null, ChartPaint.Area(points, Bounds.Height));
+            context.DrawGeometry(DataColors.Fade(ColorIndex, dark), null, ChartPaint.Area(points, Bounds.Height));
         }
 
         context.DrawGeometry(null, new Pen(DataColors.Brush(ColorIndex, dark), Thickness, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), ChartPaint.Line(points));

@@ -19,6 +19,10 @@ namespace ThixSense;
 /// docs/images, in MatDesktop's look. It works in a temporary data folder (Program sets it) with the demo desktop "ANNA-PC" as the sensor source
 /// (ten minutes of history ticked in before the pictures), the sample alerts, logs and computers, a pinned clock (30.11.2026 14:32), version
 /// 1.0.0 on the release channel and a fixed computer name: no real sensor, tray icon, registry value, network or update check is touched.
+/// Every page and state: the overview, the sensor table (normal and tight rows) and a sensor, System with four of its tabs, the logs (list, a
+/// log's chart and statistics, the start form), the alerts (list and form), the devices (the way to the cloud, the list and a computer – the
+/// cloud pretended for these), the settings tabs of the sensors, the cloud sign-in, About, the folded menu, the compact view in its three sizes,
+/// the notification, the tray icons and the value icons of the tray.
 /// </summary>
 internal static class Snapshot
 {
