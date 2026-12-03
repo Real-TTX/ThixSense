@@ -313,9 +313,11 @@ public sealed class UiTests
             App.ApplyTheme(ThemeChoice.System);
             Check("system");
 
-            // Refreshed while folded, the title bar keeps only the logo (on macOS the name stays beside the traffic lights).
+            // Folded, the title bar keeps only the logo, also through a change of the window state (on macOS the name stays beside the traffic lights).
             window.ToggleSidebar();
-            window.RefreshWordMark();
+            window.WindowState = WindowState.Maximized;
+            Settle(window);
+            window.WindowState = WindowState.Normal;
             Settle(window);
             Assert.Equal(OperatingSystem.IsMacOS(), TitleWordMark(window)!.IsEffectivelyVisible);
             window.ToggleSidebar();

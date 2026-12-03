@@ -108,18 +108,6 @@ public partial class MainWindow : MatWindow
             WindowMode = placement.Mode.ToString(),
         });
 
-        // The word mark beside the logo is measured anew once a change of the window state, the theme or the activation has settled
-        // (RefreshWordMark says why).
-        PropertyChanged += (_, e) =>
-        {
-            if (e.Property == WindowStateProperty && WindowState != WindowState.Minimized)
-            {
-                RefreshWordMarkSoon();
-            }
-        };
-        Activated += (_, _) => RefreshWordMarkSoon();
-        ActualThemeVariantChanged += (_, _) => RefreshWordMarkSoon();
-
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, (_, _) => LastActivity = DateTime.UtcNow, RoutingStrategies.Tunnel, handledEventsToo: true);
         UpdateCoordinator.Checked += (_, _) => Ui.Post(ApplySidebar);
@@ -171,20 +159,6 @@ public partial class MainWindow : MatWindow
     private Ellipse CloudDot { get; set; } = null!;
 
     public void ToggleSidebar() => Sidebar.IsFolded = !Sidebar.IsFolded;
-
-    /// <summary>
-    /// Shows the word mark "ThixSense" beside the logo anew. MatTitleBar (MatDesktop 0.2.0) takes it out and puts it back on every change of the
-    /// window state; coming back from a minimised window it could stay unmeasured, and only the logo showed until the menu was folded and opened
-    /// (seen in ThixPhoto on 2.12.2026). Hiding it and showing it again measures it anew, as folding and opening does, without the menu moving.
-    /// Folded, the title bar keeps only the logo; on macOS the name stays beside the traffic lights.
-    /// </summary>
-    public void RefreshWordMark()
-    {
-        TitleBar.IsNameVisible = false;
-        TitleBar.IsNameVisible = !Sidebar.IsFolded || OperatingSystem.IsMacOS();
-    }
-
-    private void RefreshWordMarkSoon() => Dispatcher.UIThread.Post(RefreshWordMark, DispatcherPriority.Loaded);
 
     /// <summary>Tray, second start, Dock: show the window in front.</summary>
     public void ShowFromTray()
