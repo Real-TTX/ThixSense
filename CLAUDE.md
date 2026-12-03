@@ -124,7 +124,7 @@ statuses of both platforms are in `docs/API.md`.
 - **The MatCloud contract** (`src/ThixSense.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixSense.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixSense uses
   contract 1.18.0 (`CloudApps.Sense`).
-- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.2.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.4.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixSense/Assets`
   (see branding/README.md).
 - `THIXSENSE_DATA_DIR=<folder>` runs an own instance with its own data.
@@ -140,7 +140,8 @@ src/ThixSense.Core     (no UI) models, sensor sources, system summary, business 
                        SourceState, SourceStatus, SensorSnapshot, SensorUnits), SystemSummary (+ Os/Computer/Cpu/Gpu/Memory(+Module)/Motherboard/
                        Drive/Display/NetworkAdapter/Battery summaries), Entities (SenseEntity, AlertRule + AlertInput, LogSession + LoggedSensor,
                        ComputerEntry, SensorPreferences + SensorPreference + CompactOptions, SyncState), AppSettings (+ CompactWindowSettings,
-                       SensorTableSettings, TraySettings, LoggingSettings, CloudSettings), DataPalette, InstallerConfig (+ InstallChoices,
+                       SensorTableSettings, TraySettings, LoggingSettings, CloudSettings; the main window WindowX / WindowY / WindowWidth /
+                       WindowHeight / WindowMode – MatDesktop's MatWindowPlacement, only SettingsService.Remember writes it), DataPalette, InstallerConfig (+ InstallChoices,
                        SetupRequest), BusinessException
   Sensors/             ISensorSource, NullSensorSource ("Keine Sensorquelle"), DemoSensorSource (Desktop ANNA-PC / MacBook ANNAS-MACBOOK: a
                        deterministic function of the time, summaries), SensorSources (Create(demo): demo, Windows, macOS or none; IsDemoRequested)
@@ -180,7 +181,9 @@ src/ThixSense          (Avalonia app)
   Program / App        Program: service, elevated job, sensors report (no Avalonia), snapshot (headless); App: self test, setup mode, single instance,
                        tray, sync, status sharing, the hub (demo with "--demo"), the summary in the background, alert notifications (TRAY-04),
                        compact view at start, problem reports, updates, a clean exit (the log ends with its statistics)
-  MainWindow           MatTitleBar (middle: the running log with its time, else the source state; "Kompaktansicht" at its right), MatNav:
+  MainWindow           starts where it was (MatWindow.RestorePlacement: off the screens connected now centred in its default size, maximised
+                       or full screen again on the screen where it was – else the primary one – with normal bounds that fit; PlacementChanged →
+                       SettingsService.Remember); MatTitleBar (middle: the running log with its time, else the source state; "Kompaktansicht" at its right), MatNav:
                        Übersicht, Sensoren, System, Protokolle, Warnungen, Geräte, Einstellungen; foot: cloud state, version = About;
                        keys Ctrl/Cmd+1…6 (sections), +Comma (settings), +B (fold), +K (compact view), F5 (ISensePage.Refresh);
                        ShowSensor/ShowLog/ShowAlert/ShowNewAlert open an item from anywhere
@@ -192,13 +195,15 @@ src/ThixSense          (Avalonia app)
   Controls/            SensorTree (+ GroupHeader, SensorRow), DataTable (+ TableColumn, TableGroup, Pager), ListToolbar, PageLayout + FormFields,
                        ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, SummaryView (the summary tabs, also in DeviceDetail),
                        LineChart (+ ChartSeries; zoom), Sparkline, ChartPaint, ChartScale, DataColors, HubFollower (follows the hub while shown)
-  Compact/             CompactWindow (+ CompactItem, CompactLook): borderless, always in front, favourites, three sizes, 1–3 columns, its menu
+  Compact/             CompactWindow (+ CompactItem, CompactLook): borderless, always in front, favourites, three sizes, 1–3 columns, its menu;
+                       its remembered place is taken only when the whole window lies on the screens connected now (MatWindowPlacement.IsVisible),
+                       else the top right of the main screen
   Tray/                TrayIcon (menu: favourites' values, Kompaktansicht, Protokoll starten/stoppen, Einstellungen, Log-Ordner öffnen, update,
                        Beenden; tooltip = source / running log), TrayValueIcon (+ TrayValueIcons: up to four value icons)
   Setup/ Dialogs/      ThixSenseSetup (Windows: install, update, uninstall incl. the sensor service), ConfirmDialog, ProblemReportDialog
   LogActions           start/stop a log off the UI thread; Texts (the German words only the UI needs; names of kinds and roles: SensorFormat);
                        Ui (helpers); UiWatchdog (hang reports); UpdateCoordinator (45 s after start, every 6 h, full auto update); SelfTest; Snapshot
-  MatDesktop/          COPY of MatDesign's MatDesktop 0.2.0
+  MatDesktop/          COPY of MatDesign's MatDesktop 0.4.0
 tests/ThixSense.Tests  SensorTests, CoreTests, LogTests, SyncTests, PlatformTests, WindowsTests, MacTests (+ Fixtures/mac), UiTests, SensorUiTests,
                        LogAlertUiTests, SettingsDevicesUiTests, CompactTrayUiTests, NarrowWindowUiTests, SystemSummaryUiTests, ExitUiTests;
                        TestData, UiHarness, FakeCloud = MatCloud's general sync in memory, Repository

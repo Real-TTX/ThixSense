@@ -110,6 +110,30 @@ public sealed class CompactTrayUiTests : IDisposable
         Settle(window);
         Assert.False(CompactWindow.IsOpen);
 
+        // MatDesktop's rule: the place is taken only when the whole window lies on the screens; at the right edge of the main screen it is kept,
+        // a little further, partly off it (a screen became smaller), it goes to the top right of the main screen
+        var screen = window.ScreenAreas().Single(area => area.IsPrimary);
+        var size = compact.Bounds.Size;
+        var edge = new PixelPoint(screen.Right - (int)Math.Ceiling(size.Width * screen.Scaling) - 2, screen.Y + 300);
+        SettingsService.RememberCompactPosition(edge.X, edge.Y);
+        window.KeyPressQwerty(PhysicalKey.K, CommandModifier);
+        compact = CompactWindow.Current!;
+        Settle(compact, waitLonger: true);
+        Assert.Equal(edge, compact.Position);
+        compact.Close();
+        Settle(window);
+
+        SettingsService.RememberCompactPosition(screen.Right - (size.Width * screen.Scaling / 2), screen.Y + 300);
+        window.KeyPressQwerty(PhysicalKey.K, CommandModifier);
+        compact = CompactWindow.Current!;
+        Settle(compact, waitLonger: true);
+        var margin = (int)(24 * screen.Scaling);
+        Assert.Equal(new PixelPoint(screen.Right - (int)Math.Ceiling(Math.Max(compact.Bounds.Width, 200) * screen.Scaling) - margin, screen.Y + margin), compact.Position);
+        Assert.True(MatWindowPlacement.IsVisible(compact.Position.X, compact.Position.Y, compact.Bounds.Width, compact.Bounds.Height, [screen]));
+        compact.Close();
+        Settle(window);
+        Assert.False(CompactWindow.IsOpen);
+
         // the page Sensoren opens it too; without favourites it says how to get some
         foreach (var favorite in SensorPreferenceService.Favorites(SensorHub.Current.Catalog))
         {

@@ -18,8 +18,8 @@ namespace ThixSense.Compact;
 /// <summary>
 /// The compact view: a small borderless window with round corners that stays in front of everything (setting), see-through as far as the
 /// setting says, with the favourite sensors – name, value, optionally minimum and maximum and the hardware, a sparkline – in one to three
-/// columns and three sizes. Dragged anywhere; its place is remembered (<see cref="SettingsService.RememberCompactPosition"/>) and kept on a screen
-/// that is there. A right click opens its menu: Hauptfenster öffnen, Größe, Spalten, Grafiken, Minimum und Maximum, Immer im Vordergrund,
+/// columns and three sizes. Dragged anywhere; its place is remembered (<see cref="SettingsService.RememberCompactPosition"/>) and kept when the whole
+/// window lies on the screens that are there. A right click opens its menu: Hauptfenster öffnen, Größe, Spalten, Grafiken, Minimum und Maximum, Immer im Vordergrund,
 /// Schließen. One window at a time (<see cref="Toggle"/>), opened from the title bar, the page Sensoren, the tray and at the start (setting).
 /// Windows and macOS alike: no native code.
 /// </summary>
@@ -324,15 +324,22 @@ public sealed class CompactWindow : MatWindow
         }
     }
 
-    /// <summary>The remembered place when it is on a screen that is there now, else the top right of the main screen.</summary>
+    /// <summary>
+    /// The remembered place when the whole window lies there on the screens connected now (MatDesktop's rule, <see cref="MatWindowPlacement.IsVisible"/> with its
+    /// size now), else the top right of the main screen: a place on a screen that was unplugged or became smaller, also only partly off it, is not taken.
+    /// </summary>
     private void Place()
     {
         var settings = SettingsService.Get().Compact;
         var screens = Screens.All;
+        // its size from its content (SizeToContent): when it opens, Bounds can still be the size the system gave it first
+        var content = (Control)Content!;
+        content.Measure(Size.Infinity);
+        var size = content.DesiredSize is { Width: > 0, Height: > 0 } desired ? desired : Bounds.Size;
         if (settings.X is { } x && settings.Y is { } y)
         {
             var position = new PixelPoint((int)Math.Round(x), (int)Math.Round(y));
-            if (screens.Count == 0 || screens.Any(screen => screen.WorkingArea.Contains(new PixelPoint(position.X + 20, position.Y + 20))))
+            if (screens.Count == 0 || MatWindowPlacement.IsVisible(position.X, position.Y, size.Width, size.Height, ScreenAreas()))
             {
                 Position = position;
                 return;
@@ -342,7 +349,7 @@ public sealed class CompactWindow : MatWindow
         if ((Screens.Primary ?? screens.FirstOrDefault()) is { } primary)
         {
             var area = primary.WorkingArea;
-            var width = (int)Math.Ceiling(Math.Max(Bounds.Width, 200) * primary.Scaling);
+            var width = (int)Math.Ceiling(Math.Max(size.Width, 200) * primary.Scaling);
             var margin = (int)(24 * primary.Scaling);
             Position = new PixelPoint(area.Right - width - margin, area.Y + margin);
         }

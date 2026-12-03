@@ -58,7 +58,7 @@ des Mainboards und SMART richtest du einmal den **Sensordienst** ein. Unter macO
 - **Geräte:** jeder Computer deines Kontos mit Zustand, Prozessor, Grafik, Speicher und Akku, wie er sie zuletzt geteilt hat; ein Doppelklick
   zeigt, woraus er besteht. „Jetzt teilen“ schreibt den Zustand dieses Computers sofort, „Entfernen“ nimmt einen anderen aus der Liste.
 - **Kompaktansicht:** rahmenlos, auf Wunsch immer im Vordergrund, durchscheinend (Deckkraft 60–100 %), drei Größen, ein bis drei Spalten,
-  Grafiken, Minimum und Maximum, die Hardware – das meiste auch im Menü per Rechtsklick. Sie merkt sich ihren Platz; `Strg`/`⌘` + `K` öffnet
+  Grafiken, Minimum und Maximum, die Hardware – das meiste auch im Menü per Rechtsklick. Sie merkt sich ihren Platz (liegt er nicht mehr ganz auf einem Bildschirm, startet sie oben rechts); `Strg`/`⌘` + `K` öffnet
   und schließt sie.
 - **Infobereich / Menüleiste:** das Menü des Symbols zeigt die Werte deiner ersten sechs Favoriten, „Kompaktansicht“ und „Protokoll starten“
   bzw. „stoppen“; bis zu vier Sensoren stehen mit „Werte als Symbole“ als eigene Symbole daneben.

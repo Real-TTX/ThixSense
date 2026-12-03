@@ -55,9 +55,9 @@ ThixSense and ThixSense.Tests).
 
 ### AppSettings.cs (settings.json of this computer)
 - `enum ThemeChoice` – System, Light, Dark. `enum TemperatureUnit` – Celsius, Fahrenheit. `enum CompactSize` – Small, Medium, Large.
-- `record AppSettings` – Theme, TemperatureUnit, PollingIntervalMs (1000; 250–10 000), HistoryMinutes (10; 1–120), StartInTray (true), OpenCompactAtStart, Compact, Tray, Logging, ShareStatusMinutes (5; 0/1/5/15), NotifyAlerts (true), CheckForUpdates, InstallUpdatesAutomatically, WindowWidth, WindowHeight, IsSidebarCollapsed, SensorTable, LogFiles (log id → CSV path on this computer), Cloud.
+- `record AppSettings` – Theme, TemperatureUnit, PollingIntervalMs (1000; 250–10 000), HistoryMinutes (10; 1–120), StartInTray (true), OpenCompactAtStart, Compact, Tray, Logging, ShareStatusMinutes (5; 0/1/5/15), NotifyAlerts (true), CheckForUpdates, InstallUpdatesAutomatically, WindowX?, WindowY?, WindowWidth, WindowHeight, WindowMode (Normal | Maximized | FullScreen; the main window's MatWindowPlacement), IsSidebarCollapsed, SensorTable, LogFiles (log id → CSV path on this computer), Cloud.
 - `record SensorTableSettings` – CollapsedHardware (keys of the folded hardware groups of the sensor table), IsCompact (tight rows); remembered by the app.
-- `record CompactWindowSettings` – AlwaysOnTop (true), Opacity (0.92; 0.6–1), Size (Medium), ShowGraphs (true), X?, Y? (null = not placed).
+- `record CompactWindowSettings` – AlwaysOnTop (true), Opacity (0.92; 0.6–1), Size (Medium), ShowGraphs (true), X?, Y? (null = not placed; taken at the start only when the whole compact view lies on the screens connected now).
 - `record TraySettings` – ShowValueIcons.
 - `record LoggingSettings` – Folder ("" = data folder/sensor-logs), IntervalMs (2000; 250–60 000), DecimalComma (true), MaxFileMegabytes (200; 10–4 000), StartAtLaunch.
 - `record CloudSettings` – ServerUrl, UserName, DisplayName, DeviceName, DeviceId, LastRevision, ProtectedToken; `IsConnected`.
@@ -231,7 +231,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `event Changed(AppSettings)` – after every save.
 - `Get()` – the settings.
 - `Update(change)` – policy LockConfiguration; validated (fields PollingIntervalMs, HistoryMinutes, CompactOpacity, ShareStatusMinutes, LogFolder, LogIntervalMs, LogMaxFileMegabytes); keeps Cloud, LogFiles and the compact position.
-- `Remember(change)` – window size and folded menu (no lock).
+- `Remember(change)` – window place, size and mode (a mode other than Normal, Maximized or FullScreen is Normal) and folded menu (no lock).
 - `RememberCompactPosition(x, y)` – the compact view's position (no lock).
 - `RememberSensorTable(change)` – the folded groups and the density of the sensor table (no lock).
 - `SensorLogFolder()` – the log folder (setting or data folder/sensor-logs).
