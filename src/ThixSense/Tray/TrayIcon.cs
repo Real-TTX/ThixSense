@@ -146,14 +146,17 @@ internal sealed class TrayIcon : IDisposable
         _menu.AddOwn(LogService.IsRunning ? "Protokoll stoppen" : "Protokoll starten", ToggleLog, enabled: LogService.IsRunning || !AccessPolicy.IsLoggingDisabled);
     }
 
-    /// <summary>"Protokoll starten" (all sensors that are not hidden, the settings' interval) or "stoppen"; an error as a notification.</summary>
-    private void ToggleLog()
+    /// <summary>
+    /// "Protokoll starten" (all sensors that are not hidden, the settings' interval) or "stoppen" – the file work off the UI thread; an error as a
+    /// notification. (async void: a menu item runs an Action; anything unexpected goes to the app's handler of unhandled errors.)
+    /// </summary>
+    private async void ToggleLog()
     {
         try
         {
             if (LogService.IsRunning)
             {
-                if (LogService.Stop() is { } stopped)
+                if (await LogActions.StopAsync() is { } stopped)
                 {
                     var id = stopped.Id;
                     ShowNotification("Protokoll gespeichert", $"„{stopped.Name}“ – {Texts.Count((int)stopped.SampleCount, "Messung", "Messungen")}.",
@@ -162,7 +165,7 @@ internal sealed class TrayIcon : IDisposable
             }
             else
             {
-                LogService.Start();
+                await LogActions.StartAsync();
             }
         }
         catch (BusinessException exception)

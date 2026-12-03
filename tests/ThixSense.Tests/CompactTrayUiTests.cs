@@ -151,11 +151,11 @@ public sealed class CompactTrayUiTests : IDisposable
 
         // "Protokoll starten" starts one, the menu says "stoppen" then
         entries.First(entry => entry.Text == "Protokoll starten").Run?.Invoke();
-        Assert.True(LogService.IsRunning);
+        WaitFor(null, () => LogService.IsRunning);
         tray.Refresh();
         var stop = tray.Menu.Build().First(entry => entry.Text == "Protokoll stoppen");
         stop.Run?.Invoke();
-        Assert.False(LogService.IsRunning);
+        WaitFor(null, () => !LogService.IsRunning);
 
         // "Kompaktansicht" opens it, the menu says "schließen" then
         tray.Menu.Build().First(entry => entry.Text == "Kompaktansicht").Run?.Invoke();

@@ -49,6 +49,9 @@ public sealed class LogForm : UserControl
     private readonly List<LineChart> _chartList = [];
     private LogSession? _log;
     private LogSamples _samples = LogSamples.Empty;
+    private bool _isReadingSamples;
+    private string? _samplesError;
+    private int _loadVersion;
 
     public LogForm()
     {
@@ -142,6 +145,13 @@ public sealed class LogForm : UserControl
 
     public Button DeleteButton => _deleteButton;
 
+    /// <summary>The values of the log are read (off the UI thread) right now.</summary>
+    public bool IsReadingSamples => _isReadingSamples;
+
+    /// <summary>
+    /// Shows a log: name, facts, statistics and the choice of sensors at once; its values (a CSV of up to gigabytes) are read off the UI thread –
+    /// the chart says "Werte werden geladen …" until they are there.
+    /// </summary>
     public void Load(LogSession log)
     {
         _log = log;
@@ -159,9 +169,12 @@ public sealed class LogForm : UserControl
         _name.Text = log.Name;
         _note.Text = log.Note;
         _facts.Facts = Facts(log, running);
-        _samples = LogService.HasSamples(log) ? LogService.ReadSamples(log) : LogSamples.Empty;
-        _exportButton.IsEnabled = LogService.HasSamples(log);
-        ToolTip.SetTip(_exportButton, LogService.HasSamples(log) ? null : $"Die Werte liegen nur auf {log.ComputerName}.");
+        var hasSamples = LogService.HasSamples(log);
+        _samples = LogSamples.Empty;
+        _samplesError = null;
+        _isReadingSamples = hasSamples;
+        _exportButton.IsEnabled = hasSamples;
+        ToolTip.SetTip(_exportButton, hasSamples ? null : $"Die Werte liegen nur auf {log.ComputerName}.");
         _deleteButton.IsEnabled = !running;
         ToolTip.SetTip(_deleteButton, running ? "Das Protokoll läuft noch – erst stoppen." : null);
         BuildPicks(log);
@@ -170,6 +183,41 @@ public sealed class LogForm : UserControl
         ShowStatistics();
         SelectTab(ChartTab);
         _saveButton.IsVisible = false;
+        var version = ++_loadVersion;
+        if (hasSamples)
+        {
+            ReadSamples(log, version);
+        }
+    }
+
+    /// <summary>
+    /// Reads the values of the log off the UI thread and shows the charts – unless another log was opened meanwhile. (async void: started like a
+    /// click; what cannot be read is said in the chart.)
+    /// </summary>
+    private async void ReadSamples(LogSession log, int version)
+    {
+        LogSamples samples;
+        string? error = null;
+        try
+        {
+            samples = await Task.Run(() => LogService.ReadSamples(log));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or OutOfMemoryException)
+        {
+            Core.Infrastructure.Log.Warning($"The values of log {log.Id} could not be read: {exception.Message}");
+            samples = LogSamples.Empty;
+            error = exception is OutOfMemoryException ? "Die Datei ist zu groß, um sie hier zu zeigen." : exception.Message;
+        }
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        _samples = samples;
+        _samplesError = error;
+        _isReadingSamples = false;
+        ShowCharts();
     }
 
     public void SelectTab(string header) => _tabs.SelectedItem = _tabs.Items.OfType<TabItem>().First(tab => tab.Header as string == header);
@@ -196,17 +244,18 @@ public sealed class LogForm : UserControl
         }
     }
 
-    /// <summary>Writes the CSV of the log to a path (the save dialog's answer; tests).</summary>
-    public bool ExportTo(string path)
+    /// <summary>Writes the CSV of the log to a path (the save dialog's answer; tests) – off the UI thread, the button waits for it.</summary>
+    public async Task<bool> ExportToAsync(string path)
     {
-        if (_log is null)
+        if (_log is not { } log)
         {
             return false;
         }
 
+        _exportButton.IsEnabled = false;
         try
         {
-            LogService.Export(_log, path);
+            await Task.Run(() => LogService.Export(log, path));
             _message.Show($"Exportiert nach {path}.", InfoSeverity.Success, "Ordner öffnen", () => Ui.OpenExternal(System.IO.Path.GetDirectoryName(path) ?? path), "folder-open");
             return true;
         }
@@ -214,6 +263,13 @@ public sealed class LogForm : UserControl
         {
             _message.Show(exception.Message, InfoSeverity.Error);
             return false;
+        }
+        finally
+        {
+            if (_log?.Id == log.Id)
+            {
+                _exportButton.IsEnabled = true;
+            }
         }
     }
 
@@ -294,6 +350,16 @@ public sealed class LogForm : UserControl
     private void ShowCharts()
     {
         _chartList.Clear();
+        if (_isReadingSamples || _samplesError is not null)
+        {
+            _chartArea.Content = _isReadingSamples
+                ? PageLayout.EmptyState("file-text", "Werte werden geladen …", "Die Werte des Protokolls werden aus seiner Datei gelesen – bei einem langen Protokoll dauert das einen Moment.")
+                : PageLayout.EmptyState("alert", "Die Werte lassen sich nicht lesen", _samplesError ?? "");
+            _resetZoom.IsVisible = false;
+            _chartHint.IsVisible = false;
+            return;
+        }
+
         if (_log is null || _samples.Times.Count == 0)
         {
             var computer = _log?.ComputerName ?? "";
@@ -404,7 +470,7 @@ public sealed class LogForm : UserControl
         });
         if (file?.TryGetLocalPath() is { } path)
         {
-            ExportTo(path);
+            await ExportToAsync(path);
         }
     }
 

@@ -59,7 +59,7 @@ public sealed class SensorsPage : UserControl, ISensePage
         _tree.ActionRequested += (_, request) => Act(request);
 
         _resetButton.Click += (_, _) => ResetStatistics();
-        _logButton.Click += (_, _) => ToggleLog();
+        _logButton.Click += async (_, _) => await ToggleLogAsync();
         _compactButton.Click += (_, _) => Compact.CompactWindow.Toggle();
         ToolTip.SetTip(_resetButton, "Minimum, Maximum und Durchschnitt beginnen neu");
         var actions = new ActionBar { Children = { _resetButton, _logButton, _compactButton } };
@@ -252,14 +252,15 @@ public sealed class SensorsPage : UserControl, ISensePage
         _message.Show("Minimum, Maximum und Durchschnitt beginnen jetzt neu.", InfoSeverity.Success);
     }
 
-    private void ToggleLog()
+    /// <summary>"Protokoll starten" / "stoppen": the file work off the UI thread, the button waits for it.</summary>
+    private async Task ToggleLogAsync()
     {
+        _logButton.IsEnabled = false;
         try
         {
             if (LogService.IsRunning)
             {
-                var log = LogService.Stop();
-                if (log is not null)
+                if (await LogActions.StopAsync() is { } log)
                 {
                     var id = log.Id;
                     _message.Show($"Das Protokoll „{log.Name}“ ist gespeichert ({Texts.Count((int)log.SampleCount, "Messung", "Messungen")}).", InfoSeverity.Success,
@@ -268,7 +269,7 @@ public sealed class SensorsPage : UserControl, ISensePage
             }
             else
             {
-                var log = LogService.Start();
+                var log = await LogActions.StartAsync();
                 _message.Show($"Das Protokoll läuft: {Texts.Count(log.Sensors.Count, "Sensor", "Sensoren")} alle {Texts.Interval(log.IntervalMs)}. Es endet mit „Protokoll stoppen“.",
                     InfoSeverity.Info);
             }
@@ -277,8 +278,10 @@ public sealed class SensorsPage : UserControl, ISensePage
         {
             _message.Show(exception.Message, InfoSeverity.Error);
         }
-
-        UpdateLogButton();
+        finally
+        {
+            UpdateLogButton();
+        }
     }
 
     private async void Act(SensorActionRequest request)

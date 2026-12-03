@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using ThixSense.Controls;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
@@ -145,7 +146,7 @@ public sealed class LogAlertUiTests : IDisposable
         start.HardwareBoxes.First(box => (box.Content as string ?? "").StartsWith("NVIDIA", StringComparison.Ordinal)).IsChecked = true;
         start.IntervalBox.SelectedIndex = Array.IndexOf(LogStartForm.Intervals, 1000);
         Click(start.StartButton);
-        Settle(window);
+        WaitFor(window, () => page.Content != start);
         Assert.True(LogService.IsRunning);
         Assert.Equal(12, LogService.Current!.Sensors.Count);
         Assert.True(page.RunningCard.IsVisible);
@@ -159,18 +160,20 @@ public sealed class LogAlertUiTests : IDisposable
         Assert.StartsWith("Protokoll läuft · 00:0", window.StatusLine);
         Save(window, "logs-running");
 
-        // stopped on its card: the list has it, "Öffnen" in the message opens it
+        // stopped on its card (off the UI thread): the list has it, "Öffnen" in the message opens it
         Click(page.RunningStopButton);
-        Settle(window);
-        Assert.False(LogService.IsRunning);
+        WaitFor(window, () => !LogService.IsRunning && page.Logs.Count == 1 && page.Logs[0].End is not null && !page.IsLoading);
         var log = Assert.Single(page.Logs);
         Assert.True(log.SampleCount >= 5);
         Assert.StartsWith("Das Protokoll „Benchmark“ ist gespeichert", page.Message.Text);
         Click(page.Message.ActionButton);
-        Settle(window, waitLonger: true);
+        Settle(window);
         var form = page.Form;
         Assert.Equal(form, page.Content);
         Assert.Equal(log.Id, form.Log!.Id);
+
+        // the values come from the file off the UI thread: meanwhile the chart says so
+        WaitFor(window, () => !form.IsReadingSamples);
 
         // the chart: four of twelve chosen, at most eight, one chart per unit; a zoom of one is a zoom of all
         Assert.Equal(12, form.SensorPicks.Count);
@@ -217,20 +220,20 @@ public sealed class LogAlertUiTests : IDisposable
         Settle(window);
         Assert.Equal(("Benchmark 3DMark", "Time Spy"), (LogService.Get(log.Id)!.Name, LogService.Get(log.Id)!.Note));
 
-        // exported (the save dialog's answer), then deleted with its file
+        // exported (the save dialog's answer, off the UI thread), then deleted with its file
         page.ShowLog(log.Id);
-        Settle(window);
+        WaitFor(window, () => !form.IsReadingSamples);
         var target = Path.Combine(data.Folder, "export.csv");
-        Assert.True(form.ExportTo(target));
+        Assert.True(Await(window, form.ExportToAsync(target)));
         var bytes = File.ReadAllBytes(target);
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         Assert.StartsWith("Zeit;NVIDIA GeForce RTX 4080 – GPU-Kern [°C]", Encoding.UTF8.GetString(bytes[3..]));
-        Assert.False(form.ExportTo("export.csv"));
+        Assert.False(Await(window, form.ExportToAsync("export.csv")));
         Assert.Equal("Bitte einen vollständigen Dateipfad angeben.", form.Message.Text);
         var file = LogService.Get(log.Id)!.FileName;
         Assert.True(File.Exists(file));
         Click(form.DeleteButton);
-        Settle(window);
+        WaitFor(window, () => page.Logs.Count == 0);
         Assert.Contains("Protokoll löschen?", ConfirmDialog.AskedForTests);
         Assert.Empty(LogService.List());
         Assert.False(File.Exists(file));
@@ -242,6 +245,79 @@ public sealed class LogAlertUiTests : IDisposable
         Click(page.FolderButton);
         Assert.Equal([SettingsService.SensorLogFolder()], opened);
         Assert.True(Directory.Exists(SettingsService.SensorLogFolder()));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Many_changes_of_the_logs_read_the_list_off_the_UI_thread_once_for_many_and_not_while_another_page_shows()
+    {
+        using var data = new TestData();
+        data.UseDemo(ticks: 1, start: Start);
+        SampleData.Create();
+        var window = Open();
+        window.ShowLogs();
+        var page = window.LogsPage;
+        WaitFor(window, () => !page.IsLoading && page.Logs.Count == 2);
+
+        // a sync brings thirty logs at once: thirty changes, the list is read once or twice
+        var before = page.Loads;
+        for (var change = 0; change < 30; change++)
+        {
+            DataEvents.Raise(EntityKind.Log, Guid.NewGuid(), isRemote: true);
+        }
+
+        WaitFor(window, () => !page.IsLoading);
+        Assert.InRange(page.Loads - before, 1, 2);
+
+        // on another page the changes only mark the list; it is read when it shows again
+        window.ShowOverview();
+        Settle(window);
+        before = page.Loads;
+        for (var change = 0; change < 10; change++)
+        {
+            DataEvents.Raise(EntityKind.Log, Guid.NewGuid(), isRemote: true);
+        }
+
+        Settle(window);
+        Assert.Equal(before, page.Loads);
+        window.ShowLogs();
+        WaitFor(window, () => !page.IsLoading);
+        Assert.Equal(before + 1, page.Loads);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_log_folder_that_cannot_be_written_is_said_in_German_with_the_way_to_the_settings()
+    {
+        using var data = new TestData();
+        data.UseDemo(ticks: 2, start: Start);
+        var blocker = Path.Combine(data.Folder, "kein-ordner.txt");
+        File.WriteAllText(blocker, "a file where the folder should be (a USB drive or a NAS that is not there)");
+        var folder = Path.Combine(blocker, "Protokolle");
+        SettingsService.Update(settings => settings with { Logging = settings.Logging with { Folder = folder } });
+        var window = Open();
+        window.ShowLogs();
+        Settle(window);
+        var page = window.LogsPage;
+        page.ShowStart();
+        Settle(window);
+        var start = page.StartForm;
+        Click(start.StartButton);
+        WaitFor(window, () => start.Message.IsVisible);
+        Assert.Equal(start, page.Content);
+        Assert.False(LogService.IsRunning);
+        Assert.Equal(InfoSeverity.Error, start.Message.Severity);
+        Assert.Contains(folder, start.Message.Text);
+        Assert.DoesNotContain("Unerwarteter Fehler", start.Message.Text);
+        Save(window, "log-start-folder-missing");
+
+        // the sensors page says the same at its message
+        window.ShowSensors();
+        Settle(window);
+        Click(window.SensorsPage.LogButton);
+        WaitFor(window, () => window.SensorsPage.Message.IsVisible);
+        Assert.Equal(InfoSeverity.Error, window.SensorsPage.Message.Severity);
+        Assert.Contains(folder, window.SensorsPage.Message.Text);
         window.Close();
     }
 

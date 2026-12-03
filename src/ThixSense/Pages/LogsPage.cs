@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using MatDesktop;
 using ThixSense.Controls;
 using ThixSense.Core.Business;
@@ -36,7 +37,12 @@ public sealed class LogsPage : UserControl, ISensePage
     private readonly LogForm _form = new();
     private readonly LogStartForm _startForm = new();
     private IReadOnlyList<LogSession> _logs = [];
+    private HashSet<Guid> _withValues = [];
     private List<(Guid Id, string Name)> _computers = [];
+    private bool _isLoading;
+    private bool _isReloadWanted;
+    private bool _isDirty = true;
+    private Guid? _selectAfterLoad;
 
     public LogsPage()
     {
@@ -77,16 +83,23 @@ public sealed class LogsPage : UserControl, ISensePage
             _toolbar, _message, _table, new ActionBar { Children = { _startButton, _openButton, _folderButton } }, _count, _running);
         Content = _listView;
 
+        // A change of the logs (here, or many at once from the cloud) loads the list again – once for many, and only while it is on screen.
         DataEvents.Changed += (_, change) =>
         {
             if (change.Kind == EntityKind.Log)
             {
-                Ui.Post(Load);
+                Ui.Post(OnLogsChanged);
             }
         };
         LogService.RunningChanged += (_, _) => Ui.Post(UpdateRunning);
         HubFollower.Attach(_listView, _ => UpdateRunning());
-        Load();
+        _listView.AttachedToVisualTree += (_, _) =>
+        {
+            if (_isDirty)
+            {
+                Reload();
+            }
+        };
     }
 
     public DataTable Table => _table;
@@ -115,18 +128,24 @@ public sealed class LogsPage : UserControl, ISensePage
 
     public IReadOnlyList<LogSession> Logs => _logs;
 
+    /// <summary>The list is read (off the UI thread) right now.</summary>
+    public bool IsLoading => _isLoading;
+
+    /// <summary>How often the list was read (tests: many changes in a row read it once or twice, not once each).</summary>
+    internal int Loads { get; private set; }
+
     public void Refresh()
     {
         if (Content == _listView)
         {
-            Load();
+            Reload();
         }
     }
 
     public void ShowList()
     {
         Content = _listView;
-        Load();
+        Reload();
     }
 
     /// <summary>The detail of a log (the notification "gespeichert", the title bar).</summary>
@@ -166,10 +185,10 @@ public sealed class LogsPage : UserControl, ISensePage
     internal static string DurationText(LogSession log) =>
         LogService.Current?.Id == log.Id ? "läuft" : log.End is null ? "–" : SensorFormat.Duration(log.Duration.TotalSeconds);
 
-    private static Control ComputerCell(LogSession log)
+    private Control ComputerCell(LogSession log)
     {
         var name = DataTable.Text(log.ComputerId == ComputerService.ThisComputerId ? $"{log.ComputerName} (dieser)" : log.ComputerName);
-        if (LogService.HasSamples(log))
+        if (_withValues.Contains(log.Id))
         {
             return name;
         }
@@ -195,15 +214,7 @@ public sealed class LogsPage : UserControl, ISensePage
             }
         };
         var stop = RunningStopButton;
-        stop.Click += (_, _) =>
-        {
-            if (LogService.Stop() is { } log)
-            {
-                var id = log.Id;
-                _message.Show($"Das Protokoll „{log.Name}“ ist gespeichert ({Texts.Count((int)log.SampleCount, "Messung", "Messungen")}).", InfoSeverity.Success,
-                    "Öffnen", () => ShowLog(id));
-            }
-        };
+        stop.Click += async (_, _) => await StopRunningAsync();
         AutomationProperties.SetName(stop, "Protokoll stoppen");
         var text = new StackPanel
         {
@@ -214,6 +225,29 @@ public sealed class LogsPage : UserControl, ISensePage
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { open, stop } };
         DockPanel.SetDock(buttons, Dock.Right);
         return new Border { Padding = new Thickness(18, 14), IsVisible = false, Child = new DockPanel { Children = { buttons, text } } }.Themed("MatCard");
+    }
+
+    /// <summary>"Stoppen" on the card: the log is closed, read and packed off the UI thread; the button waits for it.</summary>
+    private async Task StopRunningAsync()
+    {
+        RunningStopButton.IsEnabled = false;
+        try
+        {
+            if (await LogActions.StopAsync() is { } log)
+            {
+                var id = log.Id;
+                _message.Show($"Das Protokoll „{log.Name}“ ist gespeichert ({Texts.Count((int)log.SampleCount, "Messung", "Messungen")}).", InfoSeverity.Success,
+                    "Öffnen", () => ShowLog(id));
+            }
+        }
+        catch (BusinessException exception)
+        {
+            _message.Show(exception.Message, InfoSeverity.Error);
+        }
+        finally
+        {
+            RunningStopButton.IsEnabled = true;
+        }
     }
 
     private void UpdateRunning()
@@ -243,21 +277,86 @@ public sealed class LogsPage : UserControl, ISensePage
         }
 
         _message.Show(result.Message, InfoSeverity.Success);
-        if (result.Select is { } id && _logs.FirstOrDefault(log => log.Id == id) is { } log)
+        _selectAfterLoad = result.Select;
+        SelectWanted();
+    }
+
+    /// <summary>A change of the logs: the list follows while it is on screen, else when it comes on screen again.</summary>
+    private void OnLogsChanged()
+    {
+        if (Content == _listView && _listView.GetVisualRoot() is not null)
         {
-            _table.SelectedItem = log;
+            Reload(afterChange: true);
+            return;
+        }
+
+        _isDirty = true;
+    }
+
+    /// <summary>
+    /// Reads the list again (async void: an entry point like a click; an unexpected error goes to the app's handler). Without a change of the logs
+    /// (the page shown, F5) a read that runs already is enough.
+    /// </summary>
+    private async void Reload(bool afterChange = false) => await LoadAsync(afterChange);
+
+    /// <summary>
+    /// Reads the logs off the UI thread (the store and whether each log's values are here) and shows them; a change that comes while one read runs
+    /// is taken up by one more read after it, so a sync of thirty logs reads the list twice, not thirty times.
+    /// </summary>
+    private async Task LoadAsync(bool afterChange)
+    {
+        _isDirty = false;
+        if (_isLoading)
+        {
+            _isReloadWanted |= afterChange;
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            do
+            {
+                _isReloadWanted = false;
+                Loads++;
+                var (logs, withValues) = await Task.Run(ReadLogs);
+                Show(logs, withValues);
+            }
+            while (_isReloadWanted);
+        }
+        finally
+        {
+            _isLoading = false;
         }
     }
 
-    private void Load()
+    private static (IReadOnlyList<LogSession> Logs, HashSet<Guid> WithValues) ReadLogs()
     {
-        _logs = LogService.List();
+        var logs = LogService.List();
+        return (logs, logs.Where(LogService.HasSamples).Select(log => log.Id).ToHashSet());
+    }
+
+    private void Show(IReadOnlyList<LogSession> logs, HashSet<Guid> withValues)
+    {
+        _logs = logs;
+        _withValues = withValues;
         var thisId = ComputerService.ThisComputerId;
         _computers = _logs.GroupBy(log => log.ComputerId).Select(group => (group.Key, group.First().ComputerName))
             .OrderByDescending(item => item.Key == thisId).ThenBy(item => item.ComputerName, StringComparer.CurrentCultureIgnoreCase).ToList();
         _toolbar.SetChoices(_toolbar.Filter!, [AllComputers, .. _computers.Select(item => item.Id == thisId ? $"{item.Name} (dieser)" : item.Name)]);
         UpdateRunning();
         Show();
+        SelectWanted();
+    }
+
+    /// <summary>The log a form came back with (saved, started) is selected once the list has it.</summary>
+    private void SelectWanted()
+    {
+        if (_selectAfterLoad is { } id && _logs.FirstOrDefault(log => log.Id == id) is { } log)
+        {
+            _selectAfterLoad = null;
+            _table.SelectedItem = log;
+        }
     }
 
     private void Show()

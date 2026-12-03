@@ -45,9 +45,9 @@ public sealed class LogStartForm : UserControl
             FormFields.Field("Intervall", _interval, nameof(LogOptions.IntervalMs), "Kürzer zeigt mehr, die Datei wächst schneller."));
         column.Margin = new Thickness(0, 4, 0, 0);
         _startButton.IsDefault = true;
-        _startButton.Click += (_, _) =>
+        _startButton.Click += async (_, _) =>
         {
-            if (Start() is { } log)
+            if (await StartAsync() is { } log)
             {
                 Closed?.Invoke(this, new FormResult($"Das Protokoll „{log.Name}“ läuft.", log.Id));
             }
@@ -116,8 +116,11 @@ public sealed class LogStartForm : UserControl
         _interval.SelectedIndex = index >= 0 ? index : Array.IndexOf(Intervals, 2000);
     }
 
-    /// <summary>Starts the log; null when something is wrong (shown at its field or above).</summary>
-    public LogSession? Start()
+    /// <summary>
+    /// Starts the log (the folder and the file are made off the UI thread; "Starten" waits); null when something is wrong (shown at its field or
+    /// above – a log folder that is not there with the way to the settings).
+    /// </summary>
+    public async Task<LogSession?> StartAsync()
     {
         _message.Hide();
         FormErrors.ShowError(this, null, "");
@@ -140,9 +143,10 @@ public sealed class LogStartForm : UserControl
                 .Select(sensor => sensor.Key).ToList();
         }
 
+        _startButton.IsEnabled = false;
         try
         {
-            return LogService.Start(new LogOptions
+            return await LogActions.StartAsync(new LogOptions
             {
                 Name = _name.Text ?? "",
                 Note = _note.Text ?? "",
@@ -150,10 +154,20 @@ public sealed class LogStartForm : UserControl
                 IntervalMs = Intervals[Math.Max(0, _interval.SelectedIndex)],
             });
         }
+        catch (BusinessException exception) when (exception.Field == "LogFolder")
+        {
+            _message.Show(exception.Message, InfoSeverity.Error, "Einstellungen › Protokolle",
+                () => (Ui.WindowOf(this) as MainWindow)?.ShowSettings(SettingsPage.LogsTab), "settings");
+            return null;
+        }
         catch (BusinessException exception)
         {
             PageLayout.ShowError(this, null, _message, exception);
             return null;
+        }
+        finally
+        {
+            _startButton.IsEnabled = true;
         }
     }
 }
