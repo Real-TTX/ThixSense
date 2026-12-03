@@ -18,13 +18,13 @@ ThixSense and ThixSense.Tests). Marked *in work*: the signature is final, the im
 - `record SensorCatalog(Hardware, Sensors, Version)` – what a source found; same reference between ticks unless the hardware changed (then `Version` grows).
   - `SensorCatalog.Empty` – no hardware, no sensors.
   - `Find(key)` – the sensor of a key or null. `FindRole(role)` – the sensor with a role or null. `FindHardware(key)` – the hardware or null. `SensorsOf(hardwareKey)` – the sensors of one hardware in their order.
-- `record struct SensorStats(Current, Minimum, Maximum, Average, Count)` – statistics since start or the last reset.
-  - `SensorStats.First(value)` – the stats of one value. `Add(value)` – the stats with one more value (running average).
+- `record struct SensorStats(Current, Minimum, Maximum, Average, Count)` – statistics since start or the last reset; `Current` is NaN when the sensor gave no value in the last tick (the source left it out or failed) – minimum, maximum and average stay.
+  - `SensorStats.First(value)` – the stats of one value. `Add(value)` – the stats with one more value (running average). `None` – no value yet (all NaN, count 0). `HasCurrent` – the sensor gave a value in the last tick. `WithoutCurrent()` – the same stats with Current NaN.
 - `record SensorValue(Value, Kind)` – a value in the base unit of its kind (ComputerEntry.Values).
 - `enum SourceState` – Full, Limited (some sensors missing, e.g. Windows without the sensor service), Unavailable.
 - `record SourceStatus(SourceName, State, Message, Hint?)` – the source's state in words; `Hint` says what would help.
-- `record SensorSnapshot(Time, Catalog, Stats, Status)` – one tick of the hub; `Stats` = key → SensorStats of every sensor that had a value.
-  - `SensorSnapshot.Empty` – before the first tick (status "Keine Sensorquelle"). `StatsOf(key)` – stats or null. `ValueOf(key)` – current value or null. `ValueOf(role)` – current value of the role's sensor or null.
+- `record SensorSnapshot(Time, Catalog, Stats, Status)` – one tick of the hub; `Stats` = key → SensorStats of every sensor that had a value since the start (or reset) – `Current` NaN for one without a value in this tick; `Status` = the source's status after this tick's calls.
+  - `SensorSnapshot.Empty` – before the first tick (status "Keine Sensorquelle"). `StatsOf(key)` – stats or null. `ValueOf(key)` – the value in this tick or null (none yet, or none now – never a stale value). `ValueOf(role)` – the same for the role's sensor.
 - `static SensorUnits.BaseUnit(kind)` – "°C", "%", "MHz", "W", "V", "A", "RPM", "L/h", "GB", "MB", "B/s", "mWh", "Hz", "×", "s", "dBA".
 
 ### SystemSummary.cs (every part optional, nothing identifying: no serial, no MAC, no path)
@@ -47,7 +47,7 @@ ThixSense and ThixSense.Tests). Marked *in work*: the signature is final, the im
 - `record AlertRule : SenseEntity` (`alerts`) – Name, SensorKey (empty = by role), Role, SensorName (shown where the sensor is unknown), Kind (unit of the threshold), ComputerId (null = every computer), Comparison, Threshold (base unit), DurationSeconds (10), CooldownMinutes (15), Notify (true), StartLog, IsEnabled (true).
 - `record AlertInput` – what the alert form sends (same fields as AlertRule without the entity fields).
 - `record LoggedSensor(Key, Name, Hardware, Kind, Minimum, Maximum, Average)` – a sensor of a log with its statistics over the log.
-- `record LogSession : SenseEntity` (`logs`) – Name, Note, ComputerId, ComputerName, Start, End (null = open), IntervalMs, SampleCount, Sensors, FileName ([JsonIgnore]: the CSV on this computer, "" elsewhere), Samples (gzip+base64 CSV ≤ 1.5 MB, else null = "nur auf &lt;Computer&gt;"); `IsOpen` (End is null), `Duration`.
+- `record LogSession : SenseEntity` (`logs`) – Name, Note, ComputerId, ComputerName, Start, End (null = open), IntervalMs, SampleCount, Sensors, FileName ([JsonIgnore]: the CSV on this computer, "" elsewhere), Samples (gzip+base64 CSV when it packs to ≤ 1.3 MB and the whole record fits the cloud's 2 000 000 characters per item, else null = "nur auf &lt;Computer&gt;"); `IsOpen` (End is null), `Duration`.
 - `record ComputerEntry : SenseEntity` (`computers`, Id = computer id) – Name, Os, Model, Cpu, Gpu, MemoryGb, Summary, Values (role → SensorValue), LastSeen, AppVersion.
 - `record SensorPreference { CustomName, IsHidden, IsFavorite, FavoriteOrder, ShowInTray }` – `IsDefault` (nothing set: not stored).
 - `record CompactOptions { ShowMinMax, ShowHardwareName, Columns (1–3) }` – what the compact view shows.
@@ -117,15 +117,15 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `Source` – the source read now (null = stopped). `IsRunning` – the polling thread runs.
 - `Interval` – the polling interval from the settings (clamped). `HistoryWindow` – how far `History` reaches (setting HistoryMinutes).
 - `Start(source = null)` – stops a running hub, takes the source (null = `SensorSources.Create(false)`), starts the polling thread; stats and history start anew.
-- `Stop()` – ends the thread, disposes the source, Current = Empty.
-- `ResetStatistics()` – min/max/avg/count start anew from the current values (history stays); raises `Updated`.
-- `History(key)` – `(Time, Value)` of the last `HistoryWindow`, oldest first (empty for an unknown key).
-- `UseSourceForTests(source)` – takes the source without a thread. `PollOnceForTests()` *(tests, snapshots)* – one tick now on this thread, returns its snapshot.
-- Behaviour: a throwing source → logged, Status Unavailable "Die Sensorquelle antwortet nicht: …", discovered and polled again at the next tick; Poll = false → Discover + one more Poll; sensors gone lose their stats and history. After every tick `AlertService.Evaluate`.
+- `Stop()` – ends the thread, then disposes the source, Current = Empty. A source call that does not return within 3 s: the source is left to its thread (logged, never disposed under a running call) and Stop returns anyway.
+- `ResetStatistics()` – min/max/avg/count start anew from the current values (history stays; a sensor without a value now has no stats until its next value); raises `Updated`.
+- `History(key)` – `(Time, Value)` of the last `HistoryWindow`, oldest first (empty for an unknown key); about `MaxHistoryPoints` (2400, *tests*) at most: a window with more ticks (short interval, long window) is thinned, the newest point is always the latest value.
+- `UseSourceForTests(source)` – takes the source without a thread. `PollOnceForTests()` *(tests, snapshots)* – one tick now on this thread, returns its snapshot. `RetryDelay(failures)` *(tests)*.
+- Behaviour: the source is called outside the hub's lock (History, ResetStatistics, Current and Stop never wait for it); a sensor the source leaves out of a tick has no current value in that tick; the snapshot's status is read after the tick's calls. A throwing source → logged, Status Unavailable "Die Sensorquelle antwortet nicht: …" (hint "ThixSense versucht es in Kürze erneut."), no current values, discovered and polled again – at the next tick, after a second failure in a row 5 s later, from the fifth every 30 s; Poll = false → Discover + one more Poll; sensors gone lose their stats and history. After every tick `AlertService.Evaluate`.
 
 ### SensorFormat
 - `German` – the de-DE culture.
-- `Value(SensorInfo, value)` / `Value(kind, value)` – "54 °C" ("129 °F" with the setting), "4.812 MHz", "65,3 W", "1,250 V", "1.250 U/min", "12,4 MB/s", "45 %" ("4,5 %" below 10), "15,9 GB" ("2,00 TB" from 1024 GB), "9.600 MB" ("10,0 GB" from 10 240 MB), "1,50 A", "212 ×", "2 Std. 5 Min."; "–" for NaN.
+- `Value(SensorInfo, value)` / `Value(kind, value)` – "54 °C" ("129 °F" with the setting), "4.812 MHz", "65,3 W", "1,250 V", "1.250 U/min", "12,4 MB/s", "45 %" ("4,5 %" below 10), "15,9 GB" ("2,00 TB" from 1024 GB), "9.600 MB" ("10,0 GB" from 10 240 MB), "1,50 A", factors "1,02 ×" (a whole factor from 100 on is a count: "145.192", "212" – no "×"), "2 Std. 5 Min." ("12.648 Std." from 100 hours); "–" for NaN.
 - `Value(kind, value, unit)` – the same with an explicit TemperatureUnit.
 - `ValueScaled(kind, value, reference)` – the value in the unit `reference` is shown in, so that current, minimum, maximum and average of a row share one unit ("0,4 MB/s" beside "120,3 MB/s"; GB/TB, MB/GB); other kinds as `Value`.
 - `Number(kind, value, unit)` – only the number ("54", "65,3"), for columns whose header has the unit.
@@ -133,7 +133,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `ToBase(kind, shown)` / `ToBase(kind, shown, unit)` – a typed value (°F) into the base unit (°C); other kinds unchanged.
 - `FromBase(kind, value)` / `FromBase(kind, value, unit)` – base value into the shown unit.
 - `Rate(bytesPerSecond)` – "512 B/s", "1,5 KB/s", "12,4 MB/s", "2,4 GB/s" (1 KB = 1024 B).
-- `Duration(seconds)` – "45 s", "12 Min.", "2 Std. 5 Min.".
+- `Duration(seconds)` – "45 s", "12 Min.", "2 Std. 5 Min.", from 100 hours only the hours "12.648 Std." (operating hours of a drive); "–" for NaN.
 - `KindName(kind)` – "Temperatur", "Auslastung", "Takt", "Leistung", "Spannung", "Strom", "Lüfter", … 
 - `HardwareKindName(kind)` – "Prozessor", "Grafikkarte", "Arbeitsspeicher", "Mainboard", "Controller", "Laufwerk", "Netzwerk", "Akku", …
 - `RoleName(role)` – "CPU-Temperatur", "GPU-Last", "Akkuladung", … ("" for None).
@@ -145,35 +145,35 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `event Fired(AlertEvent)` – on the hub's thread (the app notifies when `Rule.Notify` and the setting NotifyAlerts).
 - `List()` – every rule by name. `Get(id)` – one rule or null.
 - `ActiveRules()` – ids of the rules that are fired now (value still beyond).
-- `Create(AlertInput)` / `Update(id, AlertInput)` – validated (fields Name, SensorKey, Threshold, DurationSeconds, CooldownMinutes); a rule by role (SensorKey empty) takes `Kind = KindOf(Role)`; synced.
+- `Create(AlertInput)` / `Update(id, AlertInput)` – validated (fields Name, SensorKey, Threshold, DurationSeconds, CooldownMinutes); a rule by role (SensorKey empty) takes `Kind = KindOf(Role)`; a rule by key without ComputerId is for this computer (keys are only stable per computer); synced.
 - `Delete(id)` – tombstone until the cloud has it.
 - `ToInput(rule)` – the form's values of a rule.
 - `AppliesHere(rule)` – ComputerId null or this computer.
 - `SensorOf(rule, catalog)` – the watched sensor here: by key, else (key empty) by role; null when this computer has none.
 - `RulesFor(sensor, catalog)` – the rules of this computer that watch the sensor (by key or by role), by name (the sensor's tab "Warnungen").
 - `Describe(rule)` – "CPU-Temperatur über 90 °C für 10 s".
-- `Evaluate(snapshot)` – called by the hub after each tick: fires after DurationSeconds beyond the threshold, rearms after DurationSeconds back, not again before CooldownMinutes; StartLog starts a log when none runs.
+- `Evaluate(snapshot)` – called by the hub after each tick: fires after DurationSeconds beyond the threshold, rearms after DurationSeconds back, not again before CooldownMinutes; a rule whose sensor is gone or gives no value in the tick starts over (not fired, nothing counting; the cooldown stays). On firing: first `Fired`, then – StartLog, no log running – the log; a log that cannot start (or a listener that throws) is logged and keeps back neither this notification nor the other rules'.
 - `ResetForTests()` *(tests)*.
 
 ### LogService
 - `record LogOptions { Name, Note, SensorKeys (empty = every sensor not hidden), IntervalMs?, DecimalComma? }` – null = the settings.
 - `record LogSeries(Sensor, Values)` – values of one sensor (NaN = no value). `record LogSamples(Times, Series)` – `LogSamples.Empty`.
-- `MaxNameLength` (100), `MaxNoteLength` (2000), `MaxSyncedSampleBytes` (1 500 000).
+- `MaxNameLength` (100), `MaxNoteLength` (2000), `MaxSyncedSampleBytes` (1 300 000: packed samples up to this size may go with the log – the whole record must also fit `SyncContract.MaxDataLength`), `MaxReadSamples` (10 000).
 - `event RunningChanged(LogSession?)` – a log started (the session) or stopped (null).
 - `IsRunning` – a log runs. `Current` – the running log with its sample count so far, or null.
 - `List(search = null, computerId = null)` – logs newest first; search in name, note, computer; FileName filled for this computer's files.
 - `Get(id)` – one log (with FileName) or null.
-- `Start(options = null)` – policy DisableLogging, one at a time, sensors of `SensorHub.Current.Catalog` (none → error); writes `ThixSense_<computer>_<date_time>.csv` into `SettingsService.SensorLogFolder()`; a sample per hub tick when the interval has passed; ends itself at the size limit.
-- `Stop()` – ends the running log: End, SampleCount, per-sensor min/max/avg, Samples (packed when ≤ 1.5 MB); returns it or null.
+- `Start(options = null)` – policy DisableLogging, fields Name and Note (lengths), one at a time, sensors of `SensorHub.Current.Catalog` (none → error); writes `ThixSense_<computer>_<date_time>.csv` into `SettingsService.SensorLogFolder()` (a folder that cannot be made or written → field LogFolder); a sample per hub tick when the interval has passed (an empty cell for a sensor without a value in that tick); ends itself at the size limit and when the file cannot be written any more.
+- `Stop()` – ends the running log: End, SampleCount, per-sensor min/max/avg, Samples (packed when small enough, see LogSession); returns it or null. Never throws: a file that cannot be closed or a record that cannot be saved is logged (StartWithApp finishes the record), `RunningChanged(null)` always comes. Closes and packs outside its lock (at most a 32 MB CSV is packed, streaming, stopping as soon as it is too large) – still file work: call it off the UI thread where possible.
 - `Update(id, name, note)` – fields Name, Note.
 - `Delete(id)` – a running log must be stopped first; deletes its CSV here; tombstone.
-- `ReadSamples(session)` – from the CSV here, else from `Samples`; `LogSamples.Empty` when neither.
+- `ReadSamples(session)` – from the CSV here, else from `Samples`, line by line; at most `MaxReadSamples` samples (a longer log is thinned evenly: every 2nd, 4th … sample from the first); `LogSamples.Empty` when neither is there or they cannot be read. File work: call it off the UI thread for a large log.
 - `HasSamples(session)` – whether ReadSamples finds something on this computer.
 - `EnsureFolder()` – the log folder (`SettingsService.SensorLogFolder()`), made when missing ("Ordner öffnen").
-- `Export(session, targetPath)` – writes the CSV (UTF-8 BOM); field ExportPath (also when the file cannot be written); error "liegen nur auf &lt;Computer&gt;" without samples.
-- `StartWithApp()` – at app start: open logs of this computer get their End; StartAtLaunch starts a log with the first snapshot that has sensors.
-- CSV: `;` separator, decimal comma optional, UTF-8 with BOM, header `Zeit;<Hardware> – <Sensor> [Unit]…`, time `yyyy-MM-dd HH:mm:ss` (local), values base unit with up to 3 decimals.
-- `ForgetFile(id)`, `BuildCsv(sensors, samples, decimalComma)`, `Pack(csv)` *(internal: sync, sample data)*.
+- `Export(session, targetPath)` – copies the CSV as a stream (UTF-8 BOM); field ExportPath (also when the file cannot be written, or is the log's own file); error "liegen nur auf &lt;Computer&gt;" without samples.
+- `StartWithApp()` – at app start: open logs of this computer (ended hard: crash, power loss, shutdown) are finished from their CSV – End (the last sample), SampleCount, per-sensor min/max/avg, Samples; StartAtLaunch starts a log with the first snapshot that has sensors. Reads every open log's file: call it off the UI thread.
+- CSV: `;` separator, CRLF, decimal comma optional, UTF-8 with BOM, header `Zeit;<Hardware> – <Sensor> [Unit]…;Zeit (UTC)`, first column the local time `yyyy-MM-dd HH:mm:ss.fff`, last column the same moment in UTC (same format; read back by it), values base unit with up to 3 decimals. Logs of older versions (only `Zeit`, without milliseconds) are read with this computer's offset at the log's start.
+- `ForgetFile(id)`, `BuildCsv(sensors, samples, decimalComma)`, `Pack(csv)`, `WithSamples(session, samples)` (the samples only when the whole record fits one cloud item) *(internal: sync, sample data)*; `CreateFileForTests` *(tests)*.
 
 ### ComputerService
 - `ThisComputerId` – GUID from SHA-256("ThixSense:" + machine id) (Windows MachineGuid, macOS IOPlatformUUID; computer name as fallback).
@@ -192,8 +192,8 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `DisplayName(sensor)` – own name, else the source's name.
 - `Favorites(catalog)` – the favourites present in the catalog, in their order.
 - `TraySensors(catalog)` – at most four "im Infobereich", favourites' order first.
-- `Set(key, preference)` – fields CustomName, ShowInTray (max 4); a new favourite goes last; a default preference is removed.
-- `SetFavorite(key, isFavorite)` – shortcut of Set. `MoveFavorite(key, newIndex)` – reorders the favourites.
+- `Set(key, preference)` – fields CustomName, ShowInTray (max 4, counted among the sensors of `SensorHub.Current.Catalog` – the tray flags of hardware that is gone never block; no catalog yet: all); a new favourite goes last; a default preference is removed.
+- `SetFavorite(key, isFavorite)` – shortcut of Set. `MoveFavorite(key, newIndex)` – reorders the favourites; the index counts the favourites present in the catalog, as `Favorites(catalog)` lists them (those of hardware that is gone keep their place among them).
 - `SetCompact(CompactOptions)` – field Columns (1–3).
 - `ResetForTests()` *(tests)*.
 
@@ -243,6 +243,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `event StatusChanged`, `Status`, `IsConnected`.
 - `ConnectInBrowserAsync(serverUrl, deviceName, onCode, openAddress, ct)`, `ConnectAsync(serverUrl, userName, password, deviceName, ct)`, `ConnectFromLauncherAsync(ct)`, `DisconnectAsync()`.
 - `Start()`, `Stop()`, `Kick()` (sync now), `NormalizeServerUrl(url)`.
+- Behaviour: a sign-in marks for upload only what this computer may write – every alert, and of computers, preferences and logs only this computer's own (`SenseStore.MarkAllPending(thisComputerId)`); a push the cloud refuses because it has a newer version is settled here (never sent again), also when the newer version is a delete of a row deleted here too; a log too large for one item goes without its samples instead of staying local.
 
 ### DataEvents
 - `record DataChange(Kind, Id?, IsRemote)`; `event Changed(DataChange)` – every change of alerts, logs, computers, preferences (here or from the cloud).
