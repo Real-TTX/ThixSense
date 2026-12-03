@@ -263,6 +263,81 @@ public sealed class UiTests
         }
     }
 
+    [AvaloniaFact]
+    public void The_word_mark_beside_the_logo_stays_through_theme_fold_window_state_hide_and_show_and_pages()
+    {
+        using var data = new TestData();
+        data.UseDemo(ticks: 2, start: Start);
+        var previousTheme = Application.Current!.RequestedThemeVariant;
+        var window = Open();
+        var steps = new List<string>();
+        void Check(string step)
+        {
+            Settle(window);
+            var mark = TitleWordMark(window);
+            steps.Add($"{step}: {(mark is { IsEffectivelyVisible: true, Bounds.Width: > 0 } ? "visible" : "hidden")}");
+        }
+
+        try
+        {
+            Check("start");
+            App.ApplyTheme(ThemeChoice.Dark);
+            Check("dark");
+            App.ApplyTheme(ThemeChoice.Light);
+            Check("light");
+            window.ToggleSidebar();
+            Settle(window);
+            window.ToggleSidebar();
+            Check("folded and opened");
+            window.WindowState = WindowState.Maximized;
+            Check("maximised");
+            window.WindowState = WindowState.Minimized;
+            Settle(window);
+            window.WindowState = WindowState.Maximized;
+            Check("minimised and restored");
+            window.WindowState = WindowState.Normal;
+            Check("normal");
+            window.Hide();
+            Settle(window);
+            window.ShowFromTray();
+            Check("hidden and shown");
+            Compact.CompactWindow.Toggle();
+            Settle(window);
+            Compact.CompactWindow.Toggle();
+            window.ShowFromTray();
+            Check("compact view and back");
+            window.ShowSensors();
+            window.ShowSettings();
+            window.ShowAbout();
+            Check("pages");
+            App.ApplyTheme(ThemeChoice.System);
+            Check("system");
+
+            // Refreshed while folded, the title bar keeps only the logo (on macOS the name stays beside the traffic lights).
+            window.ToggleSidebar();
+            window.RefreshWordMark();
+            Settle(window);
+            Assert.Equal(OperatingSystem.IsMacOS(), TitleWordMark(window)!.IsEffectivelyVisible);
+            window.ToggleSidebar();
+            Check("opened again");
+        }
+        finally
+        {
+            Compact.CompactWindow.CloseCurrent();
+            Application.Current.RequestedThemeVariant = previousTheme;
+            window.IsExiting = true;
+            window.Close();
+        }
+
+        Assert.All(steps, step => Assert.EndsWith(": visible", step));
+    }
+
+    /// <summary>The word mark in the title bar of the main window (hidden or not).</summary>
+    private static TextBlock? TitleWordMark(Window window) =>
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<MatTitleBar>().Single()
+            .GetVisualDescendants().OfType<TextBlock>()
+            .FirstOrDefault(text => text.Inlines?.OfType<Avalonia.Controls.Documents.Run>().FirstOrDefault()?.Text == "Thix");
+
     /// <summary>The texts of the word marks of a window: text blocks whose first run is "Thix".</summary>
     private static List<string> WordMarks(Window window) =>
         Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TextBlock>()
