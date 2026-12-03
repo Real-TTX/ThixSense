@@ -139,7 +139,8 @@ public static class ElevationService
             return 2;
         }
 
-        if (OperatingSystem.IsWindows())
+        // the system's redirection guard – only in a really elevated process (a test host keeps its normal behaviour)
+        if (OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess)
         {
             WindowsServiceMachine.EnableRedirectionGuard();
         }

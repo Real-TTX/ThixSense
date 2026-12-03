@@ -135,11 +135,20 @@ internal sealed class ServiceSensorSource : RawSensorSource
         return catalogVersion == _catalog.Version;
     }
 
+    /// <summary>Closes the connection – never throws (the writer would flush into a pipe the service already closed).</summary>
     public override void Dispose()
     {
-        _reader.Dispose();
-        _writer.Dispose();
-        _pipe.Dispose();
+        foreach (var disposable in new IDisposable[] { _reader, _writer, _pipe })
+        {
+            try
+            {
+                disposable.Dispose();
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+            {
+                // the pipe is already broken
+            }
+        }
     }
 
     /// <summary>One request and its answer line (at most <see cref="RequestTimeout"/>; a broken or silent pipe is an IOException).</summary>

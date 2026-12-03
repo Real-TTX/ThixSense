@@ -163,7 +163,7 @@ internal static class PhysicalDrives
     /// <summary>
     /// The NVMe health log: critical warning @0, composite temperature (K) @1, available spare @3, percentage used @5, data units read @32 and
     /// written @48 (units of 512 000 bytes, shown in GB = 2^30 bytes like LibreHardwareMonitor), power cycles @112, power-on hours @128,
-    /// temperature sensors 1–8 (K, 0 = none) @200.
+    /// temperature sensors 1–8 (K, 0 = none) @200. Kelvin as whole degrees minus 273 (the convention of CrystalDiskInfo and the drives).
     /// </summary>
     public static NvmeHealth ParseNvmeHealth(ReadOnlySpan<byte> log)
     {
@@ -174,10 +174,10 @@ internal static class PhysicalDrives
         for (var index = 0; index < 8; index++)
         {
             var kelvin = BinaryPrimitives.ReadUInt16LittleEndian(log[(200 + index * 2)..]);
-            sensors.Add(kelvin == 0 ? null : kelvin - 273.15);
+            sensors.Add(kelvin == 0 ? null : kelvin - 273);
         }
 
-        return new NvmeHealth(composite == 0 ? double.NaN : composite - 273.15, log[3], log[5],
+        return new NvmeHealth(composite == 0 ? double.NaN : composite - 273, log[3], log[5],
             BinaryPrimitives.ReadUInt64LittleEndian(log[32..]) * bytesPerUnit / bytesPerGb,
             BinaryPrimitives.ReadUInt64LittleEndian(log[48..]) * bytesPerUnit / bytesPerGb,
             BinaryPrimitives.ReadUInt64LittleEndian(log[112..]),

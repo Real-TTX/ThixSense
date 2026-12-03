@@ -194,10 +194,20 @@ internal sealed class LhmReader : IDisposable
 
     public void Dispose()
     {
-        if (_isOpen)
+        if (!_isOpen)
+        {
+            return;
+        }
+
+        _isOpen = false;
+        try
         {
             _computer.Close();
-            _isOpen = false;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // closing never ends ThixSense (the hub disposes its source on the way out)
+            Log.Warning($"LibreHardwareMonitor did not close cleanly: {exception.Message}");
         }
     }
 
