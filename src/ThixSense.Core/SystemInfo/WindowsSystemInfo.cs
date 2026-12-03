@@ -20,6 +20,9 @@ namespace ThixSense.Core.SystemInfo;
 [SupportedOSPlatform("windows")]
 public static class WindowsSystemInfo
 {
+    /// <summary>PF_VIRT_FIRMWARE_ENABLED: virtualization is on in the firmware.</summary>
+    private const int VirtualizationFeature = 21;
+
     public static SystemSummary? Read()
     {
         var smbios = Part("SMBIOS", SmbiosReader.Read);
@@ -77,9 +80,18 @@ public static class WindowsSystemInfo
         };
     }
 
-    /// <summary>The instruction set extensions this processor offers (what .NET sees) and whether virtualization is on in the firmware.</summary>
+    /// <summary>
+    /// The instruction set extensions this processor offers and whether virtualization is on in the firmware. On an ARM processor ThixSense (an x64
+    /// program) runs emulated, and .NET would see the emulator's x86 extensions: there the processor's own features come from Windows
+    /// (<see cref="ArmFeatures"/>).
+    /// </summary>
     private static IReadOnlyList<string> Features()
     {
+        if (RuntimeInformation.OSArchitecture == Architecture.Arm64)
+        {
+            return ArmFeatures(WindowsNative.IsProcessorFeaturePresent);
+        }
+
         var features = new List<string>();
         void Add(bool supported, string name)
         {
@@ -97,8 +109,22 @@ public static class WindowsSystemInfo
         Add(System.Runtime.Intrinsics.X86.Aes.IsSupported, "AES");
         Add(AdvSimd.IsSupported, "NEON");
         Add(System.Runtime.Intrinsics.Arm.Aes.IsSupported, "AES");
-        Add(WindowsNative.IsProcessorFeaturePresent(21), "Virtualisierung");
+        Add(WindowsNative.IsProcessorFeaturePresent(VirtualizationFeature), "Virtualisierung");
         return features.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// The features of an ARM processor as Windows reports them (IsProcessorFeaturePresent – the native processor, also for an emulated program):
+    /// PF_ARM_V8_INSTRUCTIONS_AVAILABLE 29 → NEON, PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE 30 → AES and SHA, PF_ARM_V8_CRC32 31 → CRC32,
+    /// PF_ARM_V81_ATOMIC 34 → LSE, PF_ARM_V82_DP 43 → DotProd, PF_ARM_SVE 46 → SVE, PF_VIRT_FIRMWARE_ENABLED 21 → virtualization. Pure.
+    /// </summary>
+    internal static IReadOnlyList<string> ArmFeatures(Func<int, bool> isPresent)
+    {
+        (int Feature, string[] Names)[] table =
+        [
+            (29, ["NEON"]), (30, ["AES", "SHA"]), (31, ["CRC32"]), (34, ["LSE"]), (43, ["DotProd"]), (46, ["SVE"]), (VirtualizationFeature, ["Virtualisierung"]),
+        ];
+        return table.Where(entry => isPresent(entry.Feature)).SelectMany(entry => entry.Names).ToList();
     }
 
     private static MemorySummary? ReadMemory(SmbiosFacts? smbios)
