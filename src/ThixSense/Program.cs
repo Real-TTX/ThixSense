@@ -1,5 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using ThixSense.Core.Business;
+using ThixSense.Core.Infrastructure;
+using ThixSense.Core.Sensors;
+using ThixSense.Core.Sensors.Windows;
 
 namespace ThixSense;
 
@@ -12,6 +16,27 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // The Windows sensor service ("--sensor-service", LocalSystem under the service control manager, or "--console") and the elevated jobs
+        // ("--elevated <job.json> <sha256>") come first: no window, no settings, no single instance – and the service chooses its data folder
+        // (the admin-only service folder) before anything reads it.
+        if (args.Length > 0 && args[0] == SensorServiceManager.ServiceArgument && OperatingSystem.IsWindows())
+        {
+            return WindowsSensors.RunService(args);
+        }
+
+        if (args.Length > 0 && args[0] == ElevationService.HostArgument)
+        {
+            ProblemReports.Install(showMessageBox: false);
+            return args.Length >= 3 ? ElevationService.RunHost(args[1], args[2]) : 2;
+        }
+
+        // "--sensors-report <file>": the platform source's status, catalog and values plus the system report (no window).
+        if (args.Contains(SensorsReport.Argument))
+        {
+            ProblemReports.Install(showMessageBox: false);
+            return SensorsReport.Write(args);
+        }
+
         // First of all: no error ends ThixSense without a report (and on Windows a message box).
         var isSnapshot = args.Contains(Snapshot.Argument);
         ThixSense.Core.Infrastructure.ProblemReports.Install(showMessageBox: !args.Contains(SelfTest.Argument) && !isSnapshot);

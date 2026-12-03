@@ -78,6 +78,14 @@
     <ProjectReference Include="..\ThixSense.Core\ThixSense.Core.csproj" />
   </ItemGroup>
 
+  <!--
+    LibreHardwareMonitorLib (through ThixSense.Core, Windows only) depends on Mono.Posix, which it loads only on Unix: excluded here as well – the
+    exclusion of ThixSense.Core does not reach this project, and the single file would carry the assembly and extract its native helpers.
+  -->
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" ExcludeAssets="all" />
+  </ItemGroup>
+
   <ItemGroup>
     <AvaloniaResource Include="Assets\thixsense.ico" />
     <AvaloniaResource Include="Assets\tray-windows.ico" />
