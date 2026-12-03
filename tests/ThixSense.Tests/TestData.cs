@@ -26,6 +26,7 @@ internal sealed class TestData : IDisposable
         Directory.CreateDirectory(Folder);
         SensorHub.Stop();
         LogService.Stop();
+        LogService.CreateFileForTests = null;
         SenseStore.Close();
         AppPaths.UseDirectoryForTests(Folder);
         SettingsStore.Reset();
@@ -68,6 +69,7 @@ internal sealed class TestData : IDisposable
     public void Dispose()
     {
         LogService.Stop();
+        LogService.CreateFileForTests = null;
         SensorHub.Stop();
         SyncService.Stop();
         ProcessRunner.ForTests = null;

@@ -131,7 +131,7 @@ internal static class SenseStore
                 """);
             command.Parameters.AddWithValue("$id", Key(entity.Id));
             command.Parameters.AddWithValue("$name", NameOf(entity));
-            command.Parameters.AddWithValue("$data", JsonSerializer.Serialize(entity, entity.GetType(), Json));
+            command.Parameters.AddWithValue("$data", Serialize(entity));
             command.Parameters.AddWithValue("$clientUpdate", ToMilliseconds(entity.UpdateDate));
             command.Parameters.AddWithValue("$state", (int)(EntityKinds.IsSynced(kind) ? state : SyncState.LocalOnly));
             command.Parameters.AddWithValue("$now", Now());
@@ -212,14 +212,30 @@ internal static class SenseStore
         }
     }
 
-    /// <summary>Everything goes up again (a new connection to the cloud): every row becomes Pending.</summary>
-    public static void MarkAllPending()
+    /// <summary>
+    /// Everything this computer may write goes up again (a new connection to the cloud – maybe another account): the alerts, and of the computers,
+    /// sensor preferences and logs only those of <paramref name="thisComputerId"/> (the others are written only by their computer). Tombstones and
+    /// rows the cloud refused keep their state.
+    /// </summary>
+    public static void MarkAllPending(Guid thisComputerId)
     {
         lock (Gate)
         {
             foreach (var kind in EntityKinds.Synced)
             {
-                using var command = NewCommand($"UPDATE {EntityKinds.Table(kind)} SET SyncState = 1 WHERE SyncState <> 2");
+                var ownRows = kind switch
+                {
+                    EntityKind.Computer or EntityKind.Preferences => " AND SyncId = $computer",
+                    // a log carries the computer that wrote it in its JSON ("computerId"); a tombstone has no JSON and keeps its state
+                    EntityKind.Log => " AND CASE WHEN json_valid(Data) THEN json_extract(Data, '$.computerId') END = $computer",
+                    _ => "",
+                };
+                using var command = NewCommand($"UPDATE {EntityKinds.Table(kind)} SET SyncState = 1 WHERE SyncState <> 2 AND UpdateState <> 0{ownRows}");
+                if (ownRows.Length > 0)
+                {
+                    command.Parameters.AddWithValue("$computer", Key(thisComputerId));
+                }
+
                 command.ExecuteNonQuery();
             }
         }
@@ -254,6 +270,9 @@ internal static class SenseStore
             SqliteConnection.ClearAllPools();
         }
     }
+
+    /// <summary>The JSON of a record as the store keeps it and the cloud gets it (the data of its sync item).</summary>
+    public static string Serialize(SenseEntity entity) => JsonSerializer.Serialize(entity, entity.GetType(), Json);
 
     /// <summary>The record of a row's JSON (null when it cannot be read).</summary>
     public static SenseEntity? Deserialize(EntityKind kind, string json)

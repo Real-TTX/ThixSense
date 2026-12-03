@@ -127,7 +127,13 @@ public sealed class CoreTests : IDisposable
         // a rule by role takes the kind of the role
         var byRole = AlertService.Create(new AlertInput { Name = "Akku", Role = SensorRole.BatteryCharge, Comparison = AlertComparison.Below, Threshold = 15 });
         Assert.Equal(SensorKind.Level, byRole.Kind);
+        Assert.Null(byRole.ComputerId);
         Assert.Equal(["Akku", "GPU heiß"], AlertService.List().Select(alert => alert.Name));
+
+        // a sensor key means a sensor of one computer: a rule by key without a computer is for this one (never for every computer with that chip)
+        var byKey = AlertService.Create(new AlertInput { Name = "SSD", SensorKey = "/nvme/0/temperature/0", Kind = SensorKind.Temperature, Threshold = 70 });
+        Assert.Equal(TestData.ComputerId, byKey.ComputerId);
+        AlertService.Delete(byKey.Id);
 
         Assert.Equal("Name", Assert.Throws<BusinessException>(() => AlertService.Create(new AlertInput { Role = SensorRole.CpuLoad })).Field);
         Assert.Equal("SensorKey", Assert.Throws<BusinessException>(() => AlertService.Create(new AlertInput { Name = "x" })).Field);
@@ -176,18 +182,19 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(Math.Round(temperatures.Average(), 3), cpu.Average, 3);
         Assert.NotNull(stopped.Samples);
 
-        // the file: UTF-8 with BOM, ";" between the columns, the decimal comma, the header with hardware, sensor and unit
+        // the file: UTF-8 with BOM, ";" between the columns, the decimal comma, the header with hardware, sensor and unit, the UTC time last
         var bytes = File.ReadAllBytes(stopped.FileName);
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
         var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("Zeit;AMD Ryzen 9 7950X – Core (Tctl/Tdie) [°C];NVIDIA GeForce RTX 4080 – GPU-Paket [W];Intel(R) Ethernet Controller I226-V – Download [B/s]", lines[0]);
+        Assert.Equal("Zeit;AMD Ryzen 9 7950X – Core (Tctl/Tdie) [°C];NVIDIA GeForce RTX 4080 – GPU-Paket [W];Intel(R) Ethernet Controller I226-V – Download [B/s];Zeit (UTC)", lines[0]);
         Assert.Equal(11, lines.Length);
         Assert.Contains(",", lines[1].Split(';')[1]);
-        Assert.Equal(4, lines[1].Split(';').Length);
+        Assert.Equal("2026-11-30 13:00:01.000", lines[1].Split(';')[4]);
+        Assert.Equal(5, lines[1].Split(';').Length);
 
         // read back – from the file here, from the samples on another computer
         var samples = LogService.ReadSamples(LogService.Get(stopped.Id)!);
-        Assert.Equal(10, samples.Times.Count);
+        Assert.Equal(Enumerable.Range(1, 10).Select(second => Start.AddSeconds(second)), samples.Times);
         Assert.Equal(temperatures, samples.Series[0].Values.Select(value => Math.Round(value, 3)), new RoundedComparer());
         var elsewhere = LogService.ReadSamples(stopped with { FileName = "" });
         Assert.Equal(samples.Times, elsewhere.Times);
@@ -305,6 +312,40 @@ public sealed class CoreTests : IDisposable
 
         SensorPreferenceService.SetCompact(new CompactOptions { Columns = 2 });
         Assert.Throws<BusinessException>(() => SensorPreferenceService.SetCompact(new CompactOptions { Columns = 4 }));
+
+        // two sensors in the tray belong to hardware that is gone (a swapped graphics card): they no longer block the tray
+        foreach (var key in new[] { "demo/cpu/load/total", "demo/gpu/load/core" })
+        {
+            SensorPreferenceService.Set(key, SensorPreferenceService.Of(key) with { ShowInTray = false });
+        }
+
+        foreach (var gone in new[] { "/gpu-nvidia/0/temperature/0", "/gpu-nvidia/0/load/0" })
+        {
+            SenseStore.Save(SensorPreferenceService.Get() with
+            {
+                Sensors = new Dictionary<string, SensorPreference>(SensorPreferenceService.Get().Sensors) { [gone] = new() { ShowInTray = true } },
+            });
+            SensorPreferenceService.ResetForTests();
+        }
+
+        SensorPreferenceService.Set("demo/memory/load/0", SensorPreferenceService.Of("demo/memory/load/0") with { ShowInTray = true });
+        SensorPreferenceService.Set("demo/cpu/load/total", SensorPreferenceService.Of("demo/cpu/load/total") with { ShowInTray = true });
+        Assert.Equal(4, SensorPreferenceService.TraySensors(catalog).Count);
+        Assert.Equal("ShowInTray", Assert.Throws<BusinessException>(() => SensorPreferenceService.Set("demo/gpu/load/core", new SensorPreference { ShowInTray = true })).Field);
+
+        // a favourite of hardware that is gone keeps its place, the index counts what the list shows
+        SenseStore.Save(SensorPreferenceService.Get() with
+        {
+            Sensors = new Dictionary<string, SensorPreference>(SensorPreferenceService.Get().Sensors)
+            {
+                ["/gpu-nvidia/0/temperature/0"] = new() { ShowInTray = true, IsFavorite = true, FavoriteOrder = -1 },
+            },
+        });
+        SensorPreferenceService.ResetForTests();
+        SensorPreferenceService.SetFavorite("demo/gpu/temperature/core", true);
+        Assert.Equal(["demo/memory/load/0", "demo/cpu/temperature/package", "demo/gpu/temperature/core"], SensorPreferenceService.Favorites(catalog).Select(sensor => sensor.Key));
+        SensorPreferenceService.MoveFavorite("demo/memory/load/0", 1);
+        Assert.Equal(["demo/cpu/temperature/package", "demo/memory/load/0", "demo/gpu/temperature/core"], SensorPreferenceService.Favorites(catalog).Select(sensor => sensor.Key));
 
         // they live in the synced row of this computer and come back from the store
         SensorPreferenceService.ResetForTests();

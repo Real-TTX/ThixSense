@@ -13,6 +13,15 @@ public static class SensorFormat
 {
     public static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
+    /// <summary>From this many hours on a duration shows only its hours ("12.648 Std.").</summary>
+    private const int LongDurationHours = 100;
+
+    /// <summary>The longest duration shown (about 3 000 years; more is a broken value, not a time).</summary>
+    private const double MaxDurationSeconds = 1e11;
+
+    /// <summary>A factor this large and whole is a count (power cycles, unsafe shutdowns, charge cycles): shown without "×".</summary>
+    private const double CountFrom = 100;
+
     private static readonly string[] RateUnits = ["B/s", "KB/s", "MB/s", "GB/s"];
 
     /// <summary>"54 °C" (or "129 °F"), "4.812 MHz", "65,3 W", "1,250 V", "1.250 U/min", "12,4 MB/s", "45 %", "15,9 GB" – in the unit of the settings.</summary>
@@ -36,6 +45,7 @@ public static class SensorFormat
             SensorKind.TimeSpan => Duration(value),
             SensorKind.Data when Math.Abs(value) >= 1024 => Number(value / 1024, "0.00") + " TB",
             SensorKind.SmallData when Math.Abs(value) >= 10_240 => Number(value / 1024, "0.0") + " GB",
+            SensorKind.Factor when IsCount(value) => Number(value, "#,##0"),
             _ => Number(value, Decimals(kind, value)) + " " + Unit(kind, unit),
         };
     }
@@ -121,13 +131,22 @@ public static class SensorFormat
         return (bytesPerSecond < 0 ? "−" : "") + value.ToString(format, German) + " " + RateUnits[unit];
     }
 
-    /// <summary>"45 s", "12 Min.", "2 Std. 5 Min.".</summary>
+    /// <summary>
+    /// "45 s", "12 Min.", "2 Std. 5 Min." – from 100 hours on only the hours, grouped ("12.648 Std.": the operating hours of a drive, as SMART
+    /// tools show them).
+    /// </summary>
     public static string Duration(double seconds)
     {
-        var span = System.TimeSpan.FromSeconds(Math.Max(0, seconds));
+        if (!double.IsFinite(seconds))
+        {
+            return "–";
+        }
+
+        var span = System.TimeSpan.FromSeconds(Math.Clamp(seconds, 0, MaxDurationSeconds));
         return span.TotalSeconds < 60 ? $"{span.TotalSeconds:0} s"
             : span.TotalMinutes < 60 ? $"{(int)span.TotalMinutes} Min."
-            : $"{(int)span.TotalHours} Std. {span.Minutes} Min.";
+            : span.TotalHours < LongDurationHours ? $"{(int)span.TotalHours} Std. {span.Minutes} Min."
+            : Number(Math.Floor(span.TotalHours), "#,##0") + " Std.";
     }
 
     /// <summary>"Temperatur", "Auslastung", "Takt" …</summary>
@@ -219,9 +238,12 @@ public static class SensorFormat
         SensorKind.Voltage => "0.000",
         SensorKind.Current => "0.00",
         SensorKind.SmallData => "#,##0",
-        SensorKind.Factor => "0.##",
+        SensorKind.Factor => "#,##0.##",
         _ => "#,##0.0",
     };
+
+    /// <summary>A factor that is really a count: whole and at least <see cref="CountFrom"/> ("145.192", not "145192 ×"); ratios keep "1,02 ×".</summary>
+    private static bool IsCount(double value) => Math.Abs(value) >= CountFrom && value == Math.Floor(value);
 
     private static string Number(double value, string format)
     {

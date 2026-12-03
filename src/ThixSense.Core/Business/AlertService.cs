@@ -125,7 +125,7 @@ public static class AlertService
 
     /// <summary>
     /// Checks every enabled rule of this computer against the snapshot (the hub calls it after every tick). Fires <see cref="Fired"/> and starts a
-    /// log where the rule says so.
+    /// log where the rule says so. A rule whose sensor is gone or gives no value in this tick starts over (only its cooldown stays).
     /// </summary>
     public static void Evaluate(SensorSnapshot snapshot)
     {
@@ -137,6 +137,11 @@ public static class AlertService
             {
                 if (SensorOf(rule, snapshot.Catalog) is not { } sensor || snapshot.ValueOf(sensor.Key) is not { } value)
                 {
+                    if (States.TryGetValue(rule.Id, out var orphaned))
+                    {
+                        orphaned.StartOver();
+                    }
+
                     continue;
                 }
 
@@ -155,13 +160,7 @@ public static class AlertService
 
         foreach (var alert in fired)
         {
-            Log.Info($"Alert fired: {alert.Rule.Name} ({alert.Sensor.Key} = {alert.Value:0.###})");
-            if (alert.Rule.StartLog && !LogService.IsRunning)
-            {
-                StartLogFor(alert);
-            }
-
-            Fired?.Invoke(null, alert);
+            Announce(alert);
         }
     }
 
@@ -211,14 +210,34 @@ public static class AlertService
         return false;
     }
 
+    /// <summary>A rule fired: first the notification (nothing may keep it back), then the log the rule asks for.</summary>
+    private static void Announce(AlertEvent alert)
+    {
+        Log.Info($"Alert fired: {alert.Rule.Name} ({alert.Sensor.Key} = {alert.Value:0.###})");
+        try
+        {
+            Fired?.Invoke(null, alert);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Log.Error($"A listener of alert {alert.Rule.Name} failed", exception);
+        }
+
+        if (alert.Rule.StartLog && !LogService.IsRunning)
+        {
+            StartLogFor(alert);
+        }
+    }
+
     private static void StartLogFor(AlertEvent alert)
     {
         try
         {
             LogService.Start(new LogOptions { Name = $"Warnung: {alert.Rule.Name}", Note = Describe(alert.Rule) });
         }
-        catch (BusinessException exception)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            // a log that cannot start (folder gone, disk full …) never keeps back the other alerts of this tick
             Log.Warning($"The log of alert {alert.Rule.Name} could not start: {exception.Message}");
         }
     }
@@ -235,7 +254,8 @@ public static class AlertService
             throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(AlertInput.Name));
         }
 
-        if (input.SensorKey.Length == 0 && input.Role == SensorRole.None)
+        var byRole = IsByRole(input);
+        if (byRole && input.Role == SensorRole.None)
         {
             throw new BusinessException("Bitte einen Sensor wählen.", nameof(AlertInput.SensorKey));
         }
@@ -245,7 +265,7 @@ public static class AlertService
             throw new BusinessException("Diese Auswahl gibt es nicht.");
         }
 
-        var kind = input.SensorKey.Length == 0 ? SensorFormat.KindOf(input.Role) : input.Kind;
+        var kind = byRole ? SensorFormat.KindOf(input.Role) : input.Kind;
         if (!double.IsFinite(input.Threshold) || !IsPlausible(kind, input.Threshold))
         {
             throw new BusinessException("Dieser Schwellwert ist für diesen Sensor nicht möglich.", nameof(AlertInput.Threshold));
@@ -271,14 +291,21 @@ public static class AlertService
         _ => threshold >= 0,
     };
 
+    /// <summary>A rule by role (no sensor key): it watches the sensor of that role on every computer it applies to.</summary>
+    private static bool IsByRole(AlertInput input) => string.IsNullOrWhiteSpace(input.SensorKey);
+
+    /// <summary>
+    /// The rule with the form's values. A sensor key means a sensor of one computer (keys are the same on every computer with the same chip, but
+    /// need not mean the same there): a rule by key without a computer is for this one.
+    /// </summary>
     private static AlertRule Apply(AlertRule rule, AlertInput input) => rule with
     {
         Name = input.Name.Trim(),
         SensorKey = input.SensorKey.Trim(),
         Role = input.Role,
         SensorName = input.SensorName.Trim(),
-        Kind = input.SensorKey.Length == 0 ? SensorFormat.KindOf(input.Role) : input.Kind,
-        ComputerId = input.ComputerId,
+        Kind = IsByRole(input) ? SensorFormat.KindOf(input.Role) : input.Kind,
+        ComputerId = IsByRole(input) ? input.ComputerId : input.ComputerId ?? ComputerService.ThisComputerId,
         Comparison = input.Comparison,
         Threshold = input.Threshold,
         DurationSeconds = input.DurationSeconds,
@@ -310,5 +337,13 @@ public static class AlertService
         public bool IsFired { get; set; }
 
         public DateTimeOffset? LastFired { get; set; }
+
+        /// <summary>Its sensor is gone or gives no value now: not fired, nothing counting – only the cooldown stays.</summary>
+        public void StartOver()
+        {
+            BeyondSince = null;
+            BackSince = null;
+            IsFired = false;
+        }
     }
 }

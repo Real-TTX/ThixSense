@@ -309,7 +309,8 @@ public static class SyncService
             ProtectedToken = protectedToken,
         });
 
-        SenseStore.MarkAllPending();
+        // only what this computer may write goes up: the status and preferences of other computers (of an account signed in before) stay here
+        SenseStore.MarkAllPending(ComputerService.ThisComputerId);
         Log.Info($"Connected to {url} as device {login.DeviceId}");
         Start();
         return Task.CompletedTask;
@@ -487,15 +488,15 @@ public static class SyncService
                 continue;
             }
 
-            if (result.Applied || result.Current is null)
-            {
-                SenseStore.SetSynced(entry.Row.Kind, entry.Row.Id, entry.Row.ClientUpdateDate);
-            }
-            else
+            if (!result.Applied && result.Current is not null)
             {
                 // a newer change was there already: it wins here too
                 SenseSyncItems.Apply(result.Current);
             }
+
+            // either way the version sent is settled – also when the newer one changed nothing here (two deletes of the same item): it never goes
+            // up again (a row changed meanwhile stays pending)
+            SenseStore.SetSynced(entry.Row.Kind, entry.Row.Id, entry.Row.ClientUpdateDate);
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MatCloud.Contract;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
@@ -128,6 +129,96 @@ public sealed class SyncTests : IDisposable
         Assert.False(json.RootElement.TryGetProperty("syncState", out _));
         Assert.Contains("ThixSense/1.0.0", _cloud.UserAgents.First());
         Assert.Contains("sense", _cloud.UserAgents.First());
+    }
+
+    [Fact]
+    public async Task Two_computers_that_delete_the_same_alert_settle_and_sync_no_more()
+    {
+        AppClock.Pin(Start);
+        _anna.Use();
+        var first = AlertService.Create(new AlertInput { Name = "Eins", Role = SensorRole.CpuLoad, Threshold = 90 });
+        var second = AlertService.Create(new AlertInput { Name = "Zwei", Role = SensorRole.CpuLoad, Threshold = 95 });
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        await _macbook.ConnectAsync();
+        await _macbook.SyncAsync();
+
+        // the desktop deletes the first while it is offline; the MacBook deletes it four minutes later and syncs first
+        AppClock.Pin(Start.AddMinutes(1));
+        _anna.Use();
+        AlertService.Delete(first.Id);
+        AppClock.Pin(Start.AddMinutes(5));
+        _macbook.Use();
+        AlertService.Delete(first.Id);
+        await _macbook.SyncAsync();
+
+        // the pull brings the newer delete: the desktop's own delete is settled (it never goes up again)
+        await _anna.SyncAsync();
+        Assert.Null(SenseStore.StateOf(EntityKind.Alert, first.Id));
+        Assert.Empty(SenseStore.Pending(10));
+
+        // the same with the second, but the newer delete reaches the cloud after the desktop's pull: its push loses, and is settled all the same
+        AppClock.Pin(Start.AddMinutes(6));
+        _anna.Use();
+        AlertService.Delete(second.Id);
+        AppClock.Pin(Start.AddMinutes(7));
+        _macbook.Use();
+        AlertService.Delete(second.Id);
+        await _macbook.SyncAsync();
+        _anna.Use();
+        SettingsService.UpdateCloud(cloud => cloud with { LastRevision = _cloud.Revision });
+        await _anna.SyncAsync();
+        Assert.Empty(SenseStore.Pending(10));
+        Assert.Null(SenseStore.StateOf(EntityKind.Alert, second.Id));
+        Assert.All(_cloud.Items.Values.Where(item => item.Collection == "alerts"), item => Assert.True(item.IsDeleted));
+    }
+
+    [Fact]
+    public async Task Signing_in_sends_only_what_this_computer_writes()
+    {
+        _anna.Use();
+
+        // rows of another computer that came with an account signed in before
+        var now = AppClock.Stamp();
+        SenseStore.Save(new ComputerEntry { Id = SampleData.MacBookId, CreateDate = now, UpdateDate = now, Name = "ANNAS-MACBOOK" }, SyncState.Synced);
+        SenseStore.Save(new SensorPreferences { Id = SampleData.MacBookId, CreateDate = now, UpdateDate = now }, SyncState.Synced);
+        SenseStore.Save(new LogSession { CreateDate = now, UpdateDate = now, Name = "Fremd", ComputerId = SampleData.MacBookId, Start = now, End = now }, SyncState.Synced);
+
+        // and of this one (synced with that account too)
+        SenseStore.Save(new LogSession { CreateDate = now, UpdateDate = now, Name = "Eigen", ComputerId = SampleData.DesktopId, Start = now, End = now }, SyncState.Synced);
+        SenseStore.Save(new SensorPreferences { Id = SampleData.DesktopId, CreateDate = now, UpdateDate = now }, SyncState.Synced);
+        SenseStore.Save(new AlertRule { CreateDate = now, UpdateDate = now, Name = "Heiß", Role = SensorRole.CpuTemperature, Threshold = 90 }, SyncState.Synced);
+
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        Assert.DoesNotContain(_cloud.Items.Values, item => item.Key == SampleData.MacBookId.ToString("D"));
+        var log = Assert.Single(_cloud.Live("logs"));
+        Assert.Contains("\"name\":\"Eigen\"", log.Data);
+        Assert.Contains(_cloud.Live("preferences"), item => item.Key == SampleData.DesktopId.ToString("D"));
+        Assert.Single(_cloud.Live("alerts"));
+        Assert.Empty(SenseStore.Pending(10));
+    }
+
+    [Fact]
+    public async Task A_log_too_large_with_its_samples_goes_to_the_cloud_without_them()
+    {
+        _anna.Use();
+        var now = AppClock.Stamp();
+        var huge = new LogSession
+        {
+            CreateDate = now, UpdateDate = now, Name = "Lang", ComputerId = SampleData.DesktopId, ComputerName = "ANNA-PC", Start = now, End = now.AddHours(3),
+            SampleCount = 10_800, Sensors = [new LoggedSensor("k", "CPU", "AMD", SensorKind.Temperature, 40, 90, 61)],
+            Samples = new string('A', SyncContract.MaxDataLength),
+        };
+        SenseStore.Save(huge);
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+
+        var item = Assert.Single(_cloud.Live("logs"));
+        using var json = JsonDocument.Parse(item.Data!);
+        Assert.Equal("Lang", json.RootElement.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("samples").ValueKind);
+        Assert.Equal(SyncState.Synced, LogService.Get(huge.Id)!.SyncState);
     }
 
     [Fact]

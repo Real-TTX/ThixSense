@@ -110,10 +110,17 @@ public sealed record SensorCatalog(IReadOnlyList<HardwareInfo> Hardware, IReadOn
 
 /// <summary>
 /// The statistics of one sensor since the start (or the last reset): the current value, the lowest, the highest, the average and how many values
-/// went into it. All in the base unit of the sensor's kind.
+/// went into it. All in the base unit of the sensor's kind. <see cref="Current"/> is NaN when the sensor gave no value in the last tick (the
+/// source left it out, or the source failed): minimum, maximum and average stay.
 /// </summary>
 public readonly record struct SensorStats(double Current, double Minimum, double Maximum, double Average, long Count)
 {
+    /// <summary>No value since the start or the last reset: every figure NaN, count 0.</summary>
+    public static SensorStats None { get; } = new(double.NaN, double.NaN, double.NaN, double.NaN, 0);
+
+    /// <summary>Whether the sensor gave a value in the last tick (else <see cref="Current"/> is NaN).</summary>
+    public bool HasCurrent => double.IsFinite(Current);
+
     /// <summary>The statistics of a first value.</summary>
     public static SensorStats First(double value) => new(value, value, value, value, 1);
 
@@ -121,6 +128,9 @@ public readonly record struct SensorStats(double Current, double Minimum, double
     public SensorStats Add(double value) => Count == 0
         ? First(value)
         : new SensorStats(value, Math.Min(Minimum, value), Math.Max(Maximum, value), Average + (value - Average) / (Count + 1), Count + 1);
+
+    /// <summary>The same statistics without a current value (the sensor gave none in this tick).</summary>
+    public SensorStats WithoutCurrent() => this with { Current = double.NaN };
 }
 
 /// <summary>A value of a sensor in the base unit of its kind (the status of a computer in the cloud: role → value). The unit follows from the kind.</summary>
@@ -144,20 +154,21 @@ public sealed record SourceStatus(string SourceName, SourceState State, string M
 
 /// <summary>
 /// One tick of the hub: the time, the catalog (the same reference between ticks unless hardware changed), the statistics of every sensor that had
-/// a value (key → stats) and the state of the source.
+/// a value since the start (key → stats; <see cref="SensorStats.Current"/> NaN for a sensor without a value in this tick) and the state of the
+/// source.
 /// </summary>
 public sealed record SensorSnapshot(DateTimeOffset Time, SensorCatalog Catalog, IReadOnlyDictionary<string, SensorStats> Stats, SourceStatus Status)
 {
     public static SensorSnapshot Empty { get; } = new(DateTimeOffset.MinValue, SensorCatalog.Empty, new Dictionary<string, SensorStats>(),
         new SourceStatus("", SourceState.Unavailable, "Keine Sensorquelle"));
 
-    /// <summary>The statistics of a sensor (null: it had no value yet).</summary>
+    /// <summary>The statistics of a sensor (null: it had no value yet; its Current is NaN when it has none in this tick).</summary>
     public SensorStats? StatsOf(string key) => Stats.TryGetValue(key, out var stats) ? stats : null;
 
-    /// <summary>The current value of a sensor (null: none yet).</summary>
-    public double? ValueOf(string key) => Stats.TryGetValue(key, out var stats) ? stats.Current : null;
+    /// <summary>The value of a sensor in this tick (null: it gave none – not yet, or not now).</summary>
+    public double? ValueOf(string key) => Stats.TryGetValue(key, out var stats) && stats.HasCurrent ? stats.Current : null;
 
-    /// <summary>The current value of the sensor with that role (null: this computer has none, or it had no value yet).</summary>
+    /// <summary>The value of the sensor with that role in this tick (null: this computer has none, or it gave no value now).</summary>
     public double? ValueOf(SensorRole role) => Catalog.FindRole(role) is { } sensor ? ValueOf(sensor.Key) : null;
 }
 
