@@ -15,8 +15,11 @@ internal enum ServiceAvailability
     NotRunning,
     Connected,
 
-    /// <summary>It speaks another protocol: ThixSense reads in its own process and says "Sensordienst aktualisieren".</summary>
+    /// <summary>It speaks an older protocol: ThixSense reads in its own process and says "Sensordienst aktualisieren".</summary>
     Outdated,
+
+    /// <summary>It speaks a newer protocol (another account's ThixSense updated it): ThixSense reads in its own process and says "ThixSense aktualisieren".</summary>
+    Newer,
 
     /// <summary>The pipe's server is not the service's process (someone else took the name): never used.</summary>
     Untrusted,
@@ -56,11 +59,16 @@ internal sealed class ServiceSensorSource : RawSensorSource
     /// <summary>What the service said about itself.</summary>
     public ServiceHello Hello { get; private set; } = new(0, "", null, false, false);
 
-    public override SourceStatus Status => Hello.PawnIoLoaded
-        ? new SourceStatus("Sensordienst", SourceState.Full, $"Alle Sensoren über den Sensordienst (Version {Hello.Version}).")
-        : new SourceStatus("Sensordienst", SourceState.Limited,
+    public override SourceStatus Status => Hello switch
+    {
+        { Error: { Length: > 0 } error } => new SourceStatus("Sensordienst", SourceState.Limited,
+            $"Der Sensordienst kann die Sensoren gerade nicht lesen ({error}) – ThixSense liest, was ohne Rechte geht.",
+            "Der Sensordienst versucht es regelmäßig erneut; hilft das nicht, Windows neu starten."),
+        { PawnIoLoaded: true } => new SourceStatus("Sensordienst", SourceState.Full, $"Alle Sensoren über den Sensordienst (Version {Hello.Version})."),
+        _ => new SourceStatus("Sensordienst", SourceState.Limited,
             "Der Sensordienst läuft, aber der Treiber PawnIO fehlt – keine CPU-Temperaturen, Spannungen und Mainboard-Lüfter.",
-            "PawnIO einrichten (Einstellungen › Sensoren).");
+            "PawnIO einrichten (Einstellungen › Sensoren)."),
+    };
 
     /// <summary>
     /// Connects to the service. <paramref name="trustedProcessId"/>: the process the pipe's server must be (null = the running service's process
@@ -109,7 +117,7 @@ internal sealed class ServiceSensorSource : RawSensorSource
         catch (SensorProtocolException exception) when (exception.IsVersionMismatch)
         {
             pipe.Dispose();
-            return new ServiceConnection(ServiceAvailability.Outdated, Detail: exception.Message);
+            return new ServiceConnection(exception.IsServiceNewer ? ServiceAvailability.Newer : ServiceAvailability.Outdated, Detail: exception.Message);
         }
         catch (Exception exception) when (exception is IOException or SensorProtocolException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -126,13 +134,16 @@ internal sealed class ServiceSensorSource : RawSensorSource
 
     public override bool PollRaw(IDictionary<string, double> values)
     {
-        var (catalogVersion, polled) = SensorProtocol.ParseValues(Request(SensorProtocol.PollRequest()));
+        var (catalogVersion, polled, error) = SensorProtocol.ParseValues(Request(SensorProtocol.PollRequest()));
         foreach (var (key, value) in polled)
         {
             values[key] = value;
         }
 
-        return catalogVersion == _catalog.Version;
+        // the service failed or works again: its status changes (and the catalog follows with its version)
+        var errorChanged = error != Hello.Error;
+        Hello = Hello with { Error = error };
+        return catalogVersion == _catalog.Version && !errorChanged;
     }
 
     /// <summary>Closes the connection – never throws (the writer would flush into a pipe the service already closed).</summary>

@@ -9,7 +9,9 @@ namespace ThixSense.Core.Sensors.Windows;
 /// The drives without rights (LibreHardwareMonitor finds none then): what Windows answers on a handle opened with access 0 – temperature, the
 /// NVMe health log (life, data read and written, power cycles and hours), activity and rates, space. Under LibreHardwareMonitor's OWN keys,
 /// names and indices (StorageDevice 0.9.6: "/nvme/0", temperature/0 "Composite Temperature", level/20 "Life" …), so the sensor service's SMART
-/// readings later replace them under the same keys. Temperatures, health and space every 5 s; activity and rates every poll.
+/// readings later replace them under the same keys. Temperatures, health and space every 5 s – a hard disk only when
+/// <see cref="HardDiskGuard"/> allows it, so it can spin down –; activity and rates every poll. Every 5 s it also checks that the same drives are
+/// there under the same numbers (a USB drive plugged in or out, another drive under a number): then <see cref="Poll"/> says "changed".
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class DriveSensorReader
@@ -17,6 +19,10 @@ internal sealed class DriveSensorReader
     private static readonly TimeSpan SlowInterval = TimeSpan.FromSeconds(5);
 
     private readonly List<DriveState> _drives = [];
+    private readonly RepeatedFailures _failures = new();
+    private readonly HardDiskGuard _hardDisks = new();
+    private IReadOnlyList<int> _numbers = [];
+    private long _nextCheck;
 
     /// <summary>The keys of the activity and rates: measured here every poll, so they win over the service's (which reads SMART every 5 s).</summary>
     public IReadOnlySet<string> FrequentKeys { get; private set; } = new HashSet<string>();
@@ -28,7 +34,9 @@ internal sealed class DriveSensorReader
         var volumes = VolumesByDisk();
         var hardware = new List<RawHardware>();
         var sensors = new List<RawSensor>();
-        foreach (var number in PhysicalDrives.Numbers())
+        _numbers = PhysicalDrives.Numbers();
+        _nextCheck = Stopwatch.GetTimestamp() + (long)(SlowInterval.TotalSeconds * Stopwatch.Frequency);
+        foreach (var number in _numbers)
         {
             try
             {
@@ -51,23 +59,40 @@ internal sealed class DriveSensorReader
         return (hardware, sensors);
     }
 
-    public void Poll(IDictionary<string, double> values)
+    /// <summary>
+    /// Writes the values of the drives; false when the drives changed (one came or went, or another drive has a number now – its values must never
+    /// show under the old drive's key): discover again.
+    /// </summary>
+    public bool Poll(IDictionary<string, double> values)
     {
         var now = Stopwatch.GetTimestamp();
+        var check = now >= _nextCheck;
+        if (check)
+        {
+            _nextCheck = now + (long)(SlowInterval.TotalSeconds * Stopwatch.Frequency);
+            if (!PhysicalDrives.Numbers().SequenceEqual(_numbers))
+            {
+                return false;
+            }
+        }
+
         foreach (var drive in _drives)
         {
             try
             {
                 using var handle = PhysicalDrives.Open(drive.Identity.Number);
-                if (handle is null)
+                if (handle is null || (check && !IsSameDrive(drive.Identity, PhysicalDrives.Descriptor(handle))))
                 {
-                    continue;
+                    return false;
                 }
 
                 if (drive.NextSlowRead <= now)
                 {
-                    drive.SlowValues = ReadSlow(drive, handle);
                     drive.NextSlowRead = now + (long)(SlowInterval.TotalSeconds * Stopwatch.Frequency);
+                    if (!IsHardDisk(drive.Identity) || _hardDisks.MayQuery(drive.Identity.Number, handle, Environment.TickCount64))
+                    {
+                        drive.SlowValues = ReadSlow(drive, handle);
+                    }
                 }
 
                 foreach (var (key, value) in drive.SlowValues)
@@ -76,13 +101,23 @@ internal sealed class DriveSensorReader
                 }
 
                 ReadPerformance(drive, handle, now, values);
+                _failures.Succeeded(drive.Identity.Key);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Log.Warning($"{drive.Identity.Key}: {exception.Message}");
+                _failures.Failed(drive.Identity.Key, exception.Message);
             }
         }
+
+        return true;
     }
+
+    /// <summary>Whether the drive under a number is still the one found at the discovery (model and bus; null: it does not answer).</summary>
+    public static bool IsSameDrive(DriveIdentity known, (string Model, int BusType)? now) =>
+        now is { } current && current.Model == known.Model && current.BusType == known.BusType;
+
+    /// <summary>A disk that spins (a seek penalty, not NVMe): asked only when <see cref="HardDiskGuard"/> allows it.</summary>
+    private static bool IsHardDisk(DriveIdentity identity) => identity.IncursSeekPenalty == true && !identity.IsNvme;
 
     private static DriveState? Probe(int number, IReadOnlyList<string> volumes)
     {
@@ -96,7 +131,9 @@ internal sealed class DriveSensorReader
         var sensors = new List<RawSensor>();
         void Add(string type, int index, string name) => sensors.Add(new RawSensor($"{key}/{type.ToLowerInvariant()}/{index}", key, name, type, index));
 
-        var temperatures = PhysicalDrives.Temperatures(handle);
+        // a hard disk Windows has spun down is not woken for its temperature (it is found at a later discovery)
+        var asleep = IsHardDisk(identity) && WindowsNative.DevicePowerState(handle) == false;
+        var temperatures = asleep ? null : PhysicalDrives.Temperatures(handle);
         var health = identity.IsNvme ? PhysicalDrives.Health(handle) : null;
         if (identity.IsNvme)
         {

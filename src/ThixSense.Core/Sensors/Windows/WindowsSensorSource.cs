@@ -13,6 +13,8 @@ namespace ThixSense.Core.Sensors.Windows;
 /// same key, the rest is kept; only activity and rates of the drives stay this process's (measured every poll here). The service is looked for at
 /// the first discovery and then every 30 s while it is missing, so installing it switches over without a restart (and
 /// <see cref="WindowsSensors.CheckServiceSoon"/> right after an install). A service that breaks off is dropped at once: the next poll is in process.
+/// Only the first look waits for the service (at the start, before any sensor is shown); every later look – up to 0.5 s to connect and 2 s for its
+/// hello – runs in the background and its connection is taken over at the next poll, so a busy or hanging service never holds up a poll.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsSensorSource : RawSensorSource
@@ -24,8 +26,11 @@ internal sealed class WindowsSensorSource : RawSensorSource
     private readonly Func<long> _milliseconds;
     private readonly Func<RoleContext> _roleContext;
     private readonly Func<IReadOnlySet<string>> _localPreferredKeys;
+    private readonly Func<Func<ServiceConnection>, Task<ServiceConnection>> _lookInBackground;
     private RawSensorSource? _local;
     private ServiceSensorSource? _service;
+    private Task<ServiceConnection>? _looking;
+    private bool _hasLooked;
     private ServiceAvailability _availability = ServiceAvailability.NotInstalled;
     private string? _serviceDetail;
     private long _nextServiceCheck;
@@ -38,14 +43,16 @@ internal sealed class WindowsSensorSource : RawSensorSource
     /// <param name="localPreferredKeys">The keys whose values of this process win over the service's (the drives' activity and rates).</param>
     /// <param name="roleContext">The system drive and the default route's adapter.</param>
     /// <param name="milliseconds">The clock of the 30 s checks (tests).</param>
+    /// <param name="lookInBackground">Runs a later look for the service (default: on the thread pool; tests run it at once).</param>
     public WindowsSensorSource(Func<RawSensorSource> createLocal, Func<ServiceConnection> connectService, Func<IReadOnlySet<string>>? localPreferredKeys = null,
-        Func<RoleContext>? roleContext = null, Func<long>? milliseconds = null)
+        Func<RoleContext>? roleContext = null, Func<long>? milliseconds = null, Func<Func<ServiceConnection>, Task<ServiceConnection>>? lookInBackground = null)
     {
         _createLocal = createLocal;
         _connectService = connectService;
         _localPreferredKeys = localPreferredKeys ?? (() => new HashSet<string>());
         _roleContext = roleContext ?? (() => RoleContext.None);
         _milliseconds = milliseconds ?? (() => Environment.TickCount64);
+        _lookInBackground = lookInBackground ?? (connect => Task.Run(connect));
     }
 
     /// <summary>How the service answered at the last look.</summary>
@@ -61,23 +68,43 @@ internal sealed class WindowsSensorSource : RawSensorSource
             }
 
             var local = _local?.Status ?? new SourceStatus("LibreHardwareMonitor", SourceState.Limited, "Sensoren werden gesucht …");
-            return _availability == ServiceAvailability.Outdated && local.State != SourceState.Unavailable
-                ? local with
+            if (local.State == SourceState.Unavailable)
+            {
+                return local;
+            }
+
+            return _availability switch
+            {
+                ServiceAvailability.Outdated => local with
                 {
                     State = SourceState.Limited,
                     Message = "Der Sensordienst ist veraltet und wird nicht genutzt – ohne ihn fehlen CPU-Temperaturen, Spannungen und Lüfter.",
                     Hint = "Sensordienst aktualisieren (Einstellungen › Sensoren).",
-                }
-                : local;
+                },
+                ServiceAvailability.Newer => local with
+                {
+                    State = SourceState.Limited,
+                    Message = "Der Sensordienst ist neuer als dieses ThixSense und wird nicht genutzt – ohne ihn fehlen CPU-Temperaturen, Spannungen und Lüfter.",
+                    Hint = "ThixSense aktualisieren (Einstellungen › Updates).",
+                },
+                _ => local,
+            };
         }
     }
 
     public override RawCatalog DiscoverRaw()
     {
         _local ??= _createLocal();
-        if (_service is null && _milliseconds() >= _nextServiceCheck)
+        if (_service is null && !_hasLooked)
         {
-            LookForService();
+            // the first look waits: the first catalog has the service's sensors
+            _hasLooked = true;
+            _nextServiceCheck = _milliseconds() + (long)ServiceCheckInterval.TotalMilliseconds;
+            Adopt(SafeConnect());
+        }
+        else if (_service is null)
+        {
+            TakeLook();
         }
 
         var local = _local.DiscoverRaw();
@@ -114,11 +141,18 @@ internal sealed class WindowsSensorSource : RawSensorSource
         var unchanged = _local.PollRaw(values);
         if (_service is null)
         {
-            var requested = WindowsSensors.TakeServiceCheckRequest();
-            if (requested || _milliseconds() >= _nextServiceCheck)
+            if (TakeLook())
             {
-                LookForService();
-                unchanged &= _service is null;
+                return false;
+            }
+
+            // a request after an install is taken only when no look is under way (one that began before the install would miss it)
+            if (_looking is null && (WindowsSensors.TakeServiceCheckRequest() || _milliseconds() >= _nextServiceCheck))
+            {
+                _nextServiceCheck = _milliseconds() + (long)ServiceCheckInterval.TotalMilliseconds;
+                _looking = _lookInBackground(SafeConnect);
+                // a look that finished at once (tests, or nothing installed) is taken now
+                return !TakeLook() && unchanged;
             }
 
             return unchanged;
@@ -149,6 +183,10 @@ internal sealed class WindowsSensorSource : RawSensorSource
 
     public override void Dispose()
     {
+        // a look still under way gives its connection back when it ends
+        _looking?.ContinueWith(look => look.Result.Source?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion,
+            TaskScheduler.Default);
+        _looking = null;
         _service?.Dispose();
         _service = null;
         _local?.Dispose();
@@ -157,19 +195,36 @@ internal sealed class WindowsSensorSource : RawSensorSource
 
     protected override RoleContext ReadRoleContext() => _roleContext();
 
-    private void LookForService()
+    /// <summary>Takes over a finished background look; true when the service answered (the catalog changes).</summary>
+    private bool TakeLook()
     {
-        _nextServiceCheck = _milliseconds() + (long)ServiceCheckInterval.TotalMilliseconds;
-        ServiceConnection connection;
+        if (_looking is not { IsCompleted: true } looking)
+        {
+            return false;
+        }
+
+        _looking = null;
+        Adopt(looking.IsCompletedSuccessfully
+            ? looking.Result
+            : new ServiceConnection(ServiceAvailability.NoAnswer, Detail: looking.Exception?.InnerException?.Message));
+        return _service is not null;
+    }
+
+    /// <summary>Looks for the service (any thread); an error is "no answer", never an exception.</summary>
+    private ServiceConnection SafeConnect()
+    {
         try
         {
-            connection = _connectService();
+            return _connectService();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            connection = new ServiceConnection(ServiceAvailability.NoAnswer, Detail: exception.Message);
+            return new ServiceConnection(ServiceAvailability.NoAnswer, Detail: exception.Message);
         }
+    }
 
+    private void Adopt(ServiceConnection connection)
+    {
         if (connection.Availability != _availability || connection.Detail != _serviceDetail)
         {
             Log.Info($"Sensor service: {connection.Availability}{(connection.Detail is null ? "" : $" ({connection.Detail})")}");
@@ -192,7 +247,7 @@ internal sealed class WindowsSensorSource : RawSensorSource
     }
 }
 
-/// <summary>The role context of this computer: the disk of %SystemDrive% and the adapter of the default route.</summary>
+/// <summary>The role context of this computer: the disk of %SystemDrive%, the adapter of the default route and the logical processors.</summary>
 [SupportedOSPlatform("windows")]
 internal static class WindowsRoleContext
 {
@@ -200,7 +255,8 @@ internal static class WindowsRoleContext
     {
         try
         {
-            return new RoleContext(PhysicalDrives.SystemDiskNumber(), NetworkInterfaces.PrimaryAdapter(NetworkInterfaces.Read()));
+            return new RoleContext(PhysicalDrives.SystemDiskNumber(), NetworkInterfaces.PrimaryAdapter(NetworkInterfaces.Read()),
+                CpuTopology.Read()?.LogicalProcessors());
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ExternalException)
         {

@@ -100,7 +100,10 @@ public static class InstallService
     }
 
     /// <summary>
-    /// Removes program, shortcuts, autostart and the entry in "Installierte Apps"; the user data only on request.
+    /// Removes program, shortcuts, autostart and the entry in "Installierte Apps"; the user data only on request. First – while the program file
+    /// still exists – the sensor service, its folder in %ProgramFiles%, ThixSense's key in HKLM and the PawnIO ThixSense installed, through one
+    /// elevated job (<see cref="SensorServiceManager.UninstallAsync"/>: one UAC prompt, none when this process is elevated); a declined prompt or a
+    /// failure is logged as a step and the uninstall goes on.
     /// Returns true when the program folder could not be deleted yet because this process runs from it -
     /// then call <see cref="ScheduleProgramFolderRemoval"/> right before the process ends.
     /// </summary>
@@ -108,6 +111,7 @@ public static class InstallService
     {
         log("Entferne ThixSense");
         StopRunningInstances(log);
+        RemoveSensorService(log);
 
         AutostartService.RemoveEntry();
         log("Autostart entfernt");
@@ -134,6 +138,22 @@ public static class InstallService
         DeleteFolder(ProgramFolder);
         log("Programmordner gelöscht");
         return false;
+    }
+
+    /// <summary>
+    /// The sensor service serves every account of this computer and runs as SYSTEM: it goes with ThixSense (the UAC prompt is the question). The job
+    /// runs this program elevated, so it happens before the program folder goes.
+    /// </summary>
+    private static void RemoveSensorService(Action<string> log)
+    {
+        var executable = Environment.ProcessPath ?? InstalledExecutable;
+        var result = SensorServiceManager.UninstallAsync(executable).GetAwaiter().GetResult();
+        if (result is null)
+        {
+            return;
+        }
+
+        log(result.Success ? result.Message : $"Sensordienst nicht entfernt: {result.Message}");
     }
 
     /// <summary>Deletes the user data (settings, alerts, logs in the data folder, sensor preferences, the diagnostic log).</summary>

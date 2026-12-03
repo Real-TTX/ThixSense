@@ -2,16 +2,29 @@ using Microsoft.Win32;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
+using ThixSense.Core.Sensors.Windows;
+using ThixSense.Core.Sensors.Windows.Native;
 
 namespace ThixSense.Tests;
 
-/// <summary>Setup, autostart and updates. Nothing here touches the real program folder, registry values or LaunchAgents.</summary>
+/// <summary>
+/// Setup, autostart and updates. Nothing here touches the real program folder, registry values, LaunchAgents or the sensor service (its state is
+/// scripted, its jobs answer without UAC).
+/// </summary>
 public sealed class PlatformTests : IDisposable
 {
     private readonly TestData _data = new();
 
+    public PlatformTests()
+    {
+        // no sensor service on this computer, as far as the tests know
+        SensorServiceManager.FactsForTests = () => new SensorServiceFacts(ServiceRunState.NotInstalled, null, null, null, null, false);
+    }
+
     public void Dispose()
     {
+        SensorServiceManager.FactsForTests = null;
+        ElevationService.LauncherForTests = null;
         if (OperatingSystem.IsWindows())
         {
             InstallService.UseLocationsForTests(null);
@@ -69,6 +82,54 @@ public sealed class PlatformTests : IDisposable
         Assert.False(Directory.Exists(program));
         Assert.True(Directory.Exists(AppPaths.DataDirectory), "the alerts, logs and settings stay unless the user deletes them");
         Assert.False(AutostartService.IsEnabled());
+    }
+
+    [Fact]
+    public void Uninstalling_removes_the_sensor_service_too_and_goes_on_when_the_prompt_is_declined()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var program = Path.Combine(_data.Folder, "Programs", "ThixSense");
+        InstallService.UseLocationsForTests(program, Path.Combine(_data.Folder, "StartMenu"), @"Software\ThixSenseTests\Uninstall");
+        var source = Path.Combine(_data.Folder, "Downloads", "ThixSenseSetup.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        File.WriteAllBytes(source, new byte[1024]);
+        AutostartService.UseInMemoryEntry(false);
+
+        // the service runs with ThixSense's PawnIO: one elevated job removes it while the program file is still there
+        SensorServiceManager.FactsForTests = () => new SensorServiceFacts(ServiceRunState.Running, ServiceAvailability.NoAnswer, null, null, new Version(2, 2, 0), true);
+        var installedExecutable = InstallService.InstalledExecutable;
+        var jobs = new List<ElevatedJobKind>();
+        ElevationService.ForTests = job =>
+        {
+            jobs.Add(job.Kind);
+            Assert.True(File.Exists(installedExecutable), "the job runs the program: it still exists");
+            return new ElevatedResult(true, "Der Sensordienst ist entfernt. PawnIO ist entfernt.");
+        };
+        InstallService.Install(source, new InstallChoices(DesktopShortcut: false, Autostart: false), _ => { });
+        var steps = new List<string>();
+        InstallService.Uninstall(deleteUserData: false, steps.Add);
+        Assert.Equal([ElevatedJobKind.UninstallSensorService], jobs);
+        Assert.Contains("Der Sensordienst ist entfernt. PawnIO ist entfernt.", steps);
+        Assert.False(InstallService.IsInstalled);
+
+        // the UAC prompt declined: said so, and ThixSense is uninstalled all the same
+        ElevationService.ForTests = null;
+        ElevationService.LauncherForTests = (_, _) => throw new System.ComponentModel.Win32Exception(ElevationService.DeclinedCode);
+        InstallService.Install(source, new InstallChoices(DesktopShortcut: false, Autostart: false), _ => { });
+        steps.Clear();
+        Assert.False(InstallService.Uninstall(deleteUserData: false, steps.Add));
+        Assert.Contains(steps, step => step.StartsWith("Sensordienst nicht entfernt: Abgebrochen", StringComparison.Ordinal));
+        Assert.False(InstallService.IsInstalled);
+        Assert.False(Directory.Exists(program));
+
+        // the assistant says that the service goes too, for every account
+        Assert.Contains("Sensordienst", ThixSense.Setup.ThixSenseSetup.UninstallText(removesSensorService: true));
+        Assert.Contains("alle Benutzer", ThixSense.Setup.ThixSenseSetup.UninstallText(removesSensorService: true));
+        Assert.DoesNotContain("Sensordienst", ThixSense.Setup.ThixSenseSetup.UninstallText(removesSensorService: false));
     }
 
     [Fact]

@@ -10,8 +10,11 @@ namespace ThixSense.Core.Sensors.Windows.Lhm;
 /// <summary>
 /// The sensor service's work (research §4.1): one thread owns LibreHardwareMonitor with what needs rights (CPU, mainboard with SuperIO and EC,
 /// drives, memory modules – through PawnIO), polls every second and publishes an immutable <see cref="ServiceState"/>; the pipe server hands it
-/// to every client (the protocol is read-only). Without PawnIO the CPU keeps only its loads, like the app without rights. The same host runs
-/// under the service control manager (<see cref="SensorWindowsService"/>) and – for development – as a normal process ("--console").
+/// to every client (the protocol is read-only). Without PawnIO the CPU keeps only its loads, like the app without rights. When
+/// LibreHardwareMonitor does not open, the service says so in its state ("error" in hello and values: the app shows it and keeps reading in its
+/// own process) and tries again – after 1, 2, 4 … at most 15 minutes (a half-opened LHM cannot be closed, so it is not retried every minute).
+/// The same host runs under the service control manager (<see cref="SensorWindowsService"/>) and – for development – as a normal process
+/// ("--console").
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class SensorServiceHost
@@ -40,23 +43,43 @@ internal static class SensorServiceHost
         Log.Info("Sensor service stopped");
     }
 
+    /// <summary>Opens LibreHardwareMonitor – again and again until it works or the service stops – and polls it.</summary>
     private static void Poll(ServiceHello hello, Action<ServiceState> publish, CancellationToken cancellationToken)
     {
-        var limited = !hello.PawnIoLoaded;
-        using var reader = new LhmReader(LhmGroups.Service);
-        RawCatalog catalog;
-        try
+        for (var attempt = 1; !cancellationToken.IsCancellationRequested; attempt++)
         {
-            reader.Open();
-            reader.Refresh();
-            catalog = reader.Catalog(limited, new HashSet<string>());
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            Log.Error("The sensor service could not open LibreHardwareMonitor", exception);
+            var reader = new LhmReader(LhmGroups.Service);
+            RawCatalog catalog;
+            try
+            {
+                reader.Open();
+                reader.Refresh();
+                catalog = reader.Catalog(!hello.PawnIoLoaded, new HashSet<string>());
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                reader.Dispose();
+                var delay = RetrySchedule.DelayAfter(attempt);
+                Log.Error($"The sensor service could not open LibreHardwareMonitor (attempt {attempt}, again in {delay.TotalMinutes:0} min)", exception);
+                // the clients learn it: the app says so and keeps its own sensors
+                publish(ServiceState.Starting(hello with { Error = exception.Message }));
+                cancellationToken.WaitHandle.WaitOne(delay);
+                continue;
+            }
+
+            using (reader)
+            {
+                PollOpened(reader, catalog, hello, publish, cancellationToken);
+            }
+
             return;
         }
+    }
 
+    private static void PollOpened(LhmReader reader, RawCatalog catalog, ServiceHello hello, Action<ServiceState> publish, CancellationToken cancellationToken)
+    {
+        var limited = !hello.PawnIoLoaded;
+        var failures = new RepeatedFailures();
         Log.Info($"Sensor service: {catalog.Hardware.Count} hardware, {catalog.Sensors.Count} sensors");
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -74,10 +97,11 @@ internal static class SensorServiceHost
                 }
 
                 publish(new ServiceState(hello, catalog, values, DateTimeOffset.UtcNow));
+                failures.Succeeded("Sensor service poll");
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Log.Warning($"Sensor service poll failed: {exception.GetType().Name}: {exception.Message}");
+                failures.Failed("Sensor service poll", $"{exception.GetType().Name}: {exception.Message}");
             }
 
             var wait = PollInterval - Stopwatch.GetElapsedTime(started);

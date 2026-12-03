@@ -183,6 +183,9 @@
                   <Button x:Name="ServiceUpdateButton" Click="OnServiceUpdateClick">
                     <controls:IconLabel Icon="refresh" Text="Aktualisieren …" />
                   </Button>
+                  <Button x:Name="DriverInstallButton" Click="OnDriverInstallClick">
+                    <controls:IconLabel Icon="shield" Text="PawnIO einrichten …" />
+                  </Button>
                   <Button x:Name="ServiceRemoveButton" Theme="{StaticResource MatButton.Danger}" controls:ActionBar.Separated="True" Click="OnServiceRemoveClick">
                     <controls:IconLabel Icon="trash" Text="Entfernen …" />
                   </Button>

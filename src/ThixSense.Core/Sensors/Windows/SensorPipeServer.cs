@@ -12,12 +12,20 @@ namespace ThixSense.Core.Sensors.Windows;
 /// SYSTEM and Administrators full, Authenticated Users read/write (the protocol is read-only: any local user may read the values) – and with
 /// FirstPipeInstance (when another process already owns the name it is never served under it: retried every 30 s). Several clients, each on its
 /// own task; they only read the immutable <see cref="ServiceState"/> the host publishes, so they never multiply hardware access. A request line
-/// longer than 64 KB or malformed ends that client only.
+/// longer than 64 KB or malformed ends that client only. No account can take the pipe from the others: a client that sends nothing for
+/// <see cref="IdleTimeout"/> (more than the longest polling interval) is ended, up to <see cref="MaxInstances"/> clients are served, and one
+/// account (its SID, known after its first request) holds at most <see cref="ClientsPerAccount"/> of them.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class SensorPipeServer
 {
-    private const int MaxInstances = 8;
+    public const int MaxInstances = 64;
+
+    /// <summary>How long a client may send nothing before it is ended (the app polls at least every 10 s).</summary>
+    public static TimeSpan IdleTimeout { get; internal set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How many clients one account may hold at once (a running ThixSense needs one, a status query a second for a moment).</summary>
+    public static int ClientsPerAccount { get; internal set; } = 8;
 
     /// <summary>
     /// Serves until <paramref name="cancellationToken"/>. <paramref name="creator"/>: the account that gets full rights besides SYSTEM and the
@@ -26,6 +34,7 @@ internal static class SensorPipeServer
     public static async Task RunAsync(string pipeName, Func<ServiceState> state, SecurityIdentifier? creator, CancellationToken cancellationToken)
     {
         var clients = new List<Task>();
+        var accounts = new AccountCounter(ClientsPerAccount);
         var holdsName = false;
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -63,7 +72,7 @@ internal static class SensorPipeServer
             }
 
             clients.RemoveAll(task => task.IsCompleted);
-            clients.Add(Task.Run(() => ServeAsync(pipe, state, cancellationToken), CancellationToken.None));
+            clients.Add(Task.Run(() => ServeAsync(pipe, state, accounts, cancellationToken), CancellationToken.None));
         }
 
         await Task.WhenAll(clients).ConfigureAwait(false);
@@ -85,16 +94,37 @@ internal static class SensorPipeServer
         return security;
     }
 
-    private static async Task ServeAsync(NamedPipeServerStream pipe, Func<ServiceState> state, CancellationToken cancellationToken)
+    private static async Task ServeAsync(NamedPipeServerStream pipe, Func<ServiceState> state, AccountCounter accounts, CancellationToken cancellationToken)
     {
         await using var _ = pipe;
         using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, leaveOpen: true);
         await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+        string? account = null;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var line = await ReadLineAsync(reader, cancellationToken).ConfigureAwait(false);
+                string? line;
+                using (var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                {
+                    // a client that sends nothing for too long ends here (OperationCanceledException below)
+                    idle.CancelAfter(IdleTimeout);
+                    line = await ReadLineAsync(reader, idle.Token).ConfigureAwait(false);
+                }
+
+                if (account is null && line is not null)
+                {
+                    // the account is known once the client wrote (impersonation needs a read); one account too many: this client ends
+                    var client = AccountOf(pipe);
+                    if (!accounts.TryEnter(client))
+                    {
+                        Log.Warning($"The pipe refused another client of {client}: it holds {ClientsPerAccount} already");
+                        return;
+                    }
+
+                    account = client;
+                }
+
                 var (answer, close) = SensorProtocol.Answer(line, state());
                 if (answer is not null)
                 {
@@ -109,7 +139,69 @@ internal static class SensorPipeServer
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
         {
-            // the client left
+            // the client left, or was silent too long
+        }
+        finally
+        {
+            if (account is not null)
+            {
+                accounts.Leave(account);
+            }
+        }
+    }
+
+    /// <summary>The SID of the client's account (impersonated for a moment; "?" when the client allows no impersonation – those share one count).</summary>
+    private static string AccountOf(NamedPipeServerStream pipe)
+    {
+        try
+        {
+            string? sid = null;
+            pipe.RunAsClient(() =>
+            {
+                using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+                sid = identity.User?.Value;
+            });
+            return sid ?? "?";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                                              or InvalidOperationException)
+        {
+            return "?";
+        }
+    }
+
+    /// <summary>How many clients each account holds (thread-safe: the clients run on their own tasks).</summary>
+    private sealed class AccountCounter(int limit)
+    {
+        private readonly Dictionary<string, int> _clients = new(StringComparer.Ordinal);
+
+        public bool TryEnter(string account)
+        {
+            lock (_clients)
+            {
+                var count = _clients.GetValueOrDefault(account);
+                if (count >= limit)
+                {
+                    return false;
+                }
+
+                _clients[account] = count + 1;
+                return true;
+            }
+        }
+
+        public void Leave(string account)
+        {
+            lock (_clients)
+            {
+                if (_clients.TryGetValue(account, out var count) && count > 1)
+                {
+                    _clients[account] = count - 1;
+                    return;
+                }
+
+                _clients.Remove(account);
+            }
         }
     }
 

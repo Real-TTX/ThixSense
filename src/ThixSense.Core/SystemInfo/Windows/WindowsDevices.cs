@@ -19,9 +19,9 @@ internal static class WindowsDevices
     private static readonly Guid BatteryInterface = new("72631e54-78a4-11d0-bcf7-00aa00b7b32a");
 
     /// <summary>
-    /// The graphics adapters that are present and on PCI (not the "Microsoft Remote Display Adapter" of an RDP session, not the basic display):
-    /// name, maker, memory (HardwareInformation.qwMemorySize of the driver key – Win32_VideoController.AdapterRAM stops at 4 GB), driver version
-    /// and date.
+    /// The graphics adapters that are present and real (<see cref="IsPhysicalAdapter"/>: on PCI, or – the GPU of an ARM SoC, Qualcomm Adreno – on
+    /// ACPI; not the "Microsoft Remote Display Adapter" of an RDP session, not the basic render driver): name, maker, memory
+    /// (HardwareInformation.qwMemorySize of the driver key – Win32_VideoController.AdapterRAM stops at 4 GB), driver version and date.
     /// </summary>
     public static IReadOnlyList<GpuSummary> GraphicsAdapters()
     {
@@ -37,7 +37,7 @@ internal static class WindowsDevices
             for (uint index = 0; WindowsNative.EnumDevice(set, index) is { } device; index++)
             {
                 var instance = WindowsNative.DeviceInstanceId(set, device);
-                if (instance is null || !instance.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase))
+                if (!IsPhysicalAdapter(instance))
                 {
                     continue;
                 }
@@ -57,6 +57,13 @@ internal static class WindowsDevices
             WindowsNative.SetupDiDestroyDeviceInfoList(set);
         }
     }
+
+    /// <summary>
+    /// Whether a display adapter is real hardware by its device instance: PCI (graphics cards, the integrated graphics of x86 processors) or ACPI
+    /// (the GPU inside an ARM SoC); not ROOT\ (the basic render driver, virtual adapters) nor SWD\ (the remote display of an RDP session). Pure.
+    /// </summary>
+    internal static bool IsPhysicalAdapter(string? instanceId) =>
+        instanceId is not null && (instanceId.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase) || instanceId.StartsWith(@"ACPI\", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The active screens: name (from the monitor, else "Bildschirm n"), resolution of the source mode, refresh rate.</summary>
     public static IReadOnlyList<DisplaySummary> Displays()

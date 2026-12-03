@@ -41,8 +41,15 @@ internal sealed record RawCatalog(IReadOnlyList<RawHardware> Hardware, IReadOnly
     }
 }
 
-/// <summary>What the roles need to know about this computer: the drive Windows runs from and the adapter of the default route.</summary>
-internal sealed record RoleContext(int? SystemDriveNumber = null, Guid? PrimaryNetworkAdapter = null)
+/// <summary>
+/// What the mapping needs to know about this computer: the drive Windows runs from and the adapter of the default route (for the roles), and the
+/// logical processors by their number (for the names of the per-thread loads; null when unknown).
+/// </summary>
+internal sealed record RoleContext(int? SystemDriveNumber = null, Guid? PrimaryNetworkAdapter = null,
+    IReadOnlyDictionary<int, LogicalProcessor>? Processors = null)
 {
     public static RoleContext None { get; } = new();
 }
+
+/// <summary>A logical processor: its core (1-based, in Windows' order of the cores), its thread on that core (1-based) and how many threads that core has.</summary>
+internal sealed record LogicalProcessor(int Core, int Thread, int ThreadsOfCore);
