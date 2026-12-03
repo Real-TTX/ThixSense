@@ -47,7 +47,8 @@ public sealed class LogsPage : UserControl, ISensePage
             new TableColumn("Computer", new GridLength(2, GridUnitType.Star), row => ComputerCell((LogSession)row)),
             new TableColumn("Beginn", new GridLength(140), row => DataTable.Text(Ui.FormatDateTime(((LogSession)row).Start), muted: true)),
             new TableColumn("Dauer", new GridLength(110), row => DataTable.Text(DurationText((LogSession)row), muted: true), HorizontalAlignment.Right),
-            new TableColumn("Messungen", new GridLength(100), row => DataTable.Text(Ui.FormatCount(((LogSession)row).SampleCount), muted: true), HorizontalAlignment.Right),
+            new TableColumn("Messungen", new GridLength(100), row => DataTable.Text(LogService.Current?.Id == ((LogSession)row).Id ? "–" : Ui.FormatCount(((LogSession)row).SampleCount), muted: true),
+                HorizontalAlignment.Right),
             new TableColumn("Sensoren", new GridLength(84), row => DataTable.Text(Ui.FormatCount(((LogSession)row).Sensors.Count), muted: true), HorizontalAlignment.Right),
         ], "Protokolle")
         {

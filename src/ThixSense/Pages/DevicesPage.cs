@@ -38,7 +38,7 @@ public sealed class DevicesPage : UserControl, ISensePage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Computer", new GridLength(2.4, GridUnitType.Star), row => NameCell((ComputerEntry)row)),
+            new TableColumn("Computer", new GridLength(2.8, GridUnitType.Star), row => NameCell((ComputerEntry)row)),
             new TableColumn("Zuletzt", new GridLength(110), row => DataTable.Text(LastSeen((ComputerEntry)row), muted: true)),
             new TableColumn("Prozessor", new GridLength(1, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.CpuTemperature, SensorRole.CpuLoad)),
             new TableColumn("Grafik", new GridLength(1, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.GpuTemperature, SensorRole.GpuLoad)),
@@ -204,7 +204,7 @@ public sealed class DevicesPage : UserControl, ISensePage
 
     private static Control NameCell(ComputerEntry entry)
     {
-        var detail = string.Join(" · ", new[] { entry.Model, entry.Os }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        var detail = string.Join(" · ", new[] { entry.Os, entry.Model }.Where(part => !string.IsNullOrWhiteSpace(part)));
         const string icon = "monitor";
         var cell = DataTable.TwoLines(entry.Name, detail, icon);
         if (IsThisComputer(entry) && cell.Children[0] is Grid top)

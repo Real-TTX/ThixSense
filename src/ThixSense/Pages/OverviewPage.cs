@@ -35,6 +35,7 @@ public sealed class OverviewPage : UserControl, ISensePage
     private readonly TilePanel _tiles = new() { MinTileWidth = 250, Spacing = 16 };
     private readonly TilePanel _favorites = new() { MinTileWidth = 190, Spacing = 16 };
     private readonly Border _noFavorites;
+    private readonly Button _manage = new Button { Content = "Verwalten", VerticalAlignment = VerticalAlignment.Center }.Themed("MatButton.Link");
     private readonly List<(TileSpec Spec, StatTile Tile, Sparkline Line)> _hardwareTiles = [];
     private readonly List<(SensorInfo Sensor, StatTile Tile, Sparkline Line)> _favoriteTiles = [];
     private long _builtVersion = -1;
@@ -44,8 +45,6 @@ public sealed class OverviewPage : UserControl, ISensePage
     {
         this.Use(BackgroundProperty, "Mat.Surface");
         _subtitle.Themed("MatText.Muted");
-        Message.MaxWidth = 900;
-        Message.HorizontalAlignment = HorizontalAlignment.Left;
         Message.Margin = new Thickness(0, 0, 0, 16);
 
         var toSensors = PageLayout.Button("star", "Favoriten wählen");
@@ -69,7 +68,7 @@ public sealed class OverviewPage : UserControl, ISensePage
             },
         }.Themed("MatCard");
 
-        var manage = new Button { Content = "Verwalten", VerticalAlignment = VerticalAlignment.Center }.Themed("MatButton.Link");
+        var manage = _manage;
         manage.Click += (_, _) => Window?.ShowSensors(onlyFavorites: true);
         var favoritesHeading = new DockPanel { Margin = new Thickness(0, 30, 0, 0), Children = { Docked(manage, Dock.Right), PageLayout.Section("Favoriten") } };
 
@@ -250,6 +249,7 @@ public sealed class OverviewPage : UserControl, ISensePage
 
         _favorites.IsVisible = _favoriteTiles.Count > 0;
         _noFavorites.IsVisible = _favoriteTiles.Count == 0;
+        _manage.IsVisible = _favoriteTiles.Count > 0;
     }
 
     private void UpdateFavorites(SensorSnapshot snapshot)
