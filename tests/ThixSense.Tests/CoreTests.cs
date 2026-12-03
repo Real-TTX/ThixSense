@@ -176,18 +176,19 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(Math.Round(temperatures.Average(), 3), cpu.Average, 3);
         Assert.NotNull(stopped.Samples);
 
-        // the file: UTF-8 with BOM, ";" between the columns, the decimal comma, the header with hardware, sensor and unit
+        // the file: UTF-8 with BOM, ";" between the columns, the decimal comma, the header with hardware, sensor and unit, the UTC time last
         var bytes = File.ReadAllBytes(stopped.FileName);
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
         var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("Zeit;AMD Ryzen 9 7950X – Core (Tctl/Tdie) [°C];NVIDIA GeForce RTX 4080 – GPU-Paket [W];Intel(R) Ethernet Controller I226-V – Download [B/s]", lines[0]);
+        Assert.Equal("Zeit;AMD Ryzen 9 7950X – Core (Tctl/Tdie) [°C];NVIDIA GeForce RTX 4080 – GPU-Paket [W];Intel(R) Ethernet Controller I226-V – Download [B/s];Zeit (UTC)", lines[0]);
         Assert.Equal(11, lines.Length);
         Assert.Contains(",", lines[1].Split(';')[1]);
-        Assert.Equal(4, lines[1].Split(';').Length);
+        Assert.Equal("2026-11-30 13:00:01.000", lines[1].Split(';')[4]);
+        Assert.Equal(5, lines[1].Split(';').Length);
 
         // read back – from the file here, from the samples on another computer
         var samples = LogService.ReadSamples(LogService.Get(stopped.Id)!);
-        Assert.Equal(10, samples.Times.Count);
+        Assert.Equal(Enumerable.Range(1, 10).Select(second => Start.AddSeconds(second)), samples.Times);
         Assert.Equal(temperatures, samples.Series[0].Values.Select(value => Math.Round(value, 3)), new RoundedComparer());
         var elsewhere = LogService.ReadSamples(stopped with { FileName = "" });
         Assert.Equal(samples.Times, elsewhere.Times);

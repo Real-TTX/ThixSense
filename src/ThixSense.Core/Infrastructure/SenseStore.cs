@@ -131,7 +131,7 @@ internal static class SenseStore
                 """);
             command.Parameters.AddWithValue("$id", Key(entity.Id));
             command.Parameters.AddWithValue("$name", NameOf(entity));
-            command.Parameters.AddWithValue("$data", JsonSerializer.Serialize(entity, entity.GetType(), Json));
+            command.Parameters.AddWithValue("$data", Serialize(entity));
             command.Parameters.AddWithValue("$clientUpdate", ToMilliseconds(entity.UpdateDate));
             command.Parameters.AddWithValue("$state", (int)(EntityKinds.IsSynced(kind) ? state : SyncState.LocalOnly));
             command.Parameters.AddWithValue("$now", Now());
@@ -254,6 +254,9 @@ internal static class SenseStore
             SqliteConnection.ClearAllPools();
         }
     }
+
+    /// <summary>The JSON of a record as the store keeps it and the cloud gets it (the data of its sync item).</summary>
+    public static string Serialize(SenseEntity entity) => JsonSerializer.Serialize(entity, entity.GetType(), Json);
 
     /// <summary>The record of a row's JSON (null when it cannot be read).</summary>
     public static SenseEntity? Deserialize(EntityKind kind, string json)

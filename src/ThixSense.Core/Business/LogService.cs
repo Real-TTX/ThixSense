@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using MatCloud.Contract;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
 
@@ -33,24 +34,51 @@ public sealed record LogSamples(IReadOnlyList<DateTimeOffset> Times, IReadOnlyLi
 
 /// <summary>
 /// The logs (<see cref="LogSession"/>, synced in "logs"): <see cref="Start"/> records the chosen sensors at its own interval into a CSV file
-/// (";" between the columns, decimal comma optional, UTF-8 with BOM, header "Zeit" + "&lt;Hardware&gt; – &lt;Sensor&gt; [Unit]", values in the base
-/// unit); <see cref="Stop"/> gives the session its statistics (per sensor minimum, maximum, average), the sample count and – when the packed CSV is
-/// small enough – the samples for the other devices. A file that reaches the size limit of the settings ends the log cleanly. List, change
-/// (name, note), delete, read back (<see cref="ReadSamples"/>, also a log of another computer) and export.
+/// (";" between the columns, decimal comma optional, UTF-8 with BOM, header "Zeit" + "&lt;Hardware&gt; – &lt;Sensor&gt; [Unit]" + "Zeit (UTC)", values in
+/// the base unit); <see cref="Stop"/> gives the session its statistics (per sensor minimum, maximum, average), the sample count and – when the packed CSV
+/// is small enough – the samples for the other devices. A file that reaches the size limit of the settings, or that cannot be written any more,
+/// ends the log cleanly. List, change (name, note), delete, read back (<see cref="ReadSamples"/>, also a log of another computer) and export.
+/// Files are read and written as streams: a log of gigabytes is never one string in memory.
 /// </summary>
 public static class LogService
 {
     public const int MaxNameLength = 100;
     public const int MaxNoteLength = 2000;
 
-    /// <summary>Packed samples up to this size go to the cloud with the log (base64 of the gzip CSV).</summary>
-    public const int MaxSyncedSampleBytes = 1_500_000;
+    /// <summary>
+    /// Packed samples up to this size may go to the cloud with the log (base64 of the gzip CSV). The whole record must fit
+    /// <see cref="SyncContract.MaxDataLength"/> as well – base64 and the escaping of the JSON make the samples about 1.44 times longer – else the
+    /// log goes without them ("nur auf &lt;Computer&gt;").
+    /// </summary>
+    public const int MaxSyncedSampleBytes = 1_300_000;
+
+    /// <summary><see cref="ReadSamples"/> gives at most this many samples: a longer log is thinned evenly (every second, fourth … sample).</summary>
+    public const int MaxReadSamples = 10_000;
+
+    /// <summary>The first column: the local time of the logging computer (with milliseconds).</summary>
+    internal const string TimeColumn = "Zeit";
+
+    /// <summary>The last column: the same moment in UTC (exact across time zones and the change of summer time; older logs have none).</summary>
+    internal const string UtcTimeColumn = "Zeit (UTC)";
+
+    /// <summary>A CSV larger than this never packs small enough for the cloud: it is not even tried.</summary>
+    private const long MaxPackedFileBytes = 32L * 1024 * 1024;
+
+    private const string TimeFormat = "yyyy-MM-dd HH:mm:ss.fff";
+
+    /// <summary>The time formats a CSV may carry: with milliseconds, and without them (logs of older versions).</summary>
+    private static readonly string[] TimeFormats = [TimeFormat, "yyyy-MM-dd HH:mm:ss"];
+
+    private static readonly byte[] ByteOrderMark = [0xEF, 0xBB, 0xBF];
 
     private static readonly object Gate = new();
     private static RunningLog? _running;
 
     /// <summary>Raised when a log starts or stops (any thread): the running log, or null.</summary>
     public static event EventHandler<LogSession?>? RunningChanged;
+
+    /// <summary>Tests: opens the stream a new log writes to (a stream that fails like a full disk); null: the file itself.</summary>
+    internal static Func<string, Stream>? CreateFileForTests { get; set; }
 
     public static bool IsRunning => _running is not null;
 
@@ -81,12 +109,25 @@ public static class LogService
     public static LogSession? Get(Guid id) => SenseStore.Find<LogSession>(id) is { } session ? WithFile(session, SettingsService.Get().LogFiles) : null;
 
     /// <summary>
-    /// Starts a log of the sensors of the current snapshot (policy DisableLogging; one log at a time). The CSV goes into the folder of the settings.
+    /// Starts a log of the sensors of the current snapshot (policy DisableLogging; one log at a time). The CSV goes into the folder of the settings;
+    /// a folder that cannot be written is a <see cref="BusinessException"/> at the field "LogFolder".
     /// </summary>
     public static LogSession Start(LogOptions? options = null)
     {
         AccessPolicy.EnsureLoggingAllowed();
         options ??= new LogOptions();
+        var name = options.Name.Trim();
+        var note = options.Note.Trim();
+        if (name.Length > MaxNameLength)
+        {
+            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(LogSession.Name));
+        }
+
+        if (note.Length > MaxNoteLength)
+        {
+            throw new BusinessException($"Die Notiz ist zu lang (höchstens {MaxNoteLength} Zeichen).", nameof(LogSession.Note));
+        }
+
         var settings = SettingsService.Get().Logging;
         var catalog = SensorHub.Current.Catalog;
         var sensors = (options.SensorKeys.Count > 0
@@ -100,11 +141,6 @@ public static class LogService
 
         var interval = Math.Clamp(options.IntervalMs ?? settings.IntervalMs, SettingsService.MinLogIntervalMs, SettingsService.MaxLogIntervalMs);
         var decimalComma = options.DecimalComma ?? settings.DecimalComma;
-        if (options.Name.Trim().Length > MaxNameLength)
-        {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(LogSession.Name));
-        }
-
         lock (Gate)
         {
             if (_running is not null)
@@ -113,30 +149,36 @@ public static class LogService
             }
 
             var now = AppClock.Stamp();
-            var folder = SettingsService.SensorLogFolder();
-            Directory.CreateDirectory(folder);
-            var path = UniquePath(folder, $"ThixSense_{Clean(AppInfo.MachineName)}_{AppClock.Now:yyyy-MM-dd_HH-mm-ss}");
+            var logged = sensors.Select(sensor => Logged(sensor, catalog)).ToList();
+            var (path, writer) = OpenFile(SettingsService.SensorLogFolder(), $"ThixSense_{Clean(AppInfo.MachineName)}_{AppClock.Now:yyyy-MM-dd_HH-mm-ss}",
+                Header(logged));
             var session = new LogSession
             {
                 CreateDate = now,
                 UpdateDate = now,
-                Name = options.Name.Trim().Length > 0 ? options.Name.Trim() : $"Protokoll {AppClock.Now:dd.MM.yyyy HH:mm}",
-                Note = options.Note.Trim(),
+                Name = name.Length > 0 ? name : $"Protokoll {AppClock.Now:dd.MM.yyyy HH:mm}",
+                Note = note,
                 ComputerId = ComputerService.ThisComputerId,
                 ComputerName = AppInfo.MachineName,
                 Start = now,
                 IntervalMs = interval,
-                Sensors = sensors.Select(sensor => Logged(sensor, catalog, new SensorStats())).ToList(),
+                Sensors = logged,
                 FileName = path,
             };
 
-            var writer = new StreamWriter(path, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            writer.WriteLine(Header(session.Sensors));
-            writer.Flush();
+            try
+            {
+                SenseStore.Save(session);
+                SettingsService.UpdateLogFiles(files => new Dictionary<string, string>(files) { [session.Id.ToString("D")] = path });
+            }
+            catch
+            {
+                CloseQuietly(writer);
+                throw;
+            }
+
             _running = new RunningLog(session, sensors, writer, decimalComma, settings.MaxFileMegabytes * 1024L * 1024);
             SensorHub.Updated += OnSnapshot;
-            SenseStore.Save(session);
-            SettingsService.UpdateLogFiles(files => new Dictionary<string, string>(files) { [session.Id.ToString("D")] = path });
         }
 
         Log.Info($"Log started: {sensors.Count} sensors every {interval} ms");
@@ -146,35 +188,37 @@ public static class LogService
         return Current!;
     }
 
-    /// <summary>Stops the running log: its statistics, sample count and (when small) samples are saved. Returns it, or null when none ran.</summary>
+    /// <summary>
+    /// Stops the running log: its statistics, sample count and (when small) samples are saved. Returns it, or null when none ran. Never throws: a
+    /// file that cannot be closed or a record that cannot be saved is logged (the record is finished at the next start, <see cref="StartWithApp"/>),
+    /// the log ends anyway.
+    /// </summary>
     public static LogSession? Stop()
     {
-        LogSession stopped;
+        RunningLog running;
         lock (Gate)
         {
-            if (_running is not { } running)
+            if (_running is null)
             {
                 return null;
             }
 
-            SensorHub.Updated -= OnSnapshot;
-            running.Writer.Dispose();
+            running = _running;
             _running = null;
-            stopped = running.Session with
-            {
-                End = AppClock.Stamp(),
-                UpdateDate = AppClock.Stamp(),
-                SampleCount = running.SampleCount,
-                Sensors = running.Session.Sensors.Select((sensor, index) => sensor with
-                {
-                    Minimum = Finite(running.Stats[index].Minimum),
-                    Maximum = Finite(running.Stats[index].Maximum),
-                    Average = Finite(running.Stats[index].Average),
-                }).ToList(),
-                Samples = PackForCloud(running.Session.FileName),
-            };
-            SenseStore.Save(stopped);
+            SensorHub.Updated -= OnSnapshot;
         }
+
+        // closing and packing happen outside the lock: the hub's next snapshot never waits for them
+        CloseQuietly(running.Writer);
+        var now = AppClock.Stamp();
+        var stopped = WithSamples(running.Session with
+        {
+            End = now,
+            UpdateDate = now,
+            SampleCount = running.SampleCount,
+            Sensors = WithStatistics(running.Session.Sensors, running.Stats),
+        }, PackFile(running.Session.FileName));
+        SaveQuietly(stopped);
 
         Log.Info($"Log stopped after {stopped.SampleCount} samples");
         DataEvents.Raise(EntityKind.Log, stopped.Id);
@@ -197,7 +241,7 @@ public static class LogService
             throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(LogSession.Name));
         }
 
-        if (note.Length > MaxNoteLength)
+        if (note.Trim().Length > MaxNoteLength)
         {
             throw new BusinessException($"Die Notiz ist zu lang (höchstens {MaxNoteLength} Zeichen).", nameof(LogSession.Note));
         }
@@ -237,11 +281,28 @@ public static class LogService
         SyncService.Kick();
     }
 
-    /// <summary>The samples of a log: from its CSV file on this computer, else from the samples that came with it (empty: neither is there).</summary>
+    /// <summary>
+    /// The samples of a log: from its CSV file on this computer, else from the samples that came with it (empty: neither is there, or they cannot be
+    /// read). At most <see cref="MaxReadSamples"/>: a longer log is thinned evenly. Reads line by line – call it off the UI thread for a large log.
+    /// </summary>
     public static LogSamples ReadSamples(LogSession session)
     {
-        var csv = ReadCsv(session);
-        return csv is null ? LogSamples.Empty : ParseCsv(csv, session);
+        try
+        {
+            using var stream = OpenCsv(session);
+            if (stream is null)
+            {
+                return LogSamples.Empty;
+            }
+
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return ParseCsv(reader, session);
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"The samples of log {session.Id} could not be read: {exception.Message}");
+            return LogSamples.Empty;
+        }
     }
 
     /// <summary>The folder of the logs, made when it is not there yet ("Ordner öffnen").</summary>
@@ -255,7 +316,7 @@ public static class LogService
     /// <summary>Whether the samples of a log can be read on this computer (its file is here, or its samples came with it).</summary>
     public static bool HasSamples(LogSession session) => (session.FileName.Length > 0 && File.Exists(session.FileName)) || session.Samples is not null;
 
-    /// <summary>Writes the CSV of a log to <paramref name="targetPath"/> ("CSV exportieren").</summary>
+    /// <summary>Copies the CSV of a log to <paramref name="targetPath"/> ("CSV exportieren"; UTF-8 with BOM, as a stream).</summary>
     public static void Export(LogSession session, string targetPath)
     {
         if (string.IsNullOrWhiteSpace(targetPath) || !Path.IsPathFullyQualified(targetPath))
@@ -263,10 +324,20 @@ public static class LogService
             throw new BusinessException("Bitte einen vollständigen Dateipfad angeben.", "ExportPath");
         }
 
-        var csv = ReadCsv(session) ?? throw new BusinessException($"Die Werte dieses Protokolls liegen nur auf {session.ComputerName}.");
+        if (session.FileName.Length > 0 && string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(session.FileName), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException("Das ist die Datei des Protokolls selbst – bitte einen anderen Namen wählen.", "ExportPath");
+        }
+
         try
         {
-            File.WriteAllText(targetPath, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            using var source = OpenCsv(session) ?? throw new BusinessException($"Die Werte dieses Protokolls liegen nur auf {session.ComputerName}.");
+            using var target = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            CopyWithByteOrderMark(source, target);
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidDataException)
+        {
+            throw new BusinessException($"Die Werte dieses Protokolls lassen sich nicht lesen: {exception.Message}", "ExportPath");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -275,16 +346,16 @@ public static class LogService
     }
 
     /// <summary>
-    /// At the start of ThixSense: the logs of this computer that never got their end (the app was ended hard) end now; a log starts with the
-    /// first snapshot that has sensors when the setting "beim Start protokollieren" is on.
+    /// At the start of ThixSense: the logs of this computer that never got their end (the app, the computer or the session was ended hard) are
+    /// finished from their file – end, sample count and statistics –; a log starts with the first snapshot that has sensors when the setting
+    /// "beim Start protokollieren" is on.
     /// </summary>
     public static void StartWithApp()
     {
         var thisComputer = ComputerService.ThisComputerId;
         foreach (var open in List(computerId: thisComputer).Where(session => session.IsOpen && session.Id != Current?.Id))
         {
-            var end = open.FileName.Length > 0 && File.Exists(open.FileName) ? new DateTimeOffset(File.GetLastWriteTimeUtc(open.FileName)) : open.Start;
-            SenseStore.Save(open with { End = end, UpdateDate = AppClock.Stamp(), Samples = PackForCloud(open.FileName) });
+            SaveQuietly(Finish(open));
         }
 
         if (!SettingsService.Get().Logging.StartAtLaunch || AccessPolicy.IsLoggingDisabled)
@@ -330,7 +401,7 @@ public static class LogService
         });
     }
 
-    /// <summary>The CSV text of samples (the header and one line per sample): the writer of a running log, sample data and tests.</summary>
+    /// <summary>The CSV text of samples (the header and one line per sample): sample data and tests.</summary>
     internal static string BuildCsv(IReadOnlyList<LoggedSensor> sensors, IEnumerable<(DateTimeOffset Time, IReadOnlyList<double?> Values)> samples, bool decimalComma)
     {
         var text = new StringBuilder(Header(sensors)).Append("\r\n");
@@ -345,13 +416,20 @@ public static class LogService
     /// <summary>The gzip of a CSV as base64 (null: larger than <see cref="MaxSyncedSampleBytes"/>).</summary>
     internal static string? Pack(string csv)
     {
-        using var packed = new MemoryStream();
-        using (var gzip = new GZipStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(csv));
+        return Pack(stream);
+    }
+
+    /// <summary>The session with the packed samples when the whole record fits the cloud's limit for one item, else without samples.</summary>
+    internal static LogSession WithSamples(LogSession session, string? samples)
+    {
+        if (samples is null)
         {
-            gzip.Write(Encoding.UTF8.GetBytes(csv));
+            return session with { Samples = null };
         }
 
-        return packed.Length <= MaxSyncedSampleBytes ? Convert.ToBase64String(packed.ToArray()) : null;
+        var withSamples = session with { Samples = samples };
+        return SenseStore.Serialize(withSamples).Length <= SyncContract.MaxDataLength ? withSamples : session with { Samples = null };
     }
 
     // ---- Writing ----------------------------------------------------------------------------------------------------------
@@ -368,25 +446,29 @@ public static class LogService
 
             running.LastSample = snapshot.Time;
             var values = running.Sensors.Select(sensor => snapshot.ValueOf(sensor.Key)).ToList();
-            for (var index = 0; index < values.Count; index++)
-            {
-                if (values[index] is { } value)
-                {
-                    running.Stats[index] = running.Stats[index].Add(value);
-                }
-            }
-
             try
             {
                 running.Writer.WriteLine(Line(snapshot.Time, values, running.DecimalComma));
                 running.Writer.Flush();
-                running.SampleCount++;
-                stop = running.Writer.BaseStream.Length >= running.MaxBytes;
             }
-            catch (IOException exception)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
             {
                 Log.Warning($"The log could not be written ({exception.Message}): it ends");
                 stop = true;
+            }
+
+            if (!stop)
+            {
+                running.SampleCount++;
+                for (var index = 0; index < values.Count; index++)
+                {
+                    if (values[index] is { } value)
+                    {
+                        running.Stats[index] = running.Stats[index].Add(value);
+                    }
+                }
+
+                stop = running.Writer.BaseStream.Length >= running.MaxBytes;
             }
         }
 
@@ -396,14 +478,44 @@ public static class LogService
         }
     }
 
-    private static string Header(IReadOnlyList<LoggedSensor> sensors) =>
-        string.Join(';', new[] { "Zeit" }.Concat(sensors.Select(sensor =>
-            Escape($"{sensor.Hardware} – {sensor.Name} [{SensorFormat.Unit(sensor.Kind, TemperatureUnit.Celsius)}]"))));
+    /// <summary>Makes the folder, opens a new CSV in it and writes the header; a folder that cannot be written is an error at the field "LogFolder".</summary>
+    private static (string Path, StreamWriter Writer) OpenFile(string folder, string name, string header)
+    {
+        string? path = null;
+        StreamWriter? writer = null;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            path = UniquePath(folder, name);
+            var stream = CreateFileForTests?.Invoke(path) ?? new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            // the same line ends on every system: a log goes from a Mac to a PC and back
+            writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)) { NewLine = "\r\n" };
+            writer.WriteLine(header);
+            writer.Flush();
+            return (path, writer);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            if (writer is not null)
+            {
+                CloseQuietly(writer);
+                DeleteQuietly(path!);
+            }
 
+            throw new BusinessException($"Der Protokollordner {folder} ist nicht beschreibbar: {exception.Message}", "LogFolder");
+        }
+    }
+
+    private static string Header(IReadOnlyList<LoggedSensor> sensors) =>
+        string.Join(';', new[] { TimeColumn }
+            .Concat(sensors.Select(sensor => Escape($"{sensor.Hardware} – {sensor.Name} [{SensorFormat.Unit(sensor.Kind, TemperatureUnit.Celsius)}]")))
+            .Append(UtcTimeColumn));
+
+    /// <summary>One sample: the local time with milliseconds, the values (an empty cell where a sensor gave none), the same moment in UTC.</summary>
     private static string Line(DateTimeOffset time, IReadOnlyList<double?> values, bool decimalComma)
     {
         var culture = decimalComma ? SensorFormat.German : CultureInfo.InvariantCulture;
-        var line = new StringBuilder(time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        var line = new StringBuilder(time.ToLocalTime().ToString(TimeFormat, CultureInfo.InvariantCulture));
         foreach (var value in values)
         {
             line.Append(';');
@@ -413,82 +525,299 @@ public static class LogService
             }
         }
 
-        return line.ToString();
+        return line.Append(';').Append(time.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture)).ToString();
     }
 
     private static string Escape(string text) => text.Contains(';') || text.Contains('"') ? $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : text;
 
     // ---- Reading ----------------------------------------------------------------------------------------------------------
 
-    private static string? ReadCsv(LogSession session)
+    /// <summary>The CSV of a log as a stream: its file on this computer, else its packed samples unpacked (null: neither is there).</summary>
+    private static Stream? OpenCsv(LogSession session)
     {
         if (session.FileName.Length > 0 && File.Exists(session.FileName))
         {
-            using var stream = new FileStream(session.FileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            return reader.ReadToEnd();
+            return new FileStream(session.FileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         }
 
-        if (session.Samples is null)
+        return session.Samples is null ? null : new GZipStream(new MemoryStream(Convert.FromBase64String(session.Samples)), CompressionMode.Decompress);
+    }
+
+    /// <summary>The samples for the chart, line by line; when there are more than <see cref="MaxReadSamples"/>, every second one is dropped (again).</summary>
+    private static LogSamples ParseCsv(TextReader reader, LogSession session)
+    {
+        var times = new List<DateTimeOffset>();
+        var series = session.Sensors.Select(_ => new List<double>()).ToList();
+        var values = new double[series.Count];
+        long index = 0;
+        long stride = 1;
+        foreach (var sample in ReadCsvSamples(reader, session))
+        {
+            if (index++ % stride != 0)
+            {
+                continue;
+            }
+
+            ReadValues(sample.Line, values);
+            times.Add(sample.Time);
+            for (var sensor = 0; sensor < series.Count; sensor++)
+            {
+                series[sensor].Add(values[sensor]);
+            }
+
+            if (times.Count <= MaxReadSamples)
+            {
+                continue;
+            }
+
+            KeepEverySecond(times);
+            series.ForEach(KeepEverySecond);
+            stride *= 2;
+        }
+
+        return new LogSamples(times, session.Sensors.Select((sensor, position) => new LogSeries(sensor, series[position])).ToList());
+    }
+
+    /// <summary>
+    /// The sample lines of a CSV with their time: from the last column "Zeit (UTC)", or – a log of an older version without it – from the local
+    /// time with the offset this computer had at the log's start.
+    /// </summary>
+    private static IEnumerable<CsvSample> ReadCsvSamples(TextReader reader, LogSession session)
+    {
+        if (reader.ReadLine() is not { } header)
+        {
+            yield break;
+        }
+
+        var hasUtc = header.EndsWith(";" + UtcTimeColumn, StringComparison.Ordinal);
+        var offset = session.Start.ToLocalTime().Offset;
+        while (reader.ReadLine() is { } line)
+        {
+            if (TryReadTime(line, hasUtc, offset) is { } time)
+            {
+                yield return new CsvSample(time, line);
+            }
+        }
+    }
+
+    private static DateTimeOffset? TryReadTime(string line, bool hasUtc, TimeSpan offset)
+    {
+        var text = line.AsSpan();
+        var first = text.IndexOf(';');
+        var localCell = first < 0 ? text : text[..first];
+        if (!DateTime.TryParseExact(localCell, TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            return null;
+        }
+
+        var last = text.LastIndexOf(';');
+        if (!hasUtc || last <= first)
+        {
+            return new DateTimeOffset(local, offset);
+        }
+
+        return DateTime.TryParseExact(text[(last + 1)..], TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var utc)
+            ? new DateTimeOffset(utc, TimeSpan.Zero)
+            : new DateTimeOffset(local, offset);
+    }
+
+    /// <summary>The values of one sample line – the cells after the time (NaN for an empty or unreadable cell).</summary>
+    private static void ReadValues(ReadOnlySpan<char> line, Span<double> values)
+    {
+        values.Fill(double.NaN);
+        for (var column = 0; column <= values.Length; column++)
+        {
+            var end = line.IndexOf(';');
+            if (column > 0)
+            {
+                values[column - 1] = ParseNumber(end < 0 ? line : line[..end]);
+            }
+
+            if (end < 0)
+            {
+                return;
+            }
+
+            line = line[(end + 1)..];
+        }
+    }
+
+    /// <summary>"65,3" (decimal comma) or "65.3"; the values are written without thousands separators.</summary>
+    private static double ParseNumber(ReadOnlySpan<char> text)
+    {
+        var culture = text.Contains(',') ? SensorFormat.German : CultureInfo.InvariantCulture;
+        return double.TryParse(text, NumberStyles.Float, culture, out var value) ? value : double.NaN;
+    }
+
+    private static void KeepEverySecond<T>(List<T> list)
+    {
+        var kept = (list.Count + 1) / 2;
+        for (var index = 1; index < kept; index++)
+        {
+            list[index] = list[2 * index];
+        }
+
+        list.RemoveRange(kept, list.Count - kept);
+    }
+
+    /// <summary>Copies a CSV and makes sure the copy starts with the UTF-8 byte order mark (packed samples may come without it).</summary>
+    private static void CopyWithByteOrderMark(Stream source, Stream target)
+    {
+        var start = new byte[ByteOrderMark.Length];
+        var read = source.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+        target.Write(ByteOrderMark);
+        if (!start.AsSpan(0, read).SequenceEqual(ByteOrderMark))
+        {
+            target.Write(start, 0, read);
+        }
+
+        source.CopyTo(target);
+    }
+
+    // ---- Finishing ----------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A log that never got its end: end (its last sample, else when its file was last written, else its start), sample count and statistics from
+    /// its file, and its samples for the cloud.
+    /// </summary>
+    private static LogSession Finish(LogSession open)
+    {
+        var stats = new SensorStats[open.Sensors.Count];
+        var values = new double[stats.Length];
+        long count = 0;
+        DateTimeOffset? last = null;
+        try
+        {
+            using var stream = open.FileName.Length > 0 && File.Exists(open.FileName)
+                ? new FileStream(open.FileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
+                : null;
+            if (stream is not null)
+            {
+                using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                foreach (var sample in ReadCsvSamples(reader, open))
+                {
+                    ReadValues(sample.Line, values);
+                    for (var index = 0; index < stats.Length; index++)
+                    {
+                        if (double.IsFinite(values[index]))
+                        {
+                            stats[index] = stats[index].Add(values[index]);
+                        }
+                    }
+
+                    count++;
+                    last = sample.Time;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"The file of the open log {open.Id} could not be read: {exception.Message}");
+        }
+
+        var end = last ?? (open.FileName.Length > 0 && File.Exists(open.FileName) ? new DateTimeOffset(File.GetLastWriteTimeUtc(open.FileName)) : open.Start);
+        Log.Info($"The open log {open.Id} ends with {count} samples (ThixSense was ended without stopping it)");
+        return WithSamples(open with
+        {
+            End = end,
+            UpdateDate = AppClock.Stamp(),
+            SampleCount = count,
+            Sensors = WithStatistics(open.Sensors, stats),
+        }, PackFile(open.FileName));
+    }
+
+    private static IReadOnlyList<LoggedSensor> WithStatistics(IReadOnlyList<LoggedSensor> sensors, IReadOnlyList<SensorStats> stats) =>
+        sensors.Select((sensor, index) => sensor with
+        {
+            Minimum = Finite(stats[index].Minimum),
+            Maximum = Finite(stats[index].Maximum),
+            Average = Finite(stats[index].Average),
+        }).ToList();
+
+    // ---- Plumbing ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>The CSV file packed for the cloud (null: not there, too large, or not readable). Streams and stops as soon as it is too large.</summary>
+    private static string? PackFile(string fileName)
+    {
+        if (fileName.Length == 0 || !File.Exists(fileName))
         {
             return null;
         }
 
         try
         {
-            using var packed = new MemoryStream(Convert.FromBase64String(session.Samples));
-            using var gzip = new GZipStream(packed, CompressionMode.Decompress);
-            using var reader = new StreamReader(gzip, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            return reader.ReadToEnd();
+            using var stream = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return stream.Length > MaxPackedFileBytes ? null : Pack(stream);
         }
-        catch (Exception exception) when (exception is FormatException or InvalidDataException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Log.Warning($"The samples of log {session.Id} could not be read: {exception.Message}");
+            Log.Warning($"The log {Path.GetFileName(fileName)} could not be packed: {exception.Message}");
             return null;
         }
     }
 
-    private static LogSamples ParseCsv(string csv, LogSession session)
+    /// <summary>The gzip of a stream as base64; null as soon as the packed bytes pass <see cref="MaxSyncedSampleBytes"/>.</summary>
+    private static string? Pack(Stream csv)
     {
-        var lines = csv.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).Skip(1);
-        var times = new List<DateTimeOffset>();
-        var series = session.Sensors.Select(_ => new List<double>()).ToList();
-        foreach (var line in lines)
+        using var packed = new MemoryStream();
+        using (var gzip = new GZipStream(packed, CompressionLevel.Optimal, leaveOpen: true))
         {
-            var cells = line.Split(';');
-            if (!DateTime.TryParseExact(cells[0], "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            var buffer = new byte[81_920];
+            int read;
+            while ((read = csv.Read(buffer)) > 0)
             {
-                continue;
-            }
-
-            times.Add(new DateTimeOffset(time, session.Start.ToLocalTime().Offset));
-            for (var index = 0; index < series.Count; index++)
-            {
-                var cell = index + 1 < cells.Length ? cells[index + 1].Replace(',', '.') : "";
-                series[index].Add(double.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : double.NaN);
+                gzip.Write(buffer, 0, read);
+                if (packed.Length > MaxSyncedSampleBytes)
+                {
+                    return null;
+                }
             }
         }
 
-        return new LogSamples(times, session.Sensors.Select((sensor, index) => new LogSeries(sensor, series[index])).ToList());
+        return packed.Length <= MaxSyncedSampleBytes ? Convert.ToBase64String(packed.GetBuffer(), 0, (int)packed.Length) : null;
     }
 
-    // ---- Plumbing ---------------------------------------------------------------------------------------------------------
-
-    private static string? PackForCloud(string fileName)
+    private static void CloseQuietly(StreamWriter writer)
     {
-        if (fileName.Length == 0 || !File.Exists(fileName) || new FileInfo(fileName).Length > 64L * 1024 * 1024)
+        try
         {
-            return null;
+            writer.Dispose();
         }
-
-        using var stream = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return Pack(reader.ReadToEnd());
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            // a full disk or a folder that is gone: the bytes still buffered are lost, the file keeps what was written
+            Log.Warning($"The log file could not be closed cleanly: {exception.Message}");
+        }
     }
 
-    private static LoggedSensor Logged(SensorInfo sensor, SensorCatalog catalog, SensorStats stats) =>
-        new(sensor.Key, SensorPreferenceService.DisplayName(sensor), catalog.FindHardware(sensor.HardwareKey)?.Name ?? "", sensor.Kind,
-            Finite(stats.Minimum), Finite(stats.Maximum), Finite(stats.Average));
+    /// <summary>Saves a finished log; when even that fails (a full disk) it stays open in the store and <see cref="StartWithApp"/> finishes it.</summary>
+    private static void SaveQuietly(LogSession session)
+    {
+        try
+        {
+            SenseStore.Save(session);
+        }
+        catch (Exception exception) when (exception is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"The log {session.Id} could not be saved: {exception.Message}");
+        }
+    }
+
+    private static void DeleteQuietly(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"The empty log file {Path.GetFileName(path)} could not be removed: {exception.Message}");
+        }
+    }
+
+    private static LoggedSensor Logged(SensorInfo sensor, SensorCatalog catalog) =>
+        new(sensor.Key, SensorPreferenceService.DisplayName(sensor), catalog.FindHardware(sensor.HardwareKey)?.Name ?? "", sensor.Kind, 0, 0, 0);
 
     private static LogSession WithFile(LogSession session, IReadOnlyDictionary<string, string> files) =>
         files.TryGetValue(session.Id.ToString("D"), out var path) ? session with { FileName = path } : session;
@@ -511,6 +840,9 @@ public static class LogService
 
         return path;
     }
+
+    /// <summary>One sample line of a log's CSV with its time.</summary>
+    private readonly record struct CsvSample(DateTimeOffset Time, string Line);
 
     /// <summary>The log being written: its session, the sensors, the open file and the statistics so far.</summary>
     private sealed class RunningLog(LogSession session, IReadOnlyList<SensorInfo> sensors, StreamWriter writer, bool decimalComma, long maxBytes)
