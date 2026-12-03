@@ -452,8 +452,14 @@ public sealed class SensorTests : IDisposable
     [InlineData(SensorKind.Data, 2048, "2,00 TB")]
     [InlineData(SensorKind.SmallData, 9600, "9.600 MB")]
     [InlineData(SensorKind.Current, 1.5, "1,50 A")]
-    [InlineData(SensorKind.Factor, 212, "212 ×")]
+    [InlineData(SensorKind.Factor, 1.02, "1,02 ×")]
+    [InlineData(SensorKind.Factor, 12.5, "12,5 ×")]
+    [InlineData(SensorKind.Factor, 212, "212")]
+    [InlineData(SensorKind.Factor, 145_192, "145.192")]
     [InlineData(SensorKind.TimeSpan, 7500, "2 Std. 5 Min.")]
+    [InlineData(SensorKind.TimeSpan, 359_940, "99 Std. 59 Min.")]
+    [InlineData(SensorKind.TimeSpan, 12_648 * 3600d, "12.648 Std.")]
+    [InlineData(SensorKind.TimeSpan, double.PositiveInfinity, "–")]
     [InlineData(SensorKind.Temperature, double.NaN, "–")]
     public void Values_read_in_german_with_their_unit(SensorKind kind, double value, string expected) =>
         Assert.Equal(expected, SensorFormat.Value(kind, value, TemperatureUnit.Celsius));
