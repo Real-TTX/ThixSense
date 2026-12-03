@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using MatDesktop;
 using ThixSense.Core.Business;
+using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
 
 namespace ThixSense.Controls;
@@ -40,10 +41,14 @@ public sealed class SummaryView : UserControl
     /// <summary>The headers of the tabs shown.</summary>
     public IReadOnlyList<string> TabNames => _tabs.Items.OfType<TabItem>().Select(tab => tab.Header as string ?? "").ToList();
 
-    /// <summary>Shows a summary (the tab chosen before stays chosen when it is still there).</summary>
-    public void Show(SystemSummary summary)
+    /// <summary>
+    /// Shows a summary (the tab chosen before stays chosen when it is still there): this computer's with the uptime of now; another computer's
+    /// (<paramref name="sharedAt"/>: when it shared it) with its uptime at that moment, marked "Stand …".
+    /// </summary>
+    public void Show(SystemSummary summary, DateTimeOffset? sharedAt = null)
     {
         var chosen = (_tabs.SelectedItem as TabItem)?.Header as string;
+        var uptime = UptimeText(summary.Os, sharedAt);
         var tabs = new List<TabItem>();
 
         // a tab: its first card across the width (the facts of the whole), the cards of its parts (modules, drives …) as tiles beside each other
@@ -69,14 +74,14 @@ public sealed class SummaryView : UserControl
             tabs.Add(PageLayout.Tab(header, width));
         }
 
-        Add(OverviewTab, Card(null, null, Overview(summary)));
+        Add(OverviewTab, Card(null, null, Overview(summary, uptime)));
         Add(CpuTab, summary.Cpu is { } cpu ? Card(null, null, Cpu(cpu)) : []);
         Add(GraphicsTab, [], [.. summary.Gpus.SelectMany(gpu => Card(gpu.Name, "monitor", Gpu(gpu))), .. Displays(summary)]);
         Add(MemoryTab, summary.Memory is { } memory ? Card(null, null, MemoryFacts(memory)) : [], summary.Memory is { } modules ? MemoryModules(modules) : []);
         Add(BoardTab, summary.Motherboard is { } board ? Card(null, null, Board(board)) : []);
         Add(DrivesTab, [], summary.Drives.SelectMany(drive => Card(drive.Model, "hard-drive", Drive(drive))).ToList());
         Add(NetworkTab, [], summary.NetworkAdapters.SelectMany(adapter => Card(adapter.Name, "network", Adapter(adapter))).ToList());
-        Add(OsTab, summary.Os is { } os ? Card(null, null, Os(os)) : []);
+        Add(OsTab, summary.Os is { } os ? Card(null, null, Os(os, uptime)) : []);
         Add(BatteryTab, summary.Battery is { } battery ? Card(null, null, Battery(battery)) : []);
 
         _tabs.ItemsSource = tabs;
@@ -96,7 +101,7 @@ public sealed class SummaryView : UserControl
 
     // ---- The facts ----------------------------------------------------------------------------------------------------------
 
-    private static List<MatFact> Overview(SystemSummary summary)
+    private static List<MatFact> Overview(SystemSummary summary, string? uptime)
     {
         var facts = new List<MatFact>();
         Add(facts, "Computer", summary.Computer?.Name);
@@ -109,7 +114,7 @@ public sealed class SummaryView : UserControl
         Add(facts, "Laufwerke", summary.Drives.Count > 0 ? string.Join(", ", summary.Drives.Select(drive => $"{drive.Model} ({Ui.FormatSize(drive.SizeBytes)})")) : null);
         Add(facts, "Bildschirme", summary.Displays.Count > 0 ? string.Join(", ", summary.Displays.Select(DisplayText)) : null);
         Add(facts, "Akku", summary.Battery is { HealthPercent: { } health } ? $"{health.ToString("0", German)} % der ursprünglichen Kapazität" : summary.Battery is not null ? "vorhanden" : null);
-        Add(facts, "Läuft seit", summary.Os?.Uptime is { } uptime ? Uptime(uptime) : null);
+        Add(facts, "Läuft seit", uptime);
         return facts;
     }
 
@@ -213,7 +218,7 @@ public sealed class SummaryView : UserControl
         return facts;
     }
 
-    private static List<MatFact> Os(OsSummary os)
+    private static List<MatFact> Os(OsSummary os, string? uptime)
     {
         var facts = new List<MatFact>();
         Add(facts, "Name", os.Name);
@@ -221,7 +226,7 @@ public sealed class SummaryView : UserControl
         Add(facts, "Build", os.Build, mono: true);
         Add(facts, "Architektur", os.Architecture);
         Add(facts, "Installiert am", os.InstallDate?.ToLocalTime().ToString("dd.MM.yyyy", German));
-        Add(facts, "Läuft seit", os.Uptime is { } uptime ? Uptime(uptime) : null);
+        Add(facts, "Läuft seit", uptime);
         return facts;
     }
 
@@ -294,8 +299,22 @@ public sealed class SummaryView : UserControl
         Join(" · ", display.Width is { } width && display.Height is { } height ? $"{width} × {height}" : null,
             display.RefreshHz is { } hz ? $"{hz.ToString("0", German)} Hz" : null) ?? "–";
 
-    /// <summary>"3 Tage, 4 Std." / "2 Std. 5 Min.".</summary>
+    /// <summary>After "Läuft seit" (dative): "1 Tag, 4 Std.", "3 Tagen, 4 Std.", "2 Std. 5 Min.".</summary>
     public static string Uptime(TimeSpan uptime) => uptime.TotalDays >= 1
-        ? $"{(int)uptime.TotalDays} {((int)uptime.TotalDays == 1 ? "Tag" : "Tage")}, {uptime.Hours} Std."
+        ? $"{(int)uptime.TotalDays} {((int)uptime.TotalDays == 1 ? "Tag" : "Tagen")}, {uptime.Hours} Std."
         : SensorFormat.Duration(uptime.TotalSeconds);
+
+    /// <summary>
+    /// "Läuft seit": this computer's uptime of now (from its boot time); another computer's at the moment it shared its summary, with that moment
+    /// ("3 Tagen, 4 Std. (Stand 14:28)") – it may have been switched off since.
+    /// </summary>
+    private static string? UptimeText(OsSummary? os, DateTimeOffset? sharedAt)
+    {
+        if (os?.UptimeAt(sharedAt ?? AppClock.UtcNow) is not { } uptime)
+        {
+            return null;
+        }
+
+        return sharedAt is { } moment ? $"{Uptime(uptime)} (Stand {Ui.FormatTime(moment)})" : Uptime(uptime);
+    }
 }

@@ -29,7 +29,7 @@ ThixSense and ThixSense.Tests). Marked *in work*: the signature is final, the im
 
 ### SystemSummary.cs (every part optional, nothing identifying: no serial, no MAC, no path)
 - `record SystemSummary { Os, Computer, Cpu, Gpus, Memory, Motherboard, Drives, Displays, NetworkAdapters, Battery }` – `SystemSummary.Empty`.
-- `record OsSummary(Name, Version?, Build?, Architecture?, InstallDate?, Uptime?)`.
+- `record OsSummary(Name, Version?, Build?, Architecture?, InstallDate?, Uptime?)` – `Uptime` = how long the system ran when the summary was read (or shared); init `BootTime?` (UTC; SystemInfoService sets it from the uptime the reader saw); `UptimeAt(moment)` – from BootTime when known, else Uptime.
 - `record ComputerSummary(Name, Model?, Manufacturer?)`.
 - `record CpuSummary { Name, Vendor, Cores, Threads, PerformanceCores, EfficiencyCores, Packages, BaseClockMhz, MaxClockMhz, L1CacheKb, L2CacheKb, L3CacheKb, Socket, Features }`.
 - `record GpuSummary(Name, Vendor?, MemoryBytes?, DriverVersion?, DriverDate?)`.
@@ -198,10 +198,15 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `ResetForTests()` *(tests)*.
 
 ### SystemInfoService
-- `Get()` – the SystemSummary (cached; a fixed one when set). Windows: `WindowsSystemInfo.Read()` – without administrator rights and without WMI (registry, GetLogicalProcessorInformationEx, SMBIOS through LHM, SetupAPI + the drivers' keys for graphics memory, drive IOCTLs, QueryDisplayConfig, GetIfTable2, the battery IOCTL; each part on its own, nothing identifying). *In work*: sysctl + system_profiler (macOS); there today OS, computer name, processor name, threads, memory.
-- `Refresh()` – reads again.
+- `Get()` – the SystemSummary (cached; a fixed one when set); the first call reads and blocks for as long as the reader takes (never on the UI thread before the summary is there). Windows: `WindowsSystemInfo.Read()` – without administrator rights and without WMI (registry, GetLogicalProcessorInformationEx, SMBIOS through LHM, SetupAPI + the drivers' keys for graphics memory, drive IOCTLs, QueryDisplayConfig, GetIfTable2, the battery IOCTL; each part on its own, nothing identifying). macOS: `MacSystemInfo.Read()` (seconds: system_profiler).
+- `TryGet()` – never waits (the UI thread): the summary when it is there, else null – and the read starts in the background (`Changed` follows).
+- `GetAsync()` – the summary, read in the background when not there yet (the app's start reads it this way, before the window).
+- `event Changed(SystemSummary)` – the summary was read (first time or again) or set (`UseSummary`); on the reading thread.
+- Every summary handed out carries the uptime of now: the read stores `Os.BootTime` (now − the uptime the reader saw), `Get`/`TryGet` compute `Os.Uptime` from it.
+- `Refresh()` – reads again; until the new summary is there, `Get`/`TryGet` return the one before (they never wait for it).
 - `Report(summary)` – German plain-text report ("Bericht kopieren / speichern").
-- `UseSummary(summary?)` – a fixed summary (demo, tests, snapshots); null = read the system.
+- `UseSummary(summary?)` – a fixed summary (demo, tests, snapshots); null = read the system (a read that began before is not kept).
+- `ReaderForTests` *(tests)* – a reader instead of the platform's.
 
 ### SensorServiceManager (Windows)
 - `enum SensorServiceState` – NotSupported, NotInstalled, Stopped, Running, Outdated (another protocol: not used, "bitte aktualisieren").

@@ -114,10 +114,13 @@ public partial class App : Application
         ApplyTheme(SettingsService.Get().Theme);
         SettingsService.Changed += (_, settings) => Ui.Post(() => ApplyTheme(settings.Theme));
 
+        // The sensors (and the demo's summary) before the window; what the computer is made of is read in the background – the pages show it when
+        // it is there (system_profiler takes seconds on a Mac).
+        StartSensors(args);
+        _ = SystemInfoService.GetAsync();
         _mainWindow = new MainWindow();
         _trayIcon = new TrayIcon(this);
 
-        StartSensors(args);
         SyncService.Start();
         ComputerService.Start();
         _ = ConnectFromLauncherAsync();
@@ -187,7 +190,8 @@ public partial class App : Application
 
     /// <summary>
     /// The sensor hub with the source of this computer – or the demo computer ("--demo", THIXSENSE_DEMO=1: its sensors and its system summary).
-    /// Logs left open by a hard end get their end; a log starts with the app when the setting says so.
+    /// Logs left open by a hard end get their end (their files are read and packed: in the background); a log starts with the app when the setting
+    /// says so.
     /// </summary>
     private static void StartSensors(string[] args)
     {
@@ -198,7 +202,7 @@ public partial class App : Application
         }
 
         SensorHub.Start(source);
-        LogService.StartWithApp();
+        Ui.RunInBackground("Closing the logs of the last run", LogService.StartWithApp);
     }
 
     /// <summary>An alert fired (TRAY-04): a notification when the rule and the setting want one; a click opens the alerts.</summary>

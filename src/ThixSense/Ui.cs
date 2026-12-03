@@ -36,6 +36,19 @@ internal static class Ui
     /// <summary>Runs the action on the UI thread (events of the business layer come from any thread).</summary>
     public static void Post(Action action) => Dispatcher.UIThread.Post(action);
 
+    /// <summary>Runs work that reads or writes files off the UI thread, nobody waiting for it; what goes wrong is logged (<paramref name="what"/>).</summary>
+    public static void RunInBackground(string what, Action work) => _ = Task.Run(() =>
+    {
+        try
+        {
+            work();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Log.Error($"{what} failed", exception);
+        }
+    });
+
     /// <summary>The window that hosts a control (null while it is not shown).</summary>
     public static Window? WindowOf(Control control) => TopLevel.GetTopLevel(control) as Window;
 
