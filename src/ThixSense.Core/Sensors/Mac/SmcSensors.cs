@@ -20,7 +20,8 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
 
     private readonly Dictionary<string, double> _lastValues = new(StringComparer.Ordinal);
     private AppleSmc? _smc;
-    private List<string>? _keys;
+    private List<SmcKeyDescription>? _kept;
+    private Dictionary<string, double> _discoveryReadings = new(StringComparer.Ordinal);
     private List<SmcKeyDescription> _sensors = [];
     private List<string> _cpuCores = [];
     private List<string> _gpuSensors = [];
@@ -46,7 +47,9 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
             return;
         }
 
-        var readings = ReadCandidates();
+        // the SMC's keys do not change while running: a new discovery (a disk plugged in) reuses the keys kept the first time
+        _kept ??= ReadCandidates();
+        _sensors = _kept;
         foreach (var description in _sensors)
         {
             var coreKind = catalog.IsAppleSilicon ? description.CoreKind : null;
@@ -56,7 +59,7 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
 
         AddAggregates(catalog);
         AddFans(catalog);
-        catalog.SystemPowerKey ??= MacSensorRoles.SystemPowerKey(readings, catalog.HasBattery);
+        catalog.SystemPowerKey ??= MacSensorRoles.SystemPowerKey(_discoveryReadings, catalog.HasBattery);
     }
 
     public void Poll(MacTick tick)
@@ -67,7 +70,7 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
         }
 
         var started = Stopwatch.GetTimestamp();
-        var skipUnknown = _readUnknownKeysSlowly && _tickCount++ % SlowKeyEvery != 0;
+        var skipUnknown = _readUnknownKeysSlowly && _tickCount % SlowKeyEvery != 0;
         foreach (var description in _sensors)
         {
             var key = $"smc/{description.Key}";
@@ -103,35 +106,38 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
         _ => SensorKind.Temperature,
     };
 
-    /// <summary>Reads every key that describes a sensor once and keeps the plausible ones (the readings of the kept keys by key).</summary>
-    private Dictionary<string, double> ReadCandidates()
+    /// <summary>
+    /// Enumerates every key (one call each), reads every key that describes a sensor once and keeps the plausible ones in the order of their
+    /// group and name; their readings go to <see cref="_discoveryReadings"/> (the choice of the system power).
+    /// </summary>
+    private List<SmcKeyDescription> ReadCandidates()
     {
         var started = Stopwatch.GetTimestamp();
-        var enumerated = _keys is null;
-        _keys ??= _smc!.AllKeys();
-        var readings = new Dictionary<string, double>(StringComparer.Ordinal);
+        var keys = _smc!.AllKeys();
         var kept = new List<SmcKeyDescription>();
-        foreach (var key in _keys)
+        _discoveryReadings = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var key in keys)
         {
             if (SmcKeyCatalog.Describe(key, platform.Family) is not { } description)
             {
                 continue;
             }
 
-            var value = _smc!.ReadNumber(key);
+            var value = _smc.ReadNumber(key);
             if (!SmcKeyCatalog.IsKeptAtDiscovery(description, value))
             {
                 continue;
             }
 
             kept.Add(description);
-            readings[key] = value!.Value;
+            _discoveryReadings[key] = value!.Value;
         }
 
-        _sensors = [.. kept.OrderBy(item => item.Group).ThenBy(item => item.CoreKind ?? ' ').ThenBy(item => item.Name, Comparer<string>.Create(MacCatalogBuilder.NaturalCompare))];
+        var naturally = Comparer<string>.Create(MacCatalogBuilder.NaturalCompare);
+        var ordered = kept.OrderBy(item => item.Group).ThenBy(item => item.CoreKind ?? ' ').ThenBy(item => item.Name, naturally).ToList();
         var milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        Log.Info($"macOS sensors: SMC with {_keys.Count} keys{(enumerated ? " (enumerated now)" : "")}, {_sensors.Count} kept, discovery {milliseconds:0} ms");
-        return readings;
+        Log.Info($"macOS sensors: SMC with {keys.Count} keys, {ordered.Count} kept, enumerated and read in {milliseconds:0} ms");
+        return ordered;
     }
 
     /// <summary>Apple Silicon: the computed CPU and GPU temperatures over the core sensors (unknown chips: the generic Tp/Te CPU keys).</summary>
@@ -219,6 +225,11 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
 
     private void WatchCost(double milliseconds)
     {
+        if (_tickCount++ == 1)
+        {
+            Log.Info($"macOS sensors: one SMC tick ({_sensors.Count} keys, {_fanCount} fans) took {milliseconds:0.0} ms");
+        }
+
         if (_readUnknownKeysSlowly || milliseconds <= SlowTickMilliseconds || _sensors.TrueForAll(item => item.IsKnown))
         {
             return;
