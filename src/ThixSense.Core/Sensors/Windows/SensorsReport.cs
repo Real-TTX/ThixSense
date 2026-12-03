@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
@@ -10,7 +11,8 @@ namespace ThixSense.Core.Sensors;
 /// <summary>
 /// "ThixSense.exe --sensors-report &lt;file&gt;" (no window): the platform source of this computer – its status, the catalog with roles and the
 /// values after two polls a second apart, how long discovery and a poll took – followed by the system report. For the owner on his computers (also
-/// the Mac: it reads whatever <see cref="SensorSources.Create"/> gives there) and for checking a published, trimmed program.
+/// the Mac: it reads whatever <see cref="SensorSources.Create"/> gives there) and for checking a published, trimmed program. The summary follows
+/// as text and as JSON (everything it holds).
 /// "--service-pid &lt;id&gt;" (Windows, development) trusts the pipe of that process – the console host of "--sensor-service --console".
 /// </summary>
 public static class SensorsReport
@@ -46,7 +48,9 @@ public static class SensorsReport
 
         try
         {
-            text += Environment.NewLine + SystemInfoService.Report(SystemInfoService.Get());
+            var summary = SystemInfoService.Get();
+            text += Environment.NewLine + SystemInfoService.Report(summary) + Environment.NewLine + "Zusammenfassung (JSON):" + Environment.NewLine
+                    + JsonSerializer.Serialize(summary, new JsonSerializerOptions(SenseStore.Json) { WriteIndented = true }) + Environment.NewLine;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
