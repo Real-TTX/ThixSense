@@ -77,6 +77,10 @@ internal static class PhysicalDrives
         return new DriveIdentity(number, model, busType, seekPenalty, size);
     }
 
+    /// <summary>Model and bus type from the descriptor (the driver answers from what it knows – no command reaches the disk); null when refused.</summary>
+    public static (string Model, int BusType)? Descriptor(SafeFileHandle handle) =>
+        QueryProperty(handle, 0, 1024) is { } descriptor ? ParseDescriptor(descriptor) : null;
+
     public static DriveTemperatures? Temperatures(SafeFileHandle handle) => QueryProperty(handle, 52, 1024) is { } data ? ParseTemperatures(data) : null;
 
     /// <summary>The NVMe health log (log page 2) through StorageDeviceProtocolSpecificProperty; null for other drives.</summary>

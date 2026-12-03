@@ -40,6 +40,13 @@ internal static unsafe partial class WindowsNative
         }
     }
 
+    [LibraryImport("kernel32.dll", EntryPoint = "GetDevicePowerState", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetDevicePowerStateNative(SafeFileHandle device, [MarshalAs(UnmanagedType.Bool)] out bool isOn);
+
+    /// <summary>Whether Windows has the device powered up (a disk spun down by the power plan: false); null when it does not say.</summary>
+    public static bool? DevicePowerState(SafeFileHandle device) => GetDevicePowerStateNative(device, out var isOn) ? isOn : null;
+
     /// <summary>An IOCTL whose input and output share one buffer (the NVMe log query).</summary>
     public static bool ControlInPlace(SafeFileHandle handle, uint code, byte[] buffer)
     {

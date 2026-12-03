@@ -28,8 +28,10 @@ internal sealed record LhmGroups(bool Cpu, bool Gpu, bool Memory, bool Motherboa
 /// reading and Close (the hub's thread in the app, the poll thread in the service); its HardwareAdded/Removed come from foreign threads and only
 /// set a flag. ValuesTimeWindow is zero on every sensor (LHM would keep a day of values per sensor). Each hardware is updated on its own in
 /// try/catch at its cadence – drives and battery every 5 s, mainboard and memory every 2 s, the rest every poll – so a broken device never stops
-/// the others. Sensors that give nothing are left out: without rights LHM's CPU temperatures, clocks, power and voltages are 0, empty or the
-/// fake 1.55 V (<see cref="SensorMapping.ShowSensor"/>).
+/// the others (its failures are logged throttled: <see cref="RepeatedFailures"/>). A hard disk is updated only when <see cref="HardDiskGuard"/>
+/// allows it (SMART wakes a disk in standby). Sensors that give nothing are left out: without rights LHM's CPU temperatures, clocks, power and
+/// voltages are 0, empty or the fake 1.55 V (<see cref="SensorMapping.ShowSensor"/>). The battery's power and current come signed (LHM renames
+/// them "Charge …" / "Discharge …" at every update and gives the amount): positive while charging, negative while discharging.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class LhmReader : IDisposable
@@ -41,6 +43,9 @@ internal sealed class LhmReader : IDisposable
     private readonly HashSet<string> _hadValue = [];
     private readonly Dictionary<string, (ISensor Sensor, RawSensor Raw)> _shown = [];
     private readonly Dictionary<string, (ISensor Sensor, RawSensor Raw)> _withoutValue = [];
+    private readonly HashSet<string> _signedKeys = [];
+    private readonly RepeatedFailures _failures = new();
+    private readonly HardDiskGuard _hardDisks = new();
     private List<IHardware> _walked = [];
     private volatile bool _hardwareChanged;
     private long _nextHardwareCheck;
@@ -108,6 +113,7 @@ internal sealed class LhmReader : IDisposable
     {
         _shown.Clear();
         _withoutValue.Clear();
+        _signedKeys.Clear();
         var hardware = new List<RawHardware>();
         var sensors = new List<RawSensor>();
         foreach (var item in _walked)
@@ -122,6 +128,11 @@ internal sealed class LhmReader : IDisposable
             foreach (var sensor in item.Sensors)
             {
                 var raw = ToRaw(sensor);
+                if (item.HardwareType == HardwareType.Battery && raw.Type is "Power" or "Current")
+                {
+                    _signedKeys.Add(raw.Key);
+                }
+
                 var hasValue = HasValue(sensor, raw);
                 if (hasValue)
                 {
@@ -178,7 +189,7 @@ internal sealed class LhmReader : IDisposable
         {
             if (sensor.Value is { } value && SensorMapping.IsValue(raw, value))
             {
-                values[key] = value;
+                values[key] = _signedKeys.Contains(key) ? SensorMapping.SignedBatteryValue(sensor.Name, value) : value;
             }
         }
 
@@ -257,16 +268,26 @@ internal sealed class LhmReader : IDisposable
         return list;
     }
 
-    private static void UpdateSafely(IHardware hardware)
+    private void UpdateSafely(IHardware hardware)
     {
+        var key = hardware.Identifier.ToString();
+        if (hardware.HardwareType == HardwareType.Storage && key.StartsWith("/hdd/", StringComparison.Ordinal)
+                                                          && SensorMapping.DriveNumberOf(key) is { } number
+                                                          && !_hardDisks.MayQuery(number, Environment.TickCount64))
+        {
+            // a hard disk that is idle or spun down is not woken: its last values stay
+            return;
+        }
+
         try
         {
             hardware.Update();
+            _failures.Succeeded(key);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // a broken device never stops the others
-            Log.Warning($"{hardware.Identifier}: {exception.GetType().Name}: {exception.Message}");
+            _failures.Failed(key, $"{exception.GetType().Name}: {exception.Message}");
         }
     }
 }

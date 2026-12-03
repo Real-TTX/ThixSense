@@ -11,14 +11,15 @@ namespace ThixSense.Core.Sensors.Windows.Lhm;
 /// LibreHardwareMonitor in the app's process (research §1.4): loads, GPU (NVAPI/ADL/D3DKMT), memory, network, battery and USB controllers work
 /// without rights. What LHM cannot read then is filled from Windows' own interfaces under LHM's keys: CPU power and clocks
 /// (<see cref="CpuCounterReader"/>) and the drives (<see cref="DriveSensorReader"/>). Network: only real adapters (GetIfTable2), named by their
-/// description. Opened at the first discovery on the hub's thread (0.6–1.5 s); everything runs on that thread.
+/// description. Opened at the first discovery on the hub's thread (0.6–1.5 s); everything runs on that thread. When LHM does not open it is
+/// tried again after 1, 2, 4 … at most 15 minutes (LHM cannot close what a failed open left behind, so not every minute); everything the failed
+/// attempt made is released.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class LhmSensorSource : RawSensorSource
 {
     public const string Hint = "Für CPU-Temperaturen, Spannungen und Lüfter den Sensordienst einrichten (Einstellungen › Sensoren).";
 
-    private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(60);
 
     private readonly bool _elevated = ElevationService.IsElevated;
     private readonly bool _pawnIo = LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled;
@@ -28,6 +29,7 @@ internal sealed class LhmSensorSource : RawSensorSource
     private RawCatalog _catalog = RawCatalog.Empty;
     private long _version;
     private long _nextRetry;
+    private int _failedAttempts;
     private SourceStatus _status = new("LibreHardwareMonitor", SourceState.Limited, "Sensoren werden gesucht …");
 
     /// <summary>The keys whose values this process measures more often than the service (the drives' activity and rates).</summary>
@@ -65,6 +67,7 @@ internal sealed class LhmSensorSource : RawSensorSource
                     : null);
             var (driveHardware, driveSensors) = _drives?.Discover() ?? ([], []);
             _catalog = new RawCatalog([.. lhm.Hardware, .. driveHardware], [.. lhm.Sensors, .. driveSensors], ++_version);
+            _failedAttempts = 0;
             _status = IsLimited
                 ? new SourceStatus("LibreHardwareMonitor", SourceState.Limited,
                     "Ohne Sensordienst: Auslastung, Takt, Leistung, Grafik, Speicher, Netzwerk und Laufwerke – CPU-Temperaturen, Spannungen und Lüfter fehlen.",
@@ -74,13 +77,14 @@ internal sealed class LhmSensorSource : RawSensorSource
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // LHM did not open: no sensors for now, tried again in a minute (never every tick – opening costs a second)
-            Log.Error("LibreHardwareMonitor could not start", exception);
-            _reader?.Dispose();
-            _reader = null;
-            _nextRetry = Environment.TickCount64 + (long)RetryInterval.TotalMilliseconds;
+            // LHM did not open: no sensors for now, tried again later (never every tick – opening costs a second); what the attempt made is released
+            _failedAttempts++;
+            var delay = RetrySchedule.DelayAfter(_failedAttempts);
+            Log.Error($"LibreHardwareMonitor could not start (attempt {_failedAttempts}, again in {delay.TotalMinutes:0} min)", exception);
+            ReleaseReaders();
+            _nextRetry = Environment.TickCount64 + (long)delay.TotalMilliseconds;
             _status = new SourceStatus("LibreHardwareMonitor", SourceState.Unavailable, $"LibreHardwareMonitor konnte nicht starten: {exception.Message}",
-                "ThixSense versucht es jede Minute erneut.");
+                $"ThixSense versucht es in {delay.TotalMinutes:0} Minute{(delay.TotalMinutes >= 2 ? "n" : "")} erneut.");
             _catalog = new RawCatalog([], [], ++_version);
             return _catalog;
         }
@@ -95,14 +99,18 @@ internal sealed class LhmSensorSource : RawSensorSource
 
         var unchanged = _reader.Update(values);
         _cpuCounters?.Fill(values);
-        _drives?.Poll(values);
+        // a drive that came, went or is another one now: discover again
+        unchanged &= _drives?.Poll(values) ?? true;
         return unchanged;
     }
 
-    public override void Dispose()
+    public override void Dispose() => ReleaseReaders();
+
+    private void ReleaseReaders()
     {
         _cpuCounters?.Dispose();
         _cpuCounters = null;
+        _drives = null;
         _reader?.Dispose();
         _reader = null;
     }
