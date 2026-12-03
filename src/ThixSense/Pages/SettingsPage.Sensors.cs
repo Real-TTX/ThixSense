@@ -304,14 +304,15 @@ public partial class SettingsPage
                 SensorServiceState.Running => "Läuft",
                 SensorServiceState.Stopped => "Eingerichtet, angehalten",
                 SensorServiceState.Outdated => "Eingerichtet, veraltet – bitte aktualisieren",
+                SensorServiceState.Newer => "Eingerichtet, neuer als dieses ThixSense",
                 SensorServiceState.NotSupported => "Nicht nötig",
                 _ => "Nicht eingerichtet",
             }),
-            new("Treiber PawnIO", status.IsDriverInstalled ? "Installiert" : "Nicht installiert"),
+            new("Treiber PawnIO", DriverText(status)),
         };
         if (status.Version is { Length: > 0 } version)
         {
-            facts.Add(new MatFact("Version", version, IsMono: true));
+            facts.Add(new MatFact("Version", version == AppInfo.Version ? version : $"{version} – dieses ThixSense {AppInfo.Version}", IsMono: true));
         }
 
         facts.Add(new MatFact("Ordner", SensorServiceManager.ServiceFolder, IsMono: true));
@@ -321,15 +322,22 @@ public partial class SettingsPage
         }
 
         ServiceFacts.Facts = facts;
-        var installed = status.Service is SensorServiceState.Running or SensorServiceState.Stopped or SensorServiceState.Outdated;
-        ServiceInstallButton.IsVisible = status.Service == SensorServiceState.NotInstalled;
-        ServiceUpdateButton.IsVisible = status.Service == SensorServiceState.Outdated;
-        ServiceRemoveButton.IsVisible = installed;
-        DriverRemoveButton.IsVisible = !installed && status.IsDriverInstalled;
+        ServiceInstallButton.IsVisible = status.CanInstall;
+        ServiceUpdateButton.IsVisible = status.CanUpdate;
+        DriverInstallButton.IsVisible = status.CanInstallDriver;
+        ServiceRemoveButton.IsVisible = status.CanRemove;
+        DriverRemoveButton.IsVisible = status.CanRemoveDriver;
+
+        // the policy forbids installing; removing stays possible
         var allowed = !AccessPolicy.IsSensorServiceDisabled;
-        foreach (var button in new[] { ServiceInstallButton, ServiceUpdateButton, ServiceRemoveButton, DriverRemoveButton })
+        foreach (var button in new[] { ServiceInstallButton, ServiceUpdateButton, DriverInstallButton })
         {
             button.IsEnabled = allowed;
+        }
+
+        foreach (var button in new[] { ServiceRemoveButton, DriverRemoveButton })
+        {
+            button.IsEnabled = true;
         }
 
         if (!allowed)
@@ -338,11 +346,31 @@ public partial class SettingsPage
         }
     }
 
+    /// <summary>PawnIO in words: its version, and – while the service runs – whether the service has it loaded.</summary>
+    private static string DriverText(SensorServiceStatus status)
+    {
+        if (!status.IsDriverInstalled)
+        {
+            return "Nicht installiert";
+        }
+
+        var installed = status.DriverVersion is { } version ? $"Version {version}" : "Installiert";
+        if (status.Service != SensorServiceState.Running)
+        {
+            return installed;
+        }
+
+        return status.IsDriverLoaded ? $"{installed}, geladen" : $"{installed}, nicht geladen – ein Neustart von Windows hilft meist";
+    }
+
     private async void OnServiceInstallClick(object? sender, RoutedEventArgs e) =>
-        await RunServiceAsync(() => SensorServiceManager.InstallAsync(App.ExecutablePath), "Der Sensordienst ist eingerichtet.");
+        await RunServiceAsync(() => SensorServiceManager.InstallAsync(App.ExecutablePath));
 
     private async void OnServiceUpdateClick(object? sender, RoutedEventArgs e) =>
-        await RunServiceAsync(() => SensorServiceManager.UpdateAsync(App.ExecutablePath), "Der Sensordienst ist aktualisiert.");
+        await RunServiceAsync(() => SensorServiceManager.UpdateAsync(App.ExecutablePath));
+
+    private async void OnDriverInstallClick(object? sender, RoutedEventArgs e) =>
+        await RunServiceAsync(() => SensorServiceManager.InstallDriverAsync(App.ExecutablePath));
 
     private async void OnServiceRemoveClick(object? sender, RoutedEventArgs e)
     {
@@ -353,7 +381,7 @@ public partial class SettingsPage
             return;
         }
 
-        await RunServiceAsync(() => SensorServiceManager.RemoveAsync(App.ExecutablePath), "Der Sensordienst ist entfernt.");
+        await RunServiceAsync(() => SensorServiceManager.RemoveAsync(App.ExecutablePath));
     }
 
     private async void OnDriverRemoveClick(object? sender, RoutedEventArgs e)
@@ -365,13 +393,16 @@ public partial class SettingsPage
             return;
         }
 
-        await RunServiceAsync(() => SensorServiceManager.RemoveDriverAsync(App.ExecutablePath), "Der Treiber PawnIO ist entfernt.");
+        await RunServiceAsync(() => SensorServiceManager.RemoveDriverAsync(App.ExecutablePath));
     }
 
-    /// <summary>A job of the sensor service (it asks for administrator rights): the buttons wait, the result or the error shows above them.</summary>
-    internal async Task RunServiceAsync(Func<Task<ElevatedResult>> job, string success)
+    /// <summary>
+    /// A job of the sensor service (it asks for administrator rights): the buttons wait, then the job's own words show above them – a warning when
+    /// they say something to do (a restart, PawnIO missing), an error when it failed.
+    /// </summary>
+    internal async Task RunServiceAsync(Func<Task<ElevatedResult>> job)
     {
-        var buttons = new[] { ServiceInstallButton, ServiceUpdateButton, ServiceRemoveButton, DriverRemoveButton };
+        var buttons = new[] { ServiceInstallButton, ServiceUpdateButton, DriverInstallButton, ServiceRemoveButton, DriverRemoveButton };
         foreach (var button in buttons)
         {
             button.IsEnabled = false;
@@ -381,7 +412,8 @@ public partial class SettingsPage
         try
         {
             var result = await job();
-            ServiceMessage.Show(result.Success ? success : result.Message, result.Success ? InfoSeverity.Success : InfoSeverity.Error);
+            var severity = !result.Success ? InfoSeverity.Error : result.NeedsAttention ? InfoSeverity.Warning : InfoSeverity.Success;
+            ServiceMessage.Show(result.Message.Length > 0 ? result.Message : "Erledigt.", severity);
         }
         catch (BusinessException exception)
         {
