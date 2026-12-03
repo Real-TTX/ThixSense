@@ -27,7 +27,27 @@ public sealed record UpdateManifest(
     [property: JsonPropertyName("publishedAt")] DateTimeOffset PublishedAt,
     [property: JsonPropertyName("packages")] Dictionary<string, UpdatePackage>? Packages = null);
 
-public sealed record UpdateCheckResult(bool IsUpdateAvailable, string Message, UpdateManifest? Manifest = null);
+/// <summary>
+/// What an update check found. <see cref="IsBlocked"/>: a newer version exists (<see cref="Manifest"/>), but this copy cannot replace itself
+/// (<see cref="UpdateService.InstallBlocker"/>; <see cref="Message"/> says why and what to do) – it is not offered for installation.
+/// </summary>
+public sealed record UpdateCheckResult(bool IsUpdateAvailable, string Message, UpdateManifest? Manifest = null, bool IsBlocked = false);
+
+/// <summary>What a full auto update does with an available version now.</summary>
+public enum AutoInstallDecision
+{
+    /// <summary>Install it now.</summary>
+    Install,
+
+    /// <summary>A log runs: wait until it ends (an update never cuts a measurement).</summary>
+    WaitWhileLogging,
+
+    /// <summary>Somebody works in the window: wait until it is quiet.</summary>
+    WaitWhileWindowInUse,
+
+    /// <summary>This version was handed to the installer before and the old version came back: never again on its own (only by hand).</summary>
+    SkipFailedVersion,
+}
 
 /// <summary>
 /// Over-the-air updates from GitHub releases. Each channel has one rolling release whose files every build
@@ -67,9 +87,18 @@ public static class UpdateService
     public static string ReleasePageUrl(string channel) =>
         $"https://github.com/{AppInfo.Repository}/releases/tag/{ReleaseTag(channel)}";
 
-    /// <summary>A Mac app only updates itself as an app bundle (not when started with "dotnet run").</summary>
+    /// <summary>
+    /// This build looks for updates: a release or nightly build, not switched off by the policy, on Windows or as a Mac app bundle (not when
+    /// started with "dotnet run"). Whether it can also replace itself where it is says <see cref="InstallBlocker"/>.
+    /// </summary>
     public static bool CanUpdate => !AppInfo.IsLocalBuild && !AccessPolicy.AreUpdatesDisabled &&
                                     (OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && MacAppBundle.Current is not null));
+
+    /// <summary>
+    /// Why this copy cannot replace itself (macOS: run from the disk image, moved away by App Translocation, a folder this account may not
+    /// write), in words with what to do – or null. Checked before anything is downloaded: an update that cannot be installed is not offered.
+    /// </summary>
+    public static string? InstallBlocker => OperatingSystem.IsMacOS() && MacAppBundle.Current is { } bundle ? MacAppBundle.ReplaceBlocker(bundle) : null;
 
     public static async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken = default)
     {
@@ -87,13 +116,19 @@ public static class UpdateService
                 return Remember(new UpdateCheckResult(false, "Update-Information ist leer."));
             }
 
+            ForgetFinishedInstalls(AppInfo.BuildNumber);
             if (!IsNewer(manifest, AppInfo.Channel, AppInfo.BuildNumber))
             {
                 return Remember(new UpdateCheckResult(false, "ThixSense ist aktuell."));
             }
 
-            return Remember(PackageFor(manifest, PlatformKey) is null
-                ? new UpdateCheckResult(false, $"Version {manifest.Version} gibt es noch nicht für dieses System ({PlatformKey}).")
+            if (PackageFor(manifest, PlatformKey) is null)
+            {
+                return Remember(new UpdateCheckResult(false, $"Version {manifest.Version} gibt es noch nicht für dieses System ({PlatformKey})."));
+            }
+
+            return Remember(InstallBlocker is { } blocker
+                ? new UpdateCheckResult(false, $"Version {manifest.Version} ist verfügbar. {blocker}", manifest, IsBlocked: true)
                 : new UpdateCheckResult(true, $"Version {manifest.Version} ist verfügbar.", manifest));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
@@ -121,13 +156,48 @@ public static class UpdateService
     }
 
     /// <summary>
+    /// What a full auto update does with <paramref name="manifest"/> now: never while a log runs (it waits until the log ends – the person's
+    /// measurement is never cut), not while somebody works in the window (<paramref name="isWindowInUse"/>), and never again on its own for a
+    /// version whose installation failed before (<see cref="HasInstallFailed"/>: else a copy that cannot replace itself would download and
+    /// restart in a loop). Installing by hand (Einstellungen › Updates) is always possible.
+    /// </summary>
+    public static AutoInstallDecision DecideAutoInstall(UpdateManifest manifest, bool isWindowInUse)
+    {
+        if (HasInstallFailed(manifest))
+        {
+            return AutoInstallDecision.SkipFailedVersion;
+        }
+
+        if (LogService.IsRunning)
+        {
+            return AutoInstallDecision.WaitWhileLogging;
+        }
+
+        return isWindowInUse ? AutoInstallDecision.WaitWhileWindowInUse : AutoInstallDecision.Install;
+    }
+
+    /// <summary>
+    /// This version was handed to its installer (the marker of <see cref="DownloadAndStartInstallerAsync"/>), and yet an older build runs: the
+    /// installation failed (macOS: the bundle could not be swapped; Windows: the "--update" program could not replace the program file) and
+    /// the old version was started again.
+    /// </summary>
+    public static bool HasInstallFailed(UpdateManifest manifest) =>
+        manifest.BuildNumber > AppInfo.BuildNumber && File.Exists(InstallMarker(manifest.BuildNumber));
+
+    /// <summary>
     /// Downloads the new version, checks its SHA-256 and starts its installation. The caller ends the application
     /// right afterwards (Windows: the update would end it anyway; macOS: the bundle is replaced once it has ended).
+    /// A copy that cannot replace itself (<see cref="InstallBlocker"/>) refuses before anything is downloaded.
     /// </summary>
     public static async Task DownloadAndStartInstallerAsync(UpdateManifest manifest, IProgress<double>? progress = null,
         CancellationToken cancellationToken = default, bool showWindowAfter = false)
     {
         AccessPolicy.EnsureUpdatesAllowed();
+        if (InstallBlocker is { } blocker)
+        {
+            throw new BusinessException(blocker);
+        }
+
         var package = PackageFor(manifest, PlatformKey);
         if (package is null || !IsSafeFileName(package.File))
         {
@@ -174,6 +244,20 @@ public static class UpdateService
             ShowWindowAfterUpdate();
         }
 
+        RememberHandedOver(manifest);
+        try
+        {
+            await StartInstallerAsync(packagePath, cancellationToken);
+        }
+        catch
+        {
+            File.Delete(InstallMarker(manifest.BuildNumber)); // nothing was handed over: a later check may try again
+            throw;
+        }
+    }
+
+    private static async Task StartInstallerAsync(string packagePath, CancellationToken cancellationToken)
+    {
         if (OperatingSystem.IsMacOS())
         {
             await Task.Run(() =>
@@ -229,6 +313,48 @@ public static class UpdateService
     }
 
     private static string ShowMarker => Path.Combine(AppPaths.UpdateDirectory, "show-window-after-update");
+
+    private const string InstallMarkerPrefix = "install-started-";
+
+    private static string InstallMarker(int buildNumber) =>
+        Path.Combine(AppPaths.UpdateDirectory, InstallMarkerPrefix + buildNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// A marker in the update folder: this version was handed to its installer. Should this old version start again, the installation failed
+    /// (<see cref="HasInstallFailed"/>).
+    /// </summary>
+    internal static void RememberHandedOver(UpdateManifest manifest)
+    {
+        Directory.CreateDirectory(AppPaths.UpdateDirectory);
+        File.WriteAllText(InstallMarker(manifest.BuildNumber), manifest.Version);
+    }
+
+    /// <summary>The markers of versions this build has reached are done with: the update took.</summary>
+    internal static void ForgetFinishedInstalls(int runningBuild)
+    {
+        if (!Directory.Exists(AppPaths.UpdateDirectory))
+        {
+            return;
+        }
+
+        foreach (var marker in Directory.EnumerateFiles(AppPaths.UpdateDirectory, InstallMarkerPrefix + "*"))
+        {
+            if (int.TryParse(Path.GetFileName(marker)[InstallMarkerPrefix.Length..], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var build) && build > runningBuild)
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(marker);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Log.Warning($"Update marker {Path.GetFileName(marker)} could not be removed: {exception.Message}");
+            }
+        }
+    }
 
     internal static bool IsSafeFileName(string fileName) =>
         fileName.Length > 0 &&

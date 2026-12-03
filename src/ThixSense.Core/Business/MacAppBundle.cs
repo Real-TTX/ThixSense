@@ -10,6 +10,7 @@ namespace ThixSense.Core.Business;
 /// the app from the disk image into "Programme" and removes it by moving it to the bin.
 /// An update replaces the whole bundle: the downloaded zip is unpacked with ditto, and a short shell script waits until
 /// ThixSense has ended, swaps the bundles (the old one comes back if that fails) and opens ThixSense in the tray again.
+/// A bundle that cannot be swapped where it is (<see cref="ReplaceBlocker(string)"/>) gets no update at all: nothing is downloaded.
 /// </summary>
 public static class MacAppBundle
 {
@@ -26,6 +27,53 @@ public static class MacAppBundle
                string.Equals(Path.GetFileName(contents), "Contents", StringComparison.Ordinal)
             ? bundle
             : null;
+    }
+
+    /// <summary>
+    /// Why the update script could not swap <paramref name="bundle"/> (it renames the bundle in its folder), in words with what to do – or null.
+    /// Run from the disk image (read-only), moved by App Translocation into a read-only folder (opened from Downloads with the quarantine
+    /// flag), or in a folder this account may not write (a standard user and an administrator's "Programme"): the swap would fail, and the old
+    /// version would start again and try again.
+    /// </summary>
+    public static string? ReplaceBlocker(string bundle) => ReplaceBlocker(bundle, CanWriteFolder);
+
+    internal static string? ReplaceBlocker(string bundle, Func<string, bool> canWriteFolder)
+    {
+        const string moveHint = "ThixSense in den Programme-Ordner ziehen und von dort öffnen, dann aktualisiert es sich selbst.";
+        var normalized = bundle.Replace('\\', '/');
+        if (normalized.Contains("/AppTranslocation/", StringComparison.Ordinal))
+        {
+            return $"macOS hat ThixSense in einen schreibgeschützten Ordner verlegt (App Translocation), dort kann es sich nicht aktualisieren. {moveHint}";
+        }
+
+        var folder = Path.GetDirectoryName(bundle);
+        if (folder is not null && canWriteFolder(folder))
+        {
+            return null;
+        }
+
+        return normalized.StartsWith("/Volumes/", StringComparison.Ordinal)
+            ? $"ThixSense läuft direkt vom Disk-Image (oder einem schreibgeschützten Laufwerk) und kann sich dort nicht aktualisieren. {moveHint}"
+            : "Dieses Benutzerkonto darf ThixSense in seinem Ordner nicht ersetzen. Ein Administrator installiert das Update – oder "
+              + "ThixSense in den eigenen Programme-Ordner (im Benutzerordner) ziehen und von dort öffnen.";
+    }
+
+    /// <summary>Whether a file can be made (and removed again) in <paramref name="folder"/>: what renaming the bundle there needs.</summary>
+    internal static bool CanWriteFolder(string folder)
+    {
+        var probe = Path.Combine(folder, $".thixsense-update-check-{Guid.NewGuid():N}");
+        try
+        {
+            using (File.Create(probe, 1, FileOptions.DeleteOnClose))
+            {
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     [SupportedOSPlatform("macos")]

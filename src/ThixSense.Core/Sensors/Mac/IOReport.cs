@@ -21,18 +21,23 @@ internal sealed record IOReportInterval(IReadOnlyList<IOReportChannel> Channels,
 /// An IOReport subscription (libIOReport, private, no root – what macmon does). Groups: ("Energy Model", all) – CPU/GPU/ANE/DRAM energy;
 /// ("CPU Stats", "CPU Core Performance States") – residencies per core; ("GPU Stats", "GPU Performance States") – the GPU residencies (channel
 /// "GPUPH"). A VM has none of these groups: <see cref="TryCreate"/> returns null (an empty selection is never subscribed: it fails).
-/// <see cref="Sample"/> keeps the previous raw sample and returns the interval since then; the first call only takes the baseline.
+/// <see cref="Sample"/> keeps the previous raw sample and returns the interval since then (at least 100 ms); the first call only takes the baseline.
 /// IOReportIterate takes a block (not callable from C#): this walks the "IOReportChannels" CFArray of the delta instead and reads each channel with
 /// the getters, checking the format first. Nothing a getter returns is released; the samples and the delta are.
 /// </summary>
 [SupportedOSPlatform("macos")]
 internal sealed unsafe class IOReportSampler : IDisposable
 {
-    /// <summary>A longer interval spans a sleep: it is dropped (a new baseline is kept).</summary>
+    /// <summary>A longer awake interval (the hub stalled) is dropped like one over a sleep: a new baseline is kept.</summary>
     private const double MaximumSeconds = 60;
 
     private nint _subscription;
-    private nint _channels; // the subscribed channels (out-parameter of IOReportCreateSubscription)
+    /// <summary>
+    /// The subscribed channels (out-parameter of IOReportCreateSubscription). Never released: who owns it is undocumented (macmon and stats
+    /// never release it either). Leaving one dictionary per source is harmless; releasing a reference the subscription still holds would
+    /// crash when the subscription goes.
+    /// </summary>
+    private nint _channels;
     private nint _previous;
     private long _previousTimestamp;
 
@@ -101,8 +106,7 @@ internal sealed unsafe class IOReportSampler : IDisposable
             var subscription = MacNative.IOReportCreateSubscription(0, merged, &subscribed, 0, 0);
             if (subscription == 0 || subscribed == 0)
             {
-                CoreFoundation.Release(subscription);
-                CoreFoundation.Release(subscribed);
+                CoreFoundation.Release(subscription); // the out-parameter is never released: see _channels
                 return null;
             }
 
@@ -118,36 +122,42 @@ internal sealed unsafe class IOReportSampler : IDisposable
     /// <summary>The subscribed channels (group, sub group, name) without values – what this Mac offers.</summary>
     public List<IOReportChannel> SubscribedChannels() => ReadChannels(_channels, withValues: false);
 
-    /// <summary>The interval since the previous call, or null on the first call, after a sleep or when sampling failed.</summary>
-    public IOReportInterval? Sample()
+    /// <summary>
+    /// The interval since the baseline (<see cref="MacSensorMath.ClassifyWindow"/>): Full with the interval (null when the delta failed);
+    /// TooShort when it is shorter than 100 ms – the baseline stays (the poll right after a new discovery: energy over a few milliseconds is
+    /// noise); Baseline on the first call, after a sleep (<paramref name="afterSleep"/>: the energy counted during the sleep is not divided by
+    /// the awake seconds), after a gap of more than a minute or when sampling failed.
+    /// </summary>
+    public (CounterWindowKind Kind, IOReportInterval? Interval) Sample(bool afterSleep)
     {
         var current = MacNative.IOReportCreateSamples(_subscription, _channels, 0);
         var timestamp = Stopwatch.GetTimestamp();
         if (current == 0)
         {
-            return null;
+            return (CounterWindowKind.Baseline, null);
+        }
+
+        var seconds = _previous == 0 ? 0 : Stopwatch.GetElapsedTime(_previousTimestamp, timestamp).TotalSeconds;
+        var kind = MacSensorMath.ClassifyWindow(_previous != 0, seconds, afterSleep || seconds > MaximumSeconds);
+        if (kind == CounterWindowKind.TooShort)
+        {
+            CoreFoundation.Release(current);
+            return (kind, null);
         }
 
         var previous = _previous;
-        var previousTimestamp = _previousTimestamp;
         _previous = current;
         _previousTimestamp = timestamp;
-        if (previous == 0)
-        {
-            return null;
-        }
-
         nint delta = 0;
         try
         {
-            var seconds = Stopwatch.GetElapsedTime(previousTimestamp, timestamp).TotalSeconds;
-            if (seconds <= 0 || seconds > MaximumSeconds)
+            if (kind == CounterWindowKind.Baseline)
             {
-                return null;
+                return (kind, null);
             }
 
             delta = MacNative.IOReportCreateSamplesDelta(previous, current, 0);
-            return delta == 0 ? null : new IOReportInterval(ReadChannels(delta, withValues: true), seconds);
+            return (kind, delta == 0 ? null : new IOReportInterval(ReadChannels(delta, withValues: true), seconds));
         }
         finally
         {
@@ -159,7 +169,6 @@ internal sealed unsafe class IOReportSampler : IDisposable
     public void Dispose()
     {
         CoreFoundation.Release(_previous);
-        CoreFoundation.Release(_channels);
         CoreFoundation.Release(_subscription);
         _previous = 0;
         _channels = 0;

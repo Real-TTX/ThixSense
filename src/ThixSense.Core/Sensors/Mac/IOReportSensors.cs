@@ -5,8 +5,9 @@ namespace ThixSense.Core.Sensors.Mac;
 
 /// <summary>
 /// The power of CPU, GPU, Neural Engine and DRAM and the clocks of the CPU clusters and the GPU on Apple Silicon, every tick from one IOReport delta
-/// (energy ÷ real elapsed time; clocks from the residencies and the DVFS tables of "pmgr"). Not in a VM (no channels there). On macOS 27 the CPU,
-/// ANE and DRAM counters may freeze: such a value is left out (<see cref="MacSensorMath.FilterPower"/>), and after a few ticks the status says so.
+/// (energy ÷ real elapsed time, at least 100 ms; the baseline stays over a new discovery, a sleep starts a new one; clocks from the residencies and
+/// the DVFS tables of "pmgr"). Not in a VM (no channels there). On macOS 27 the CPU, ANE and DRAM counters may freeze: such a value is left out
+/// (<see cref="MacSensorMath.FilterPower"/>), and after a few ticks the status says so.
 /// </summary>
 [SupportedOSPlatform("macos")]
 internal sealed class IOReportSensors(MacPlatform platform) : IMacSensorGroup
@@ -18,6 +19,9 @@ internal sealed class IOReportSensors(MacPlatform platform) : IMacSensorGroup
     [
         ("Energy Model", null), ("CPU Stats", "CPU Core Performance States"), ("GPU Stats", "GPU Performance States"),
     ];
+
+    /// <summary>The values of the last full interval (repeated by a poll that comes too soon after the one before).</summary>
+    private readonly Dictionary<string, double> _last = new(StringComparer.Ordinal);
 
     private IOReportSampler? _sampler;
     private SocFrequencyTables? _tables;
@@ -54,12 +58,24 @@ internal sealed class IOReportSensors(MacPlatform platform) : IMacSensorGroup
         var channels = _sampler.SubscribedChannels();
         AddPower(catalog, channels);
         AddClocks(catalog, channels);
-        _sampler.Sample(); // the baseline of the first delta
     }
 
     public void Poll(MacTick tick)
     {
-        if (_sampler?.Sample() is not { } interval)
+        if (_sampler is null)
+        {
+            return;
+        }
+
+        var (kind, interval) = _sampler.Sample(tick.AfterSleep);
+        if (kind == CounterWindowKind.TooShort)
+        {
+            RepeatLast(tick); // too soon after the last poll (a new discovery in this tick): the values of the last full interval
+            return;
+        }
+
+        _last.Clear();
+        if (interval is null)
         {
             return;
         }
@@ -71,22 +87,40 @@ internal sealed class IOReportSensors(MacPlatform platform) : IMacSensorGroup
 
         var cpuPower = Filter(metrics.CpuPower, mayFreeze: true);
         _cpuPowerMissing = metrics.CpuPower is not null && cpuPower is null ? _cpuPowerMissing + 1 : 0;
-        tick.Set("ioreport/cpu-power", cpuPower);
-        tick.Set("ioreport/gpu-power", Filter(metrics.GpuPower, mayFreeze: false));
-        tick.Set("ioreport/ane-power", Filter(metrics.AnePower, mayFreeze: true));
-        tick.Set("ioreport/dram-power", Filter(metrics.DramPower, mayFreeze: true));
+        Set(tick, "ioreport/cpu-power", cpuPower);
+        Set(tick, "ioreport/gpu-power", Filter(metrics.GpuPower, mayFreeze: false));
+        Set(tick, "ioreport/ane-power", Filter(metrics.AnePower, mayFreeze: true));
+        Set(tick, "ioreport/dram-power", Filter(metrics.DramPower, mayFreeze: true));
         foreach (var (tier, clock) in metrics.ClusterClockMhz)
         {
-            tick.Set($"ioreport/clock/{tier}", clock);
+            Set(tick, $"ioreport/clock/{tier}", clock);
         }
 
-        tick.Set("ioreport/gpu-clock", metrics.GpuClockMhz);
+        Set(tick, "ioreport/gpu-clock", metrics.GpuClockMhz);
     }
 
     public void Dispose()
     {
         _sampler?.Dispose();
         _sampler = null;
+    }
+
+    /// <summary>Sets a value of this interval and remembers it for a poll that comes too soon.</summary>
+    private void Set(MacTick tick, string key, double? value)
+    {
+        if (value is { } number && double.IsFinite(number))
+        {
+            _last[key] = number;
+            tick.Set(key, number);
+        }
+    }
+
+    private void RepeatLast(MacTick tick)
+    {
+        foreach (var (key, value) in _last)
+        {
+            tick.Set(key, value);
+        }
     }
 
     private static void AddPower(MacCatalogBuilder catalog, List<IOReportChannel> channels)

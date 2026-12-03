@@ -27,6 +27,33 @@ internal static class MacSensorMath
     /// </summary>
     public const int VmStatisticsRev1Bytes = 152;
 
+    /// <summary>The shortest window counter rates are computed over (the hub polls every 250 ms at the most often).</summary>
+    public const double MinimumWindowSeconds = 0.1;
+
+    /// <summary>A longer gap between two ticks on the clock that counts the sleep (or a stalled hub) starts new baselines.</summary>
+    public const double SleepGapSeconds = 30;
+
+    /// <summary>
+    /// What a poll does with counters read <paramref name="seconds"/> after the baseline: a new baseline (none yet, after a sleep, a clock that
+    /// went back), keep the baseline and repeat the last rates (shorter than <see cref="MinimumWindowSeconds"/>), or rates over the window.
+    /// </summary>
+    public static CounterWindowKind ClassifyWindow(bool hasBaseline, double seconds, bool afterSleep)
+    {
+        if (!hasBaseline || afterSleep || !double.IsFinite(seconds) || seconds < 0)
+        {
+            return CounterWindowKind.Baseline;
+        }
+
+        return seconds < MinimumWindowSeconds ? CounterWindowKind.TooShort : CounterWindowKind.Full;
+    }
+
+    /// <summary>
+    /// The Mac slept (or the hub stalled) between two ticks: the gap on the clock that keeps counting while the Mac sleeps (CLOCK_MONOTONIC_RAW)
+    /// is longer than <see cref="SleepGapSeconds"/>. Stopwatch cannot tell: on macOS it is CLOCK_UPTIME_RAW, which stops during sleep.
+    /// </summary>
+    public static bool IsAfterSleep(ulong previousNanoseconds, ulong currentNanoseconds) =>
+        previousNanoseconds != 0 && currentNanoseconds > previousNanoseconds && (currentNanoseconds - previousNanoseconds) / 1e9 > SleepGapSeconds;
+
     /// <summary>Load in % per logical CPU and in total from two tick snapshots (32-bit counters that wrap: unsigned subtraction). NaN for a CPU
     /// without any tick in between (polled too quickly).</summary>
     public static (double[] PerCore, double Total) CpuLoad(IReadOnlyList<CoreTicks> previous, IReadOnlyList<CoreTicks> current)
