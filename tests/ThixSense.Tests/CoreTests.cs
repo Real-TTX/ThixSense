@@ -127,7 +127,13 @@ public sealed class CoreTests : IDisposable
         // a rule by role takes the kind of the role
         var byRole = AlertService.Create(new AlertInput { Name = "Akku", Role = SensorRole.BatteryCharge, Comparison = AlertComparison.Below, Threshold = 15 });
         Assert.Equal(SensorKind.Level, byRole.Kind);
+        Assert.Null(byRole.ComputerId);
         Assert.Equal(["Akku", "GPU heiß"], AlertService.List().Select(alert => alert.Name));
+
+        // a sensor key means a sensor of one computer: a rule by key without a computer is for this one (never for every computer with that chip)
+        var byKey = AlertService.Create(new AlertInput { Name = "SSD", SensorKey = "/nvme/0/temperature/0", Kind = SensorKind.Temperature, Threshold = 70 });
+        Assert.Equal(TestData.ComputerId, byKey.ComputerId);
+        AlertService.Delete(byKey.Id);
 
         Assert.Equal("Name", Assert.Throws<BusinessException>(() => AlertService.Create(new AlertInput { Role = SensorRole.CpuLoad })).Field);
         Assert.Equal("SensorKey", Assert.Throws<BusinessException>(() => AlertService.Create(new AlertInput { Name = "x" })).Field);

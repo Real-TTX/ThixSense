@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
@@ -32,11 +33,66 @@ public sealed class SensorTests : IDisposable
         Tick(3);
         var temperature = SensorHub.Current.StatsOf("cpu/temp")!.Value;
         Assert.Equal(new SensorStats(50, 40, 60, 50, 3), temperature);
+        Assert.Equal(50, SensorHub.Current.ValueOf("cpu/temp"));
+
+        // the load had no value in the last tick: it is not current any more, its statistics stay
         var load = SensorHub.Current.StatsOf("cpu/load")!.Value;
-        Assert.Equal((30, 10, 30, 20, 2), (load.Current, load.Minimum, load.Maximum, load.Average, load.Count));
+        Assert.False(load.HasCurrent);
+        Assert.Equal((10, 30, 20, 2), (load.Minimum, load.Maximum, load.Average, load.Count));
+        Assert.Null(SensorHub.Current.ValueOf("cpu/load"));
+        Assert.Null(SensorHub.Current.ValueOf(SensorRole.CpuLoad));
         Assert.Equal(2, SensorHub.Current.Catalog.Sensors.Count);
         Assert.Equal(SourceState.Full, SensorHub.Current.Status.State);
         Assert.Equal(1, source.DiscoverCount);
+    }
+
+    [Fact]
+    public void A_sensor_without_a_value_is_an_empty_cell_in_the_log_and_never_a_stale_number()
+    {
+        var source = new ScriptedSource();
+        source.Values.Enqueue(new() { ["cpu/temp"] = 40, ["cpu/load"] = 10 });
+        SensorHub.UseSourceForTests(source);
+        Tick(1);
+        LogService.Start(new LogOptions { SensorKeys = ["cpu/temp", "cpu/load"], IntervalMs = 1000, DecimalComma = false });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 41, ["cpu/load"] = 12 });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 42 });
+        Tick(2, from: 1);
+        var log = LogService.Stop()!;
+
+        var lines = File.ReadAllLines(log.FileName);
+        Assert.Equal(3, lines.Length);
+        Assert.Equal(["41", "12"], lines[1].Split(';')[1..3]);
+        Assert.Equal(["42", ""], lines[2].Split(';')[1..3]);
+        Assert.Equal(2, log.SampleCount);
+        Assert.Equal((12d, 12d, 12d), (log.Sensors[1].Minimum, log.Sensors[1].Maximum, log.Sensors[1].Average));
+        var samples = LogService.ReadSamples(LogService.Get(log.Id)!);
+        Assert.True(double.IsNaN(samples.Series[1].Values[1]));
+    }
+
+    [Fact]
+    public void A_failed_tick_leaves_no_current_value()
+    {
+        var source = new ScriptedSource();
+        source.Values.Enqueue(new() { ["cpu/temp"] = 40 });
+        SensorHub.UseSourceForTests(source);
+        Tick(1);
+        source.ThrowOnPoll = 1;
+        Tick(1, from: 1);
+        Assert.Equal(SourceState.Unavailable, SensorHub.Current.Status.State);
+        Assert.Null(SensorHub.Current.ValueOf("cpu/temp"));
+        Assert.Equal(40, SensorHub.Current.StatsOf("cpu/temp")!.Value.Maximum);
+    }
+
+    [Fact]
+    public void The_status_of_a_snapshot_is_the_one_after_the_source_was_called()
+    {
+        var source = new ScriptedSource { StatusBeforeDiscovery = new SourceStatus("Test", SourceState.Unavailable, "Wird gestartet …") };
+        source.Values.Enqueue(new() { ["cpu/temp"] = 40 });
+        SensorHub.UseSourceForTests(source);
+        Assert.Equal("Wird gestartet …", SensorHub.Current.Status.Message);
+        var first = SensorHub.PollOnceForTests();
+        Assert.Equal(SourceState.Full, first.Status.State);
+        Assert.Equal(40, first.ValueOf("cpu/temp"));
     }
 
     [Fact]
@@ -125,19 +181,106 @@ public sealed class SensorTests : IDisposable
         SensorHub.UseSourceForTests(source);
         Tick(1);
 
+        // the first failure is tried again at the next tick, a second one only after 5 s
         source.ThrowOnPoll = 2;
         Tick(2, from: 1);
         var failed = SensorHub.Current;
         Assert.Equal(SourceState.Unavailable, failed.Status.State);
         Assert.Contains("Sensor gone", failed.Status.Message);
-        Assert.Equal(new SensorStats(40, 40, 40, 40, 1), failed.StatsOf("cpu/temp"));
+        Assert.Equal((40d, 40d, 40d, 1L), (failed.StatsOf("cpu/temp")!.Value.Minimum, failed.StatsOf("cpu/temp")!.Value.Maximum,
+            failed.StatsOf("cpu/temp")!.Value.Average, failed.StatsOf("cpu/temp")!.Value.Count));
+        Assert.Equal(3, source.PollCount);
 
-        // the next tick works again – with a new discovery
         source.Values.Enqueue(new() { ["cpu/temp"] = 50 });
-        Tick(1, from: 3);
+        Tick(4, from: 3);
+        Assert.Equal(3, source.PollCount);
+        Assert.Equal(SourceState.Unavailable, SensorHub.Current.Status.State);
+
+        // then it works again – with a new discovery
+        Tick(1, from: 7);
         Assert.Equal(SourceState.Full, SensorHub.Current.Status.State);
         Assert.Equal(new SensorStats(50, 40, 50, 45, 2), SensorHub.Current.StatsOf("cpu/temp"));
         Assert.True(source.DiscoverCount >= 2);
+
+        // a source that keeps failing is asked every 30 s from the fifth failure on
+        Assert.Equal(TimeSpan.Zero, SensorHub.RetryDelay(1));
+        Assert.Equal(TimeSpan.FromSeconds(5), SensorHub.RetryDelay(4));
+        Assert.Equal(TimeSpan.FromSeconds(30), SensorHub.RetryDelay(5));
+    }
+
+    [Fact]
+    public async Task A_source_that_hangs_never_blocks_the_history_the_reset_or_the_stop()
+    {
+        SettingsService.Update(settings => settings with { PollingIntervalMs = 250 });
+        using var source = new HangingSource();
+        SensorHub.Start(source);
+        Assert.True(source.Entered.Wait(TimeSpan.FromSeconds(10)));
+
+        // the hub thread is inside Poll: the UI's calls answer at once
+        var watch = Stopwatch.StartNew();
+        Assert.Single(SensorHub.History("cpu/temp"));
+        SensorHub.ResetStatistics();
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed}");
+
+        // Stop waits for the call to end before it disposes the source
+        var stopping = Task.Run(SensorHub.Stop);
+        Assert.NotSame(stopping, await Task.WhenAny(stopping, Task.Delay(300)));
+        Assert.False(source.IsDisposed);
+        source.Release.Set();
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(source.IsDisposed);
+        Assert.False(source.WasDisposedWhilePolling);
+        Assert.False(SensorHub.IsRunning);
+    }
+
+    [Fact]
+    public async Task A_source_that_never_returns_is_left_behind_and_the_hub_stops_anyway()
+    {
+        SettingsService.Update(settings => settings with { PollingIntervalMs = 250 });
+        using var source = new HangingSource();
+        SensorHub.Start(source);
+        Assert.True(source.Entered.Wait(TimeSpan.FromSeconds(10)));
+        try
+        {
+            var stopping = Task.Run(SensorHub.Stop);
+            await stopping.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Null(SensorHub.Source);
+            Assert.Same(SensorSnapshot.Empty, SensorHub.Current);
+            Assert.False(source.IsDisposed);
+        }
+        finally
+        {
+            source.Release.Set();
+        }
+    }
+
+    [Fact]
+    public void A_long_history_at_a_short_interval_is_thinned_and_keeps_the_latest_value()
+    {
+        SettingsService.Update(settings => settings with { HistoryMinutes = SettingsService.MaxHistoryMinutes });
+        var source = new ScriptedSource();
+        SensorHub.UseSourceForTests(source);
+        var ticks = SettingsService.MaxHistoryMinutes * 60 * 4 + 400;
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            source.Values.Enqueue(new() { ["cpu/temp"] = 40 + tick % 50 });
+            AppClock.Pin(Start.AddMilliseconds(tick * 250));
+            SensorHub.PollOnceForTests();
+        }
+
+        var history = SensorHub.History("cpu/temp");
+        Assert.InRange(history.Count, SensorHub.MaxHistoryPoints * 9 / 10, SensorHub.MaxHistoryPoints + 2);
+        Assert.True(history.Zip(history.Skip(1)).All(pair => pair.First.Time < pair.Second.Time));
+        Assert.Equal(SensorHub.Current.ValueOf("cpu/temp"), history[^1].Value);
+        Assert.Equal(Start.AddMilliseconds((ticks - 1) * 250), history[^1].Time);
+        Assert.True(history[0].Time >= SensorHub.Current.Time - SensorHub.HistoryWindow);
+
+        // a shorter window applies at the next tick
+        SettingsService.Update(settings => settings with { HistoryMinutes = 1 });
+        source.Values.Enqueue(new() { ["cpu/temp"] = 45 });
+        AppClock.Pin(Start.AddMilliseconds(ticks * 250));
+        SensorHub.PollOnceForTests();
+        Assert.True(SensorHub.History("cpu/temp")[0].Time >= SensorHub.Current.Time - TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -421,7 +564,82 @@ public sealed class SensorTests : IDisposable
         Assert.Equal(0, fired);
     }
 
+    [Fact]
+    public void An_alert_whose_sensor_gives_no_value_starts_over_and_never_fires_on_a_stale_value()
+    {
+        var source = new ScriptedSource();
+        SensorHub.UseSourceForTests(source);
+        var rule = AlertService.Create(new AlertInput
+        {
+            Name = "CPU zu heiß", Role = SensorRole.CpuTemperature, Comparison = AlertComparison.Above, Threshold = 90, DurationSeconds = 10, CooldownMinutes = 0,
+        });
+        var fired = new List<AlertEvent>();
+        void OnFired(object? sender, AlertEvent alert) => fired.Add(alert);
+        AlertService.Fired += OnFired;
+        try
+        {
+            // hot for 8 s, then the sensor gives no value for 5 s: the value of before must not count on
+            Run(source, Enumerable.Repeat(95d, 8).ToList(), from: 0);
+            RunWithoutValue(source, ticks: 5, from: 8);
+            Assert.Empty(fired);
+
+            // hot again: the 10 s start anew
+            Run(source, Enumerable.Repeat(95d, 10).ToList(), from: 13);
+            Assert.Empty(fired);
+            Run(source, [95], from: 23);
+            Assert.Single(fired);
+            Assert.Contains(rule.Id, AlertService.ActiveRules());
+
+            // the sensor goes away while the rule is fired: it is not "ausgelöst" any more
+            RunWithoutValue(source, ticks: 1, from: 24);
+            Assert.DoesNotContain(rule.Id, AlertService.ActiveRules());
+        }
+        finally
+        {
+            AlertService.Fired -= OnFired;
+        }
+    }
+
+    [Fact]
+    public void An_alert_that_cannot_start_its_log_still_notifies_and_the_next_alerts_too()
+    {
+        // the log folder lies below a file: it can never be made
+        var blocker = Path.Combine(_data.Folder, "kein-ordner");
+        File.WriteAllText(blocker, "");
+        SettingsService.Update(settings => settings with { Logging = settings.Logging with { Folder = Path.Combine(blocker, "Protokolle") } });
+        var source = new ScriptedSource();
+        SensorHub.UseSourceForTests(source);
+        AlertService.Create(new AlertInput { Name = "A heiß", Role = SensorRole.CpuTemperature, Threshold = 90, DurationSeconds = 0, StartLog = true });
+        AlertService.Create(new AlertInput { Name = "B heiß", Role = SensorRole.CpuTemperature, Threshold = 80, DurationSeconds = 0 });
+        var fired = new List<string>();
+        void OnFired(object? sender, AlertEvent alert) => fired.Add(alert.Rule.Name);
+        AlertService.Fired += OnFired;
+        try
+        {
+            Run(source, [95], from: 0);
+        }
+        finally
+        {
+            AlertService.Fired -= OnFired;
+        }
+
+        Assert.Equal(["A heiß", "B heiß"], fired.Order());
+        Assert.False(LogService.IsRunning);
+        Assert.Equal("LogFolder", Assert.Throws<BusinessException>(() => LogService.Start()).Field);
+    }
+
     // ---- Helpers ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Ticks one second apart in which the source gives no CPU temperature.</summary>
+    private static void RunWithoutValue(ScriptedSource source, int ticks, int from)
+    {
+        for (var index = 0; index < ticks; index++)
+        {
+            source.Values.Enqueue(new() { ["cpu/load"] = 10 });
+            AppClock.Pin(Start.AddSeconds(from + index));
+            SensorHub.PollOnceForTests();
+        }
+    }
 
     private static void Tick(int count, int from = 0)
     {
@@ -462,6 +680,52 @@ public sealed class SensorTests : IDisposable
         Assert.True(value >= minimum && value <= maximum, $"{sensor.Key} = {value} is outside {minimum} … {maximum}");
     }
 
+    /// <summary>A source whose second poll hangs until the test releases it (a driver call that does not return).</summary>
+    private sealed class HangingSource : ISensorSource
+    {
+        private int _polls;
+        private volatile bool _isPolling;
+
+        public ManualResetEventSlim Entered { get; } = new();
+
+        public ManualResetEventSlim Release { get; } = new();
+
+        public bool IsDisposed { get; private set; }
+
+        public bool WasDisposedWhilePolling { get; private set; }
+
+        public SourceStatus Status { get; } = new("Test", SourceState.Full, "Testquelle");
+
+        public SensorCatalog Discover() =>
+            new([new HardwareInfo("cpu", "CPU", HardwareKind.Cpu)], [new SensorInfo("cpu/temp", "cpu", "CPU-Paket", SensorKind.Temperature)], 1);
+
+        public bool Poll(IDictionary<string, double> values)
+        {
+            values["cpu/temp"] = 50;
+            if (++_polls < 2)
+            {
+                return true;
+            }
+
+            _isPolling = true;
+            Entered.Set();
+            Release.Wait(TimeSpan.FromSeconds(20));
+            _isPolling = false;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            IsDisposed = true;
+            WasDisposedWhilePolling = _isPolling;
+        }
+    }
+
     /// <summary>A source whose sensors and values the test sets: values per poll from a queue, a hardware change, failures.</summary>
     private sealed class ScriptedSource : ISensorSource
     {
@@ -479,7 +743,12 @@ public sealed class SensorTests : IDisposable
 
         public int DiscoverCount { get; private set; }
 
-        public SourceStatus Status { get; } = new("Test", SourceState.Full, "Testquelle");
+        public int PollCount { get; private set; }
+
+        /// <summary>The status until the first discovery (a platform source starts with "Wird gestartet …").</summary>
+        public SourceStatus? StatusBeforeDiscovery { get; init; }
+
+        public SourceStatus Status => DiscoverCount == 0 && StatusBeforeDiscovery is { } before ? before : new("Test", SourceState.Full, "Testquelle");
 
         public SensorCatalog Discover()
         {
@@ -490,6 +759,7 @@ public sealed class SensorTests : IDisposable
 
         public bool Poll(IDictionary<string, double> values)
         {
+            PollCount++;
             if (ThrowOnPoll > 0)
             {
                 ThrowOnPoll--;
