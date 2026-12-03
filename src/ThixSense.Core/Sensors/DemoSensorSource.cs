@@ -91,23 +91,23 @@ public sealed class DemoSensorSource : ISensorSource
     {
         const string cpu = "demo/cpu";
         Hardware(cpu, "AMD Ryzen 9 7950X", HardwareKind.Cpu);
-        Sensor(cpu, "temperature/package", "Core (Tctl/Tdie)", SensorKind.Temperature, t => CpuTemperature(t) + Noise(t, 1) * 0.8, SensorRole.CpuTemperature);
+        Sensor(cpu, "temperature/package", "Kern (Tctl/Tdie)", SensorKind.Temperature, t => CpuTemperature(t) + Noise(t, 1) * 0.8, SensorRole.CpuTemperature);
         Sensor(cpu, "temperature/ccd1", "CCD1 (Tdie)", SensorKind.Temperature, t => CpuTemperature(t) - 3.2 + Noise(t, 2) * 1.1);
         Sensor(cpu, "temperature/ccd2", "CCD2 (Tdie)", SensorKind.Temperature, t => CpuTemperature(t) - 6.4 + Noise(t, 3) * 1.1);
-        Sensor(cpu, "voltage/core", "Core (SVI3 TFN)", SensorKind.Voltage, t => 1.02 + 0.26 * CpuWork(t) + Noise(t, 4) * 0.012);
-        Sensor(cpu, "power/package", "Package", SensorKind.Power, t => 38 + 182 * CpuWork(t) + Noise(t, 5) * 3, SensorRole.CpuPower);
+        Sensor(cpu, "voltage/core", "Kern (SVI3 TFN)", SensorKind.Voltage, t => 1.02 + 0.26 * CpuWork(t) + Noise(t, 4) * 0.012);
+        Sensor(cpu, "power/package", "Paket", SensorKind.Power, t => 38 + 182 * CpuWork(t) + Noise(t, 5) * 3, SensorRole.CpuPower);
         Sensor(cpu, "clock/average", "Kerne (Durchschnitt)", SensorKind.Clock, t => Enumerable.Range(0, 16).Average(core => CoreClock(t, core)), SensorRole.CpuClock);
         for (var core = 0; core < 16; core++)
         {
             var index = core;
-            Sensor(cpu, $"clock/core{index}", $"Core #{index + 1}", SensorKind.Clock, t => CoreClock(t, index));
+            Sensor(cpu, $"clock/core{index}", $"Kern {index + 1}", SensorKind.Clock, t => CoreClock(t, index));
         }
 
         Sensor(cpu, "load/total", "CPU gesamt", SensorKind.Load, t => Enumerable.Range(0, 16).Average(core => CoreLoad(t, core)), SensorRole.CpuLoad);
         for (var core = 0; core < 16; core++)
         {
             var index = core;
-            Sensor(cpu, $"load/core{index}", $"Core #{index + 1}", SensorKind.Load, t => CoreLoad(t, index));
+            Sensor(cpu, $"load/core{index}", $"Kern {index + 1}", SensorKind.Load, t => CoreLoad(t, index));
         }
 
         const string gpu = "demo/gpu";

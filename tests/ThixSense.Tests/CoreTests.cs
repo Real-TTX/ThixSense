@@ -176,7 +176,7 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(10, stopped.SampleCount);
         Assert.Equal(Start.AddSeconds(10), stopped.End);
         var cpu = stopped.Sensors[0];
-        Assert.Equal(("Core (Tctl/Tdie)", "AMD Ryzen 9 7950X", SensorKind.Temperature), (cpu.Name, cpu.Hardware, cpu.Kind));
+        Assert.Equal(("Kern (Tctl/Tdie)", "AMD Ryzen 9 7950X", SensorKind.Temperature), (cpu.Name, cpu.Hardware, cpu.Kind));
         Assert.Equal(Math.Round(temperatures.Min(), 3), cpu.Minimum, 3);
         Assert.Equal(Math.Round(temperatures.Max(), 3), cpu.Maximum, 3);
         Assert.Equal(Math.Round(temperatures.Average(), 3), cpu.Average, 3);
@@ -186,7 +186,7 @@ public sealed class CoreTests : IDisposable
         var bytes = File.ReadAllBytes(stopped.FileName);
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
         var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("Zeit;AMD Ryzen 9 7950X – Core (Tctl/Tdie) [°C];NVIDIA GeForce RTX 4080 – GPU-Paket [W];Intel(R) Ethernet Controller I226-V – Download [B/s];Zeit (UTC)", lines[0]);
+        Assert.Equal("Zeit;AMD Ryzen 9 7950X – Kern (Tctl/Tdie) [°C];NVIDIA GeForce RTX 4080 – GPU-Paket [W];Intel(R) Ethernet Controller I226-V – Download [B/s];Zeit (UTC)", lines[0]);
         Assert.Equal(11, lines.Length);
         Assert.Contains(",", lines[1].Split(';')[1]);
         Assert.Equal("2026-11-30 13:00:01.000", lines[1].Split(';')[4]);

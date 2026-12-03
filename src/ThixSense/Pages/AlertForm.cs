@@ -349,7 +349,7 @@ public sealed class AlertForm : UserControl
     {
         SensorKind.Temperature => 90,
         SensorKind.Load or SensorKind.Control or SensorKind.Level or SensorKind.Humidity => 95,
-        _ when snapshot.StatsOf(sensor.Key) is { } stats => Math.Round(Math.Max(Math.Abs(stats.Maximum), Math.Abs(stats.Current)) * 1.25, 2),
+        _ when snapshot.StatsOf(sensor.Key) is { } stats => Math.Round(Math.Max(Math.Abs(stats.Maximum), stats.HasCurrent ? Math.Abs(stats.Current) : 0) * 1.25, 2),
         _ => 0,
     };
 

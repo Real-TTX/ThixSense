@@ -346,7 +346,7 @@ public sealed class SensorTests : IDisposable
         Assert.Contains(catalog.Hardware, hardware => hardware is { Name: "NVIDIA GeForce RTX 4080", Kind: HardwareKind.Gpu });
         Assert.Contains(catalog.Hardware, hardware => hardware is { Name: "Nuvoton NCT6799D", Kind: HardwareKind.Controller, ParentKey: "demo/mainboard" });
         Assert.Equal(2, catalog.Hardware.Count(hardware => hardware.Kind == HardwareKind.Storage));
-        Assert.Equal(16, catalog.SensorsOf("demo/cpu").Count(sensor => sensor.Kind == SensorKind.Clock && sensor.Name.StartsWith("Core #", StringComparison.Ordinal)));
+        Assert.Equal(16, catalog.SensorsOf("demo/cpu").Count(sensor => sensor.Kind == SensorKind.Clock && sensor.Name.StartsWith("Kern ", StringComparison.Ordinal) && sensor.Key.Contains("/clock/core", StringComparison.Ordinal)));
         Assert.All(catalog.Sensors, sensor => Assert.NotNull(catalog.FindHardware(sensor.HardwareKey)));
         Assert.Equal(catalog.Sensors.Count, catalog.Sensors.Select(sensor => sensor.Key).Distinct().Count());
 
