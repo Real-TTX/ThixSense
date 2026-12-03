@@ -124,7 +124,7 @@ statuses of both platforms are in `docs/API.md`.
 - **The MatCloud contract** (`src/ThixSense.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixSense.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixSense uses
   contract 1.18.0 (`CloudApps.Sense`).
-- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.2.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.3.2): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixSense/Assets`
   (see branding/README.md).
 - `THIXSENSE_DATA_DIR=<folder>` runs an own instance with its own data.
@@ -198,7 +198,7 @@ src/ThixSense          (Avalonia app)
   Setup/ Dialogs/      ThixSenseSetup (Windows: install, update, uninstall incl. the sensor service), ConfirmDialog, ProblemReportDialog
   LogActions           start/stop a log off the UI thread; Texts (the German words only the UI needs; names of kinds and roles: SensorFormat);
                        Ui (helpers); UiWatchdog (hang reports); UpdateCoordinator (45 s after start, every 6 h, full auto update); SelfTest; Snapshot
-  MatDesktop/          COPY of MatDesign's MatDesktop 0.2.0
+  MatDesktop/          COPY of MatDesign's MatDesktop 0.3.2
 tests/ThixSense.Tests  SensorTests, CoreTests, LogTests, SyncTests, PlatformTests, WindowsTests, MacTests (+ Fixtures/mac), UiTests, SensorUiTests,
                        LogAlertUiTests, SettingsDevicesUiTests, CompactTrayUiTests, NarrowWindowUiTests, SystemSummaryUiTests, ExitUiTests;
                        TestData, UiHarness, FakeCloud = MatCloud's general sync in memory, Repository
