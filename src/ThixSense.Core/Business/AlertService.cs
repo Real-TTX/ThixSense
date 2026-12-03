@@ -110,6 +110,10 @@ public static class AlertService
     public static SensorInfo? SensorOf(AlertRule rule, SensorCatalog catalog) =>
         (rule.SensorKey.Length > 0 ? catalog.Find(rule.SensorKey) : null) ?? (rule.SensorKey.Length == 0 ? catalog.FindRole(rule.Role) : null);
 
+    /// <summary>The rules of this computer that watch <paramref name="sensor"/> (by its key, or by its role), by name: the sensor's tab "Warnungen".</summary>
+    public static IReadOnlyList<AlertRule> RulesFor(SensorInfo sensor, SensorCatalog catalog) =>
+        List().Where(rule => AppliesHere(rule) && SensorOf(rule, catalog)?.Key == sensor.Key).ToList();
+
     /// <summary>"CPU-Temperatur über 90 °C für 10 s" – the rule in words (the list, the notification).</summary>
     public static string Describe(AlertRule rule)
     {

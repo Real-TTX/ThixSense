@@ -244,6 +244,14 @@ public static class LogService
         return csv is null ? LogSamples.Empty : ParseCsv(csv, session);
     }
 
+    /// <summary>The folder of the logs, made when it is not there yet ("Ordner öffnen").</summary>
+    public static string EnsureFolder()
+    {
+        var folder = SettingsService.SensorLogFolder();
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
     /// <summary>Whether the samples of a log can be read on this computer (its file is here, or its samples came with it).</summary>
     public static bool HasSamples(LogSession session) => (session.FileName.Length > 0 && File.Exists(session.FileName)) || session.Samples is not null;
 
@@ -256,7 +264,14 @@ public static class LogService
         }
 
         var csv = ReadCsv(session) ?? throw new BusinessException($"Die Werte dieses Protokolls liegen nur auf {session.ComputerName}.");
-        File.WriteAllText(targetPath, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        try
+        {
+            File.WriteAllText(targetPath, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new BusinessException($"Die Datei konnte nicht geschrieben werden: {exception.Message}", "ExportPath");
+        }
     }
 
     /// <summary>
