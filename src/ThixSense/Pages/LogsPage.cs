@@ -103,6 +103,9 @@ public sealed class LogsPage : UserControl, ISensePage
 
     public string RunningText => $"{_runningName.Text} · {_runningDetail.Text}";
 
+    /// <summary>"Stoppen" on the card of the running log.</summary>
+    public Button RunningStopButton { get; } = new Button { Content = new IconLabel { Icon = "stop", Text = "Stoppen" } }.Themed("MatButton.Warning");
+
     public Button StartButton => _startButton;
 
     public Button OpenButton => _openButton;
@@ -190,7 +193,7 @@ public sealed class LogsPage : UserControl, ISensePage
                 ShowForm(log);
             }
         };
-        var stop = new Button { Content = new IconLabel { Icon = "stop", Text = "Stoppen" } }.Themed("MatButton.Warning");
+        var stop = RunningStopButton;
         stop.Click += (_, _) =>
         {
             if (LogService.Stop() is { } log)

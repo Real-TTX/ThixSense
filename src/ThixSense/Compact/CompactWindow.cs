@@ -189,7 +189,8 @@ public sealed class CompactWindow : MatWindow
         for (var count = 1; count <= 3; count++)
         {
             var value = count;
-            columns.Items.Add(Choice(count.ToString(SensorFormat.German), options.Columns == count, () => SensorPreferenceService.SetCompact(options with { Columns = value })));
+            columns.Items.Add(Choice(count.ToString(SensorFormat.German), options.Columns == count,
+                () => SensorPreferenceService.SetCompact(SensorPreferenceService.Get().Compact with { Columns = value })));
         }
 
         menu.Items.Clear();
@@ -199,8 +200,11 @@ public sealed class CompactWindow : MatWindow
         menu.Items.Add(columns);
         menu.Items.Add(Item("Grafiken", () => SettingsService.Update(current => current with { Compact = current.Compact with { ShowGraphs = !current.Compact.ShowGraphs } }),
             isChecked: settings.ShowGraphs));
-        menu.Items.Add(Item("Minimum und Maximum", () => SensorPreferenceService.SetCompact(options with { ShowMinMax = !options.ShowMinMax }), isChecked: options.ShowMinMax));
-        menu.Items.Add(Item("Hardware zeigen", () => SensorPreferenceService.SetCompact(options with { ShowHardwareName = !options.ShowHardwareName }),
+        menu.Items.Add(Item("Minimum und Maximum",
+            () => SensorPreferenceService.SetCompact(SensorPreferenceService.Get().Compact with { ShowMinMax = !SensorPreferenceService.Get().Compact.ShowMinMax }),
+            isChecked: options.ShowMinMax));
+        menu.Items.Add(Item("Hardware zeigen",
+            () => SensorPreferenceService.SetCompact(SensorPreferenceService.Get().Compact with { ShowHardwareName = !SensorPreferenceService.Get().Compact.ShowHardwareName }),
             isChecked: options.ShowHardwareName));
         menu.Items.Add(Item("Immer im Vordergrund",
             () => SettingsService.Update(current => current with { Compact = current.Compact with { AlwaysOnTop = !current.Compact.AlwaysOnTop } }),

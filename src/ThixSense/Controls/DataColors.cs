@@ -13,12 +13,13 @@ namespace ThixSense.Controls;
 internal static class DataColors
 {
     private static readonly Dictionary<(int, bool, byte), ImmutableSolidColorBrush> Cache = [];
+    private static readonly IReadOnlyList<PaletteColor> Palette = DataPalette.Colors;
 
     /// <summary>Whether the app shows dark right now (the theme variant that is in effect).</summary>
     public static bool IsDark => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
 
     /// <summary>How many colours the palette has (a chart takes at most so many series).</summary>
-    public static int Count => DataPalette.Colors.Count;
+    public static int Count => Palette.Count;
 
     public static Color Of(int index, bool dark) => FromHex(dark ? DataPalette.Get(index).Dark : DataPalette.Get(index).Light);
 

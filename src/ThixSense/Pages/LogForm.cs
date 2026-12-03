@@ -260,6 +260,13 @@ public sealed class LogForm : UserControl
             AutomationProperties.SetName(box, $"{sensor.Hardware} – {sensor.Name}");
             box.IsCheckedChanged += (_, _) =>
             {
+                // never more than eight, however the box was checked
+                if (box.IsChecked == true && _pickBoxes.Count(other => other.IsChecked == true) > MaxChartSensors)
+                {
+                    box.IsChecked = false;
+                    return;
+                }
+
                 UpdatePickLimit();
                 ShowCharts();
             };

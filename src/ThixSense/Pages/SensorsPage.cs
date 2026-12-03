@@ -69,7 +69,7 @@ public sealed class SensorsPage : UserControl, ISensePage
         _detail.Closed += (_, _) => ShowList();
         Content = _listView;
 
-        HubFollower.Attach(_listView, OnTick);
+        Follower = HubFollower.Attach(_listView, OnTick);
         DataEvents.Changed += (_, change) =>
         {
             if (change.Kind == EntityKind.Preferences)
@@ -82,6 +82,9 @@ public sealed class SensorsPage : UserControl, ISensePage
     }
 
     public SensorTree Tree => _tree;
+
+    /// <summary>What follows the hub while the table is on screen (tests: the updates it ran).</summary>
+    internal HubFollower Follower { get; }
 
     public ListToolbar Toolbar => _toolbar;
 
