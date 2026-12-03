@@ -12,7 +12,10 @@ namespace ThixSense.Core.Business;
 /// </summary>
 internal static class SenseSyncItems
 {
-    /// <summary>The item for a pending row (null when the row is gone meanwhile or too large for the cloud).</summary>
+    /// <summary>
+    /// The item for a pending row (null when the row is gone meanwhile or too large for the cloud). A log too large with its samples goes without
+    /// them ("nur auf &lt;Computer&gt;"): its name and statistics still reach every device.
+    /// </summary>
     public static SyncItemDto? ToItem(PendingRow row)
     {
         var collection = EntityKinds.Collection(row.Kind);
@@ -23,6 +26,11 @@ internal static class SenseSyncItems
         }
 
         var data = SenseStore.ReadData(row.Kind, row.Id);
+        if (data is not null && data.Length > SyncContract.MaxDataLength && row.Kind == EntityKind.Log)
+        {
+            data = WithoutSamples(data);
+        }
+
         if (data is null || data.Length > SyncContract.MaxDataLength)
         {
             return null;
@@ -49,7 +57,14 @@ internal static class SenseSyncItems
 
         if (item.IsDeleted || item.Data is null)
         {
-            if (local is { IsDeleted: false })
+            if (local is { IsDeleted: true })
+            {
+                // deleted here and – later – in the cloud too: this computer's delete is settled, its tombstone goes
+                SenseStore.Delete(kind, id, AppClock.Stamp(), keepTombstone: false);
+                return;
+            }
+
+            if (local is not null)
             {
                 SenseStore.Delete(kind, id, AppClock.Stamp(), keepTombstone: false);
                 if (kind == EntityKind.Log)
@@ -72,4 +87,8 @@ internal static class SenseSyncItems
         SenseStore.Save(entity with { UpdateDate = item.UpdatedAt }, SyncState.Synced);
         DataEvents.Raise(kind, id, isRemote: true);
     }
+
+    /// <summary>The JSON of a log without its samples (null when it cannot be read).</summary>
+    private static string? WithoutSamples(string data) =>
+        SenseStore.Deserialize(EntityKind.Log, data) is LogSession log ? SenseStore.Serialize(log with { Samples = null }) : null;
 }
