@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
@@ -16,15 +17,18 @@ internal sealed class MachSensors : IMacSensorGroup
     /// <summary>The clusters from the fastest to the slowest (the order of their hardware).</summary>
     private static readonly char[] ClusterOrder = ['P', 'M', 'E'];
 
+    /// <summary>The CPU ticks of the last full window (kept over a new discovery: <see cref="CounterWindow{T}"/>).</summary>
+    private readonly CounterWindow<CoreTicks[]> _window = new();
+
     private char[] _clusterTypes = [];
-    private CoreTicks[]? _ticks;
+    private int _coreCount;
 
     public string Area => "mach";
 
     public void Discover(MacCatalogBuilder catalog)
     {
         _clusterTypes = catalog.IsAppleSilicon ? ReadClusterTypes() : [];
-        _ticks = MachCounters.ReadCoreTicks();
+        _coreCount = MachCounters.ReadCoreTicks()?.Length ?? 0;
         foreach (var tier in ClusterOrder.Where(_clusterTypes.Contains))
         {
             catalog.AddCluster(tier);
@@ -40,7 +44,7 @@ internal sealed class MachSensors : IMacSensorGroup
         var logical = Sysctl.GetInteger("hw.logicalcpu") ?? 0;
         var threadNames = _clusterTypes.Length == 0 && logical > physical && physical > 0;
         var counters = new Dictionary<char, int>();
-        for (var core = 0; core < (_ticks?.Length ?? 0); core++)
+        for (var core = 0; core < _coreCount; core++)
         {
             var type = core < _clusterTypes.Length ? _clusterTypes[core] : '?';
             counters[type] = counters.TryGetValue(type, out var count) ? count + 1 : 1;
@@ -85,33 +89,35 @@ internal sealed class MachSensors : IMacSensorGroup
     private void PollLoad(MacTick tick)
     {
         var ticks = MachCounters.ReadCoreTicks();
+        var timestamp = Stopwatch.GetTimestamp();
         if (ticks is null)
         {
             return;
         }
 
-        if (_ticks is not null)
-        {
-            var (perCore, total) = MacSensorMath.CpuLoad(_ticks, ticks);
-            tick.Set("mach/cpu/load/total", total);
-            for (var core = 0; core < perCore.Length; core++)
-            {
-                tick.Set($"mach/cpu/load/{core}", perCore[core]);
-            }
-
-            foreach (var tier in ClusterOrder.Where(_clusterTypes.Contains))
-            {
-                var loads = perCore.Where((load, core) => core < _clusterTypes.Length && _clusterTypes[core] == tier && double.IsFinite(load)).ToList();
-                tick.Set($"mach/cpu/load/{tier}", loads.Count > 0 ? loads.Average() : null);
-            }
-        }
-
-        if (_ticks is not null && ticks.Length != _ticks.Length)
+        if (_coreCount > 0 && ticks.Length != _coreCount)
         {
             tick.HardwareChanged = true; // a CPU went on- or offline
         }
 
-        _ticks = ticks;
+        if (_window.Advance(ticks, timestamp, tick.AfterSleep) is not { } window)
+        {
+            _window.RepeatLast(tick); // too soon after the last poll (a new discovery in this tick): the loads of the last full window
+            return;
+        }
+
+        var (perCore, total) = MacSensorMath.CpuLoad(window.Previous, ticks);
+        _window.Set(tick, "mach/cpu/load/total", total);
+        for (var core = 0; core < perCore.Length; core++)
+        {
+            _window.Set(tick, $"mach/cpu/load/{core}", perCore[core]);
+        }
+
+        foreach (var tier in ClusterOrder.Where(_clusterTypes.Contains))
+        {
+            var loads = perCore.Where((load, core) => core < _clusterTypes.Length && _clusterTypes[core] == tier && double.IsFinite(load)).ToList();
+            _window.Set(tick, $"mach/cpu/load/{tier}", loads.Count > 0 ? loads.Average() : null);
+        }
     }
 
     /// <summary>The cluster types, or none when the IORegistry cannot tell (then the loads are "Kern n").</summary>

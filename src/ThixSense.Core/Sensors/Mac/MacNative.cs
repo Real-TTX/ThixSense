@@ -256,6 +256,13 @@ internal static unsafe class MacNative
     [DllImport(SystemLibrary, ExactSpelling = true)]
     public static extern int vm_deallocate(uint task, nuint address, nuint size);
 
+    /// <summary>CLOCK_MONOTONIC_RAW of macOS (clockid_t 4): monotonic and it keeps counting while the Mac sleeps.</summary>
+    public const int ClockMonotonicRaw = 4;
+
+    /// <summary>The time of <paramref name="clockId"/> in nanoseconds (macOS 10.12+), 0 on an error.</summary>
+    [DllImport(SystemLibrary, ExactSpelling = true)]
+    public static extern ulong clock_gettime_nsec_np(int clockId);
+
     /// <summary>
     /// The task port of this process: the global <c>mach_task_self_</c> the header macro reads (set by libSystem at start), else the legacy function.
     /// Neither makes a new port right.

@@ -43,7 +43,8 @@ internal static class NetworkNames
 }
 
 /// <summary>
-/// Every shown network interface ("net/en0"): download and upload (B/s, every tick over the real elapsed time from the 64-bit IFMIB counters) and
+/// Every shown network interface ("net/en0"): download and upload (B/s, every tick over the real elapsed time from the 64-bit IFMIB counters – at
+/// least 100 ms, the baseline stays over a new discovery: <see cref="CounterWindow{T}"/>) and
 /// the bytes received and sent since it came up (GB). The names and the primary interface come from system_profiler's network services, read
 /// rarely in the background (10 s after the start, then every 10 minutes and after an interface came or went); when they change, the hub
 /// discovers again.
@@ -55,9 +56,9 @@ internal sealed class NetworkSensors : IMacSensorGroup
     private static readonly TimeSpan FirstRefreshDelay = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(10);
 
-    private readonly Dictionary<string, InterfaceCounters> _previous = new(StringComparer.Ordinal);
+    private readonly CounterWindow<Dictionary<string, InterfaceCounters>> _window = new();
     private readonly DateTime _createdAt = DateTime.UtcNow;
-    private long _previousTimestamp;
+    private HashSet<string> _discovered = new(StringComparer.Ordinal);
     private string _signature = "";
     private Task? _refresh;
     private DateTime _refreshedAt = DateTime.MinValue;
@@ -66,11 +67,10 @@ internal sealed class NetworkSensors : IMacSensorGroup
 
     public void Discover(MacCatalogBuilder catalog)
     {
-        _previous.Clear();
-        _previousTimestamp = Stopwatch.GetTimestamp();
         var interfaces = Shown(NetworkCounters.ReadAll());
         var services = SystemProfiler.LastNetworkServices;
         _signature = Signature(interfaces, services);
+        _discovered = interfaces.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
         if (NetworkNames.PrimaryInterface(interfaces, services) is { } primary)
         {
             catalog.PrimaryNetworkKey = $"net/{primary}";
@@ -84,34 +84,17 @@ internal sealed class NetworkSensors : IMacSensorGroup
             catalog.AddSensor($"{key}/upload", key, "Upload", SensorKind.Throughput);
             catalog.AddSensor($"{key}/received", key, "Empfangen", SensorKind.Data);
             catalog.AddSensor($"{key}/sent", key, "Gesendet", SensorKind.Data);
-            _previous[counters.Name] = counters;
         }
     }
 
     public void Poll(MacTick tick)
     {
         var interfaces = Shown(NetworkCounters.ReadAll());
-        if (!_previous.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(interfaces.Select(item => item.Name)))
+        var timestamp = Stopwatch.GetTimestamp();
+        if (!_discovered.SetEquals(interfaces.Select(item => item.Name)))
         {
             tick.HardwareChanged = true;
             _refreshedAt = DateTime.MinValue; // name the new interface soon
-        }
-
-        var seconds = Stopwatch.GetElapsedTime(_previousTimestamp, tick.Timestamp).TotalSeconds;
-        _previousTimestamp = tick.Timestamp;
-        foreach (var counters in interfaces)
-        {
-            if (!_previous.TryGetValue(counters.Name, out var before))
-            {
-                continue;
-            }
-
-            var key = $"net/{counters.Name}";
-            tick.Set($"{key}/download", MacSensorMath.Rate(before.BytesReceived, counters.BytesReceived, seconds));
-            tick.Set($"{key}/upload", MacSensorMath.Rate(before.BytesSent, counters.BytesSent, seconds));
-            tick.Set($"{key}/received", counters.BytesReceived / Gibibyte);
-            tick.Set($"{key}/sent", counters.BytesSent / Gibibyte);
-            _previous[counters.Name] = counters;
         }
 
         if (Signature(interfaces, SystemProfiler.LastNetworkServices) != _signature)
@@ -120,6 +103,30 @@ internal sealed class NetworkSensors : IMacSensorGroup
         }
 
         RefreshServicesWhenDue();
+        var current = new Dictionary<string, InterfaceCounters>(StringComparer.Ordinal);
+        foreach (var counters in interfaces)
+        {
+            current[counters.Name] = counters;
+            tick.Set($"net/{counters.Name}/received", counters.BytesReceived / Gibibyte);
+            tick.Set($"net/{counters.Name}/sent", counters.BytesSent / Gibibyte);
+        }
+
+        if (_window.Advance(current, timestamp, tick.AfterSleep) is not { } window)
+        {
+            _window.RepeatLast(tick); // too soon after the last poll (a new discovery in this tick): the rates of the last full window
+            return;
+        }
+
+        foreach (var (name, counters) in current)
+        {
+            if (!window.Previous.TryGetValue(name, out var before))
+            {
+                continue; // a new interface: rates from the next poll on
+            }
+
+            _window.Set(tick, $"net/{name}/download", MacSensorMath.Rate(before.BytesReceived, counters.BytesReceived, window.Seconds));
+            _window.Set(tick, $"net/{name}/upload", MacSensorMath.Rate(before.BytesSent, counters.BytesSent, window.Seconds));
+        }
     }
 
     public void Dispose()

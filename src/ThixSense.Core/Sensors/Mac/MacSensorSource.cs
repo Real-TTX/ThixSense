@@ -15,9 +15,6 @@ namespace ThixSense.Core.Sensors.Mac;
 [SupportedOSPlatform("macos")]
 internal sealed class MacSensorSource : ISensorSource
 {
-    /// <summary>A longer gap between two ticks means the Mac slept: the IOHID client is renewed, the battery read at once.</summary>
-    private const double SleepGapSeconds = 30;
-
     private const int MaximumFailures = 3;
 
     private readonly Dictionary<string, int> _failures = new(StringComparer.Ordinal);
@@ -29,7 +26,7 @@ internal sealed class MacSensorSource : ISensorSource
     private IMacSensorGroup[] _pollOrder = [];
     private HashSet<string> _keys = new(StringComparer.Ordinal);
     private long _version;
-    private long _lastTick;
+    private ulong _lastTickNanoseconds;
     private bool _wasFrozen;
 
     public SourceStatus Status { get; private set; } = new(MacSourceStatus.SourceName, SourceState.Unavailable, "Wird gestartet …");
@@ -59,10 +56,11 @@ internal sealed class MacSensorSource : ISensorSource
             return false; // not discovered yet
         }
 
-        var now = Stopwatch.GetTimestamp();
-        var afterSleep = _lastTick != 0 && Stopwatch.GetElapsedTime(_lastTick, now).TotalSeconds > SleepGapSeconds;
-        _lastTick = now;
-        var tick = new MacTick(new Dictionary<string, double>(StringComparer.Ordinal), now, afterSleep);
+        // Stopwatch is CLOCK_UPTIME_RAW on macOS and stops while the Mac sleeps: the sleep shows only on a clock that keeps counting.
+        var nanoseconds = ContinuousNanoseconds();
+        var afterSleep = MacSensorMath.IsAfterSleep(_lastTickNanoseconds, nanoseconds);
+        _lastTickNanoseconds = nanoseconds;
+        var tick = new MacTick(new Dictionary<string, double>(StringComparer.Ordinal), Stopwatch.GetTimestamp(), afterSleep);
         foreach (var group in _pollOrder)
         {
             Guard(group, () => group.Poll(tick));
@@ -173,6 +171,25 @@ internal sealed class MacSensorSource : ISensorSource
             var off = failures + 1 >= MaximumFailures ? ", turned off until the next discovery" : "";
             Log.Warning($"macOS sensors: {group.Area} failed ({failures + 1}×{off}): {exception.GetType().Name}: {exception.Message}");
         }
+    }
+
+    /// <summary>CLOCK_MONOTONIC_RAW in nanoseconds (counts the sleep); the wall clock should libSystem ever refuse it.</summary>
+    private static ulong ContinuousNanoseconds()
+    {
+        try
+        {
+            var nanoseconds = MacNative.clock_gettime_nsec_np(MacNative.ClockMonotonicRaw);
+            if (nanoseconds != 0)
+            {
+                return nanoseconds;
+            }
+        }
+        catch (Exception exception) when (exception is EntryPointNotFoundException or DllNotFoundException)
+        {
+            // falls through to the wall clock
+        }
+
+        return (ulong)DateTime.UtcNow.Ticks * 100;
     }
 
     private static string Describe(MacPlatform platform) =>

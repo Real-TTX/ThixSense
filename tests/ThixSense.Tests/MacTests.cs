@@ -14,7 +14,8 @@ namespace ThixSense.Tests;
 
 /// <summary>
 /// The macOS source and summary without a Mac: the pure parts run everywhere – SMC data types, the key tables, plausibility, the IOHID names,
-/// IOReport energy and clocks, the macOS 27 guards, memory as Activity Monitor shows it, network and disk rates with wrapping counters, the battery
+/// IOReport energy and clocks, the macOS 27 guards, memory as Activity Monitor shows it, network and disk rates with wrapping counters (over at least
+/// 100 ms, the baseline kept over a new discovery; a sleep seen on the clock that counts it), the battery
 /// units, the GPU statistics, the catalog with its roles and the status, and system_profiler JSON of an M3 Pro MacBook Pro and an Intel iMac into the
 /// system summary. One test runs only on macOS (CI's VM, the owner's Mac): the real source discovers and polls twice without throwing.
 /// </summary>
@@ -436,6 +437,61 @@ public sealed class MacTests : IDisposable
         Assert.Null(MacSensorMath.Rate(10_000_000_000, 500, 1));                    // the interface came back: reset, no rate
         Assert.Null(MacSensorMath.Rate(1000, 3000, 0));
         Assert.Null(MacSensorMath.Rate(1000, 3000, double.NaN));
+    }
+
+    [Fact]
+    public void Counter_rates_need_100_ms_and_keep_their_baseline_over_a_new_discovery()
+    {
+        static long At(double seconds) => (long)(seconds * System.Diagnostics.Stopwatch.Frequency);
+        static MacTick Tick(bool afterSleep = false) => new(new Dictionary<string, double>(StringComparer.Ordinal), 0, afterSleep);
+        static CoreTicks[] Ticks(uint busy, uint idle) => [new(busy, 0, idle, 0)];
+        var window = new CounterWindow<CoreTicks[]>();
+
+        // the first poll only takes the baseline
+        Assert.Null(window.Advance(Ticks(0, 0), At(10), afterSleep: false));
+        var first = Tick();
+        window.RepeatLast(first);
+        Assert.Empty(first.Values);
+
+        // a full window: the load over one second
+        var full = window.Advance(Ticks(25, 75), At(11), afterSleep: false)!.Value;
+        Assert.Equal(1.0, full.Seconds, 6);
+        var tick = Tick();
+        window.Set(tick, "mach/cpu/load/0", MacSensorMath.CpuLoad(full.Previous, Ticks(25, 75)).PerCore[0]);
+        Near(25, tick.ValueOf("mach/cpu/load/0"));
+
+        // the hardware changed: the hub discovers and polls again 5 ms later – 1 busy tick of 10 ms would be 100 %; the last load is repeated
+        Assert.Null(window.Advance(Ticks(26, 75), At(11.005), afterSleep: false));
+        var again = Tick();
+        window.RepeatLast(again);
+        Near(25, again.ValueOf("mach/cpu/load/0"));
+
+        // the next tick measures from the kept baseline over the whole second
+        var next = window.Advance(Ticks(75, 125), At(12), afterSleep: false)!.Value;
+        Assert.Equal(1.0, next.Seconds, 6);
+        Near(50, MacSensorMath.CpuLoad(next.Previous, Ticks(75, 125)).PerCore[0]);
+
+        // after a sleep: a new baseline, nothing repeated
+        Assert.Null(window.Advance(Ticks(80, 9000), At(13), afterSleep: true));
+        var woken = Tick(afterSleep: true);
+        window.RepeatLast(woken);
+        Assert.Empty(woken.Values);
+
+        Assert.Equal(CounterWindowKind.Baseline, MacSensorMath.ClassifyWindow(hasBaseline: false, 1, afterSleep: false));
+        Assert.Equal(CounterWindowKind.Baseline, MacSensorMath.ClassifyWindow(hasBaseline: true, -1, afterSleep: false));
+        Assert.Equal(CounterWindowKind.TooShort, MacSensorMath.ClassifyWindow(hasBaseline: true, 0.099, afterSleep: false));
+        Assert.Equal(CounterWindowKind.Full, MacSensorMath.ClassifyWindow(hasBaseline: true, 0.25, afterSleep: false));
+    }
+
+    [Fact]
+    public void A_sleep_is_seen_on_the_clock_that_counts_it()
+    {
+        const ulong second = 1_000_000_000;
+        Assert.False(MacSensorMath.IsAfterSleep(0, 500 * second));               // the first tick
+        Assert.False(MacSensorMath.IsAfterSleep(100 * second, 101 * second));    // one second
+        Assert.False(MacSensorMath.IsAfterSleep(100 * second, 110 * second));    // the slowest poll interval
+        Assert.True(MacSensorMath.IsAfterSleep(100 * second, 3700 * second));    // an hour with the lid closed
+        Assert.False(MacSensorMath.IsAfterSleep(100 * second, 50 * second));     // never backwards
     }
 
     [Fact]
@@ -1023,12 +1079,16 @@ public sealed class MacTests : IDisposable
         Thread.Sleep(300);
         var second = new Dictionary<string, double>();
         source.Poll(second);
+        var third = new Dictionary<string, double>();
+        source.Discover();
+        source.Poll(third); // right after a new discovery: the loads of the last full window, not over a few milliseconds
         var areas = string.Join(", ", catalog.Sensors.GroupBy(sensor => sensor.Key.Split('/')[0]).Select(group => $"{group.Key} {group.Count()}"));
         _output.WriteLine($"{source.Status.State}: {source.Status.Message} – {catalog.Sensors.Count} sensors ({areas}), {second.Count} values");
 
         Assert.Equal(catalog.Sensors.Count == 0, source.Status.State == SourceState.Unavailable); // never Full with zero sensors
         Assert.Contains(catalog.Sensors, sensor => sensor.Key == "mach/cpu/load/total"); // Mach works everywhere, also in a VM
         Assert.True(second.ContainsKey("mach/cpu/load/total"));
+        Assert.True(third.ContainsKey("mach/cpu/load/total"));
         Assert.All(second, pair =>
         {
             Assert.NotNull(catalog.Find(pair.Key));
