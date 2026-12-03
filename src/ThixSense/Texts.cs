@@ -19,6 +19,9 @@ internal static class Texts
             : Ui.FormatTime(value);
     }
 
+    /// <summary>A text as the content of a check box or radio button, whose "_" would mark an access key ("WD_BLACK" stays "WD_BLACK").</summary>
+    public static string Literal(string text) => text.Replace("_", "__", StringComparison.Ordinal);
+
     /// <summary>"1 Warnung", "3 Warnungen".</summary>
     public static string Count(int count, string one, string many) => count == 1 ? $"1 {one}" : $"{Ui.FormatCount(count)} {many}";
 
@@ -27,6 +30,14 @@ internal static class Texts
         SyncState.Synced => "In der Cloud",
         SyncState.Pending => "Wird abgeglichen",
         _ => "Nur auf diesem Gerät",
+    };
+
+    /// <summary>An interval: "250 ms", "2 s", "1 Min.".</summary>
+    public static string Interval(int milliseconds) => milliseconds switch
+    {
+        < 1000 => $"{milliseconds} ms",
+        < 60_000 => $"{(milliseconds / 1000.0).ToString("0.#", SensorFormat.German)} s",
+        _ => $"{(milliseconds / 60_000.0).ToString("0.#", SensorFormat.German)} Min.",
     };
 
     /// <summary>"1 Min. 12 s".</summary>
@@ -46,6 +57,42 @@ internal static class Texts
         HardwareKind.PowerSupply => "plug",
         _ => "info",
     };
+
+    /// <summary>
+    /// The colour of the data palette of a kind (DataColors): every sparkline and chart line of a temperature is the same orange, every load the same
+    /// blue … – the name or label is always beside it, the colour never stands alone.
+    /// </summary>
+    public static int ColorOf(SensorKind kind) => kind switch
+    {
+        SensorKind.Temperature => 1,
+        SensorKind.Load or SensorKind.Control or SensorKind.Level => 0,
+        SensorKind.Clock or SensorKind.Frequency => 6,
+        SensorKind.Power or SensorKind.Energy => 3,
+        SensorKind.Voltage or SensorKind.Current => 4,
+        SensorKind.Fan or SensorKind.Flow => 2,
+        SensorKind.Throughput => 5,
+        _ => 7,
+    };
+
+    /// <summary>Kinds that live between 0 and 100 % (their sparklines and charts keep that scale).</summary>
+    public static bool IsPercent(SensorKind kind) => kind is SensorKind.Load or SensorKind.Control or SensorKind.Level or SensorKind.Humidity;
+
+    /// <summary>The icon of a kind (MatIcons).</summary>
+    public static string KindIcon(SensorKind kind) => kind switch
+    {
+        SensorKind.Temperature => "sun",
+        SensorKind.Load or SensorKind.Control or SensorKind.Level => "bar-chart",
+        SensorKind.Clock or SensorKind.Frequency => "clock",
+        SensorKind.Power or SensorKind.Energy or SensorKind.Voltage or SensorKind.Current => "plug",
+        SensorKind.Fan or SensorKind.Flow => "refresh",
+        SensorKind.Throughput => "arrow-down",
+        SensorKind.Data or SensorKind.SmallData => "database",
+        _ => "activity",
+    };
+
+    /// <summary>"Sensor" with the name of its hardware: "AMD Ryzen 9 7950X › Core (Tctl/Tdie)".</summary>
+    public static string SensorPath(SensorInfo sensor, SensorCatalog catalog) =>
+        catalog.FindHardware(sensor.HardwareKey) is { } hardware ? $"{hardware.Name} › {SensorPreferenceService.DisplayName(sensor)}" : SensorPreferenceService.DisplayName(sensor);
 
     /// <summary>The words of the source's state ("Alle Sensoren", "Eingeschränkt", "Keine Sensoren").</summary>
     public static string SourceStateName(SourceState state) => state switch

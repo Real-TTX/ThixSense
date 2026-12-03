@@ -39,6 +39,9 @@ internal static class Ui
     /// <summary>The window that hosts a control (null while it is not shown).</summary>
     public static Window? WindowOf(Control control) => TopLevel.GetTopLevel(control) as Window;
 
+    /// <summary>Digits of equal width (OpenType "tnum"): numbers that change in place do not jitter, columns of numbers line up.</summary>
+    public static Avalonia.Media.FontFeatureCollection TabularFigures { get; } = [Avalonia.Media.FontFeature.Parse("tnum")];
+
     /// <summary>Ctrl on Windows, Cmd on macOS: the modifier of the app's own shortcuts.</summary>
     public static KeyModifiersName CommandKey => OperatingSystem.IsMacOS() ? new("⌘", Avalonia.Input.KeyModifiers.Meta) : new("Strg", Avalonia.Input.KeyModifiers.Control);
 

@@ -147,7 +147,7 @@ internal static class SelfTest
             var window = new MainWindow();
             window.ShowFromTray();
             await Settle();
-            foreach (var show in new Action[] { window.ShowSensors, window.ShowSystem, window.ShowLogs, window.ShowAlerts, window.ShowDevices, () => window.ShowSettings(), window.ShowAbout })
+            foreach (var show in new Action[] { () => window.ShowSensors(), window.ShowSystem, window.ShowLogs, window.ShowAlerts, window.ShowDevices, () => window.ShowSettings(), window.ShowAbout })
             {
                 show();
                 await Settle();

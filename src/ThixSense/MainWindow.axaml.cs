@@ -82,6 +82,9 @@ public partial class MainWindow : MatWindow
         };
         AddToMenuFoot();
 
+        CompactButton.Click += (_, _) => Compact.CompactWindow.Toggle();
+        Compact.CompactWindow.OpenChanged += (_, _) => Ui.Post(RefreshCompactButton);
+        RefreshCompactButton();
         StatusButton.Click += (_, _) =>
         {
             if (LogService.IsRunning)
@@ -180,13 +183,53 @@ public partial class MainWindow : MatWindow
 
     public void ShowOverview() => Select(_navOverview, _overview.Value);
 
-    public void ShowSensors() => Select(_navSensors, _sensors.Value);
+    /// <summary>Sensoren; filtered to the favourites or to one piece of hardware (the overview's links) when asked.</summary>
+    public void ShowSensors(bool onlyFavorites = false, string? hardwareKey = null)
+    {
+        Select(_navSensors, _sensors.Value);
+        if (onlyFavorites || hardwareKey is not null)
+        {
+            _sensors.Value.Filter(onlyFavorites, hardwareKey);
+        }
+        else if (_sensors.Value.IsDetailShown)
+        {
+            _sensors.Value.ShowList();
+        }
+    }
+
+    /// <summary>The detail of a sensor (a favourite, the tray, the compact view); <paramref name="tab"/> chooses its tab.</summary>
+    public void ShowSensor(string key, string? tab = null)
+    {
+        Select(_navSensors, _sensors.Value);
+        _sensors.Value.ShowDetail(key, tab);
+    }
 
     public void ShowSystem() => Select(_navSystem, _system.Value);
 
     public void ShowLogs() => Select(_navLogs, _logs.Value);
 
+    /// <summary>The detail of a log (the notification "gespeichert", the sensors' message).</summary>
+    public void ShowLog(Guid id)
+    {
+        Select(_navLogs, _logs.Value);
+        _logs.Value.ShowLog(id);
+    }
+
     public void ShowAlerts() => Select(_navAlerts, _alerts.Value);
+
+    /// <summary>The form of a new alert, for a sensor of this computer when given ("Warnung anlegen").</summary>
+    public void ShowNewAlert(string? sensorKey = null)
+    {
+        Select(_navAlerts, _alerts.Value);
+        _alerts.Value.ShowNew(sensorKey);
+    }
+
+    /// <summary>The form of an alert.</summary>
+    public void ShowAlert(Guid id)
+    {
+        Select(_navAlerts, _alerts.Value);
+        _alerts.Value.ShowEdit(id);
+    }
 
     public void ShowDevices() => Select(_navDevices, _devices.Value);
 
@@ -245,13 +288,14 @@ public partial class MainWindow : MatWindow
         Action? show = e.Key switch
         {
             Key.D1 => ShowOverview,
-            Key.D2 => ShowSensors,
+            Key.D2 => () => ShowSensors(),
             Key.D3 => ShowSystem,
             Key.D4 => ShowLogs,
             Key.D5 => ShowAlerts,
             Key.D6 => ShowDevices,
             Key.OemComma => () => ShowSettings(),
             Key.B when !e.KeyModifiers.HasFlag(KeyModifiers.Shift) => ToggleSidebar,
+            Key.K => Compact.CompactWindow.Toggle,
             _ => null,
         };
         if (show is not null)
@@ -264,7 +308,7 @@ public partial class MainWindow : MatWindow
     private void OnNavInvoked(MatNavItem item)
     {
         Action show = item == _navSettings ? () => ShowSettings()
-            : item == _navSensors ? ShowSensors
+            : item == _navSensors ? () => ShowSensors()
             : item == _navSystem ? ShowSystem
             : item == _navLogs ? ShowLogs
             : item == _navAlerts ? ShowAlerts
@@ -297,6 +341,7 @@ public partial class MainWindow : MatWindow
         {
             var elapsed = AppClock.UtcNow - log.Start;
             StatusIcon.Icon = "file-text";
+            StatusIcon.Use(MatIcon.ForegroundProperty, "Mat.DangerText");
             StatusText.Text = $"Protokoll läuft · {(elapsed.TotalHours >= 1 ? elapsed.ToString(@"h\:mm\:ss") : elapsed.ToString(@"mm\:ss"))}";
             ToolTip.SetTip(StatusButton, $"{log.Name} – {Texts.Count((int)log.SampleCount, "Messung", "Messungen")}");
         }
@@ -306,12 +351,25 @@ public partial class MainWindow : MatWindow
             var status = snapshot.Status;
             var hasSensors = snapshot.Catalog.Sensors.Count > 0;
             StatusIcon.Icon = status.State == SourceState.Unavailable && !hasSensors ? "alert" : "activity";
+            StatusIcon.Use(MatIcon.ForegroundProperty, status.State == SourceState.Full ? "Mat.TextMuted" : "Mat.WarningText");
             StatusText.Text = hasSensors ? $"{Texts.Count(snapshot.Catalog.Sensors.Count, "Sensor", "Sensoren")} · {status.SourceName}" : status.Message;
             ToolTip.SetTip(StatusButton, status.Hint is { Length: > 0 } hint ? $"{status.Message}\n{hint}" : status.Message);
         }
 
         AutomationProperties.SetName(StatusButton, StatusText.Text);
     }
+
+    /// <summary>The button of the compact view says whether it opens or closes it.</summary>
+    private void RefreshCompactButton()
+    {
+        var open = Compact.CompactWindow.IsOpen;
+        CompactLabel.Text = open ? "Kompaktansicht schließen" : "Kompaktansicht";
+        ToolTip.SetTip(CompactButton, $"{(open ? "Kompaktansicht schließen" : "Kompaktansicht öffnen – ein kleines Fenster mit deinen Favoriten, immer im Vordergrund")} ({Ui.CommandKey.Name}+K)");
+        AutomationProperties.SetName(CompactButton, CompactLabel.Text);
+    }
+
+    /// <summary>The button of the compact view in the title bar (tests).</summary>
+    public Button CompactViewButton => CompactButton;
 
     // ---- The foot of the menu ---------------------------------------------------------------------------------------------
 

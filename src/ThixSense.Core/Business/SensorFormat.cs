@@ -64,8 +64,9 @@ public static class SensorFormat
                     unit++;
                 }
 
-                var format = unit == 0 ? "0" : scaled >= 100 ? "0" : "0.0";
-                return Number(value / Math.Pow(1024, unit), format) + " " + RateUnits[unit];
+                var shown = value / Math.Pow(1024, unit);
+                var format = unit == 0 || Math.Abs(shown) >= 100 ? "0" : "0.0";
+                return Number(shown, format) + " " + RateUnits[unit];
             case SensorKind.Data when largest >= 1024:
                 return Number(value / 1024, "0.00") + " TB";
             case SensorKind.Data:

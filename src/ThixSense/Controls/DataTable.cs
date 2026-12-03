@@ -282,6 +282,7 @@ public sealed class DataTable : Grid
         if (muted)
         {
             block.Themed("MatText.Muted");
+            block.TextWrapping = TextWrapping.NoWrap; // after the theme: MatText.Muted wraps
         }
 
         if (mono)
@@ -298,7 +299,7 @@ public sealed class DataTable : Grid
     public static StackPanel TwoLines(string first, string second, string? icon = null)
     {
         // a grid, not a horizontal stack: the name gets the width that is left and is shortened with "…" (a stack would let it run over the next cell)
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = icon is null ? 0 : 8 };
         if (icon is not null)
         {
             top.Children.Add(new MatIcon { Icon = icon, Size = 15, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.AccentText"));
@@ -311,7 +312,10 @@ public sealed class DataTable : Grid
         var panel = new StackPanel { Spacing = 2, Children = { top } };
         if (second.Length > 0)
         {
-            panel.Children.Add(new TextBlock { Text = second, FontSize = MatTokens.Type.FsXs, TextTrimming = TextTrimming.CharacterEllipsis }.Themed("MatText.Muted"));
+            var under = new TextBlock { Text = second, FontSize = MatTokens.Type.FsXs, TextTrimming = TextTrimming.CharacterEllipsis }.Themed("MatText.Muted");
+            under.TextWrapping = TextWrapping.NoWrap;
+            ToolTip.SetTip(under, second.Length > 40 ? second : null);
+            panel.Children.Add(under);
         }
 
         return panel;

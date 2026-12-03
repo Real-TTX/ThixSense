@@ -7,6 +7,8 @@ using MatCloud.Contract;
 using MatDesktop;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
+using ThixSense.Controls;
+using ThixSense.Core.Models;
 using ThixSense.Core.Sensors;
 
 namespace ThixSense;
@@ -41,15 +43,17 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-overview", "main-sensors", "main-system", "main-logs", "main-alerts", "main-devices", "main-settings", "main-cloud", "main-cloud-code",
-        "main-about", "main-folded", "toast",
+        "main-overview", "main-sensors", "main-sensors-compact", "main-sensor", "main-system", "main-system-cpu", "main-system-memory", "main-system-drives",
+        "main-logs", "main-log", "main-log-statistics", "main-log-start", "main-alerts", "main-alert", "main-devices-connect", "main-devices", "main-device",
+        "main-settings", "main-settings-compact", "main-settings-tray", "main-settings-logs", "main-settings-sensors", "main-cloud", "main-cloud-code",
+        "main-about", "main-folded", "compact-small", "compact-medium", "compact-large", "toast",
     ];
 
     /// <summary>Every file a snapshot writes (the tray icons are the same in both themes).</summary>
     public static IReadOnlyList<string> FileNames { get; } =
     [
         .. ThemedPictures.SelectMany(name => Themes.Select(theme => $"{name}-{theme}.png")),
-        "tray-icon-windows.png", "tray-icon-macos.png",
+        "tray-icon-windows.png", "tray-icon-macos.png", "tray-values.png",
     ];
 
     /// <summary>The command: sets Avalonia up headless, draws every picture into the folder, ends with 0 (all written) or 1.</summary>
@@ -116,16 +120,23 @@ internal static class Snapshot
         using (Isolate())
         {
             SampleData.Create();
+            // the logs go where Anna keeps them (the temporary data folder of the pictures would show its random name)
+            SettingsService.Update(settings => settings with
+            {
+                Logging = settings.Logging with { Folder = OperatingSystem.IsMacOS() ? "/Users/anna/Documents/ThixSense-Protokolle" : @"C:\Users\Anna\Documents\ThixSense-Protokolle" },
+            });
             TickHistory();
             foreach (var theme in Themes)
             {
                 Application.Current.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
                 RenderSetup(folder, theme, report);
                 RenderMainWindow(folder, theme, report);
+                RenderCompact(folder, theme, report);
                 RenderToast(folder, theme, report);
             }
 
             RenderTrayIcons(folder, report);
+            RenderTrayValues(folder, report);
         }
 
         Application.Current.RequestedThemeVariant = previousTheme;
@@ -209,25 +220,65 @@ internal static class Snapshot
         window.Width = settings.WindowWidth;
         window.Height = settings.WindowHeight;
         Settle(window, waitLonger: true);
-
-        foreach (var (name, show) in new (string, Action)[]
-                 {
-                     ("overview", window.ShowOverview),
-                     ("sensors", window.ShowSensors),
-                     ("system", window.ShowSystem),
-                     ("logs", window.ShowLogs),
-                     ("alerts", window.ShowAlerts),
-                     ("devices", window.ShowDevices),
-                 })
+        void Shot(string name, Action show, bool waitLonger = true)
         {
             show();
-            Settle(window, waitLonger: true);
+            Settle(window, waitLonger);
             Save(window, folder, $"main-{name}-{theme}.png", report);
         }
 
-        window.ShowSettings(Pages.SettingsPage.GeneralTab);
-        Settle(window);
-        Save(window, folder, $"main-settings-{theme}.png", report);
+        Shot("overview", window.ShowOverview);
+
+        // Sensoren: the table, the tight rows, one sensor
+        Shot("sensors", () => window.ShowSensors());
+        Shot("sensors-compact", () => window.SensorsPage.CompactDensity.IsChecked = true);
+        window.SensorsPage.CompactDensity.IsChecked = false;
+        Shot("sensor", () => window.ShowSensor("demo/cpu/temperature/package"));
+        window.SensorsPage.ShowList();
+
+        // System: the summary and three of its tabs
+        Shot("system", window.ShowSystem);
+        foreach (var (name, tab) in new[] { ("cpu", SummaryView.CpuTab), ("memory", SummaryView.MemoryTab), ("drives", SummaryView.DrivesTab) })
+        {
+            Shot($"system-{name}", () => window.SystemPage.Summary.SelectTab(tab), waitLonger: false);
+        }
+
+        window.SystemPage.Summary.SelectTab(SummaryView.OverviewTab);
+
+        // Protokolle: the list, a log's chart and statistics, the form that starts one
+        Shot("logs", window.ShowLogs);
+        var log = LogService.List().First(session => session.ComputerId == SampleData.DesktopId);
+        Shot("log", () => window.ShowLog(log.Id));
+        Shot("log-statistics", () => window.LogsPage.Form.SelectTab(Pages.LogForm.StatisticsTab), waitLonger: false);
+        Shot("log-start", () => window.LogsPage.ShowStart());
+        window.LogsPage.ShowList();
+
+        // Warnungen: the list and the form of a rule for a sensor of this computer
+        Shot("alerts", window.ShowAlerts);
+        var rule = AlertService.List().First(candidate => candidate.SensorKey.Length > 0);
+        Shot("alert", () => window.ShowAlert(rule.Id));
+        window.AlertsPage.ShowList();
+
+        // Geräte: without the cloud the way to it; connected the computers of the account and one of them
+        Shot("devices-connect", window.ShowDevices);
+        SettingsService.UpdateCloud(_ => new Core.Models.CloudSettings
+        {
+            ServerUrl = CloudAddress, UserName = "anna", DisplayName = "Anna Berger", DeviceName = MachineName, DeviceId = 7,
+        });
+        Shot("devices", () => window.DevicesPage.ShowList());
+        Shot("device", () => window.DevicesPage.ShowDetail(ComputerService.Get(SampleData.MacBookId)!));
+        window.DevicesPage.ShowList();
+        SettingsService.UpdateCloud(_ => new Core.Models.CloudSettings());
+
+        // Einstellungen: every tab of the sensors, then the cloud sign-in
+        foreach (var (name, tab) in new[]
+                 {
+                     ("settings", Pages.SettingsPage.GeneralTab), ("settings-compact", Pages.SettingsPage.CompactTab), ("settings-tray", Pages.SettingsPage.TrayTab),
+                     ("settings-logs", Pages.SettingsPage.LogsTab), ("settings-sensors", Pages.SettingsPage.SensorsTab),
+                 })
+        {
+            Shot(name, () => window.ShowSettings(tab), waitLonger: false);
+        }
 
         // The cloud tab: the sign-in in the browser first, then the code it shows while the person confirms it there (no network: the code is
         // a fixed one).
@@ -261,6 +312,41 @@ internal static class Snapshot
 
         window.IsExiting = true;
         window.Close();
+    }
+
+    /// <summary>The compact view in its three sizes: small with one column, medium with two and minimum/maximum, large with the hardware too.</summary>
+    private static void RenderCompact(string folder, string theme, SnapshotReport report)
+    {
+        var options = SensorPreferenceService.Get().Compact;
+        foreach (var (size, name, columns, minMax, hardware) in new[]
+                 {
+                     (CompactSize.Small, "small", 1, false, false), (CompactSize.Medium, "medium", 2, true, false), (CompactSize.Large, "large", 2, true, true),
+                 })
+        {
+            SettingsService.Update(settings => settings with { Compact = settings.Compact with { Size = size, ShowGraphs = true, Opacity = 1 } });
+            SensorPreferenceService.SetCompact(options with { Columns = columns, ShowMinMax = minMax, ShowHardwareName = hardware });
+            var compact = Compact.CompactWindow.Open();
+            compact.Rebuild();
+            Settle(compact, waitLonger: true);
+            Save(compact, folder, $"compact-{name}-{theme}.png", report);
+            compact.Close();
+            Settle(compact);
+        }
+
+        SettingsService.Update(settings => settings with { Compact = new CompactWindowSettings() });
+        SensorPreferenceService.SetCompact(options);
+    }
+
+    /// <summary>The value icons of the tray: the two sensors of the samples and two more of other kinds (the short numbers of each kind).</summary>
+    private static void RenderTrayValues(string folder, SnapshotReport report)
+    {
+        var snapshot = SensorHub.Current;
+        var keys = SensorPreferenceService.TraySensors(snapshot.Catalog).Select(sensor => sensor.Key)
+            .Concat(["demo/cpu/load/total", "demo/mainboard/superio/fan/cpu"]).Distinct().Take(SensorPreferenceService.MaxTraySensors);
+        var icons = keys.Select(snapshot.Catalog.Find).OfType<Core.Models.SensorInfo>()
+            .Select(sensor => (Tray.TrayValueIcon.ShortText(sensor.Kind, snapshot.ValueOf(sensor.Key) ?? double.NaN), Texts.ColorOf(sensor.Kind))).ToList();
+        File.WriteAllBytes(Path.Combine(folder, "tray-values.png"), Tray.TrayValueIcon.StripPng(icons));
+        report.Written.Add("tray-values.png");
     }
 
     /// <summary>The notification of an alert that fired (TRAY-04).</summary>

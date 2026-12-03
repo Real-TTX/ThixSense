@@ -19,17 +19,34 @@ namespace ThixSense.Pages;
 public partial class SettingsPage : UserControl, ISensePage
 {
     public const string GeneralTab = "general";
+    public const string CompactTab = "compact";
+    public const string TrayTab = "tray";
+    public const string LogsTab = "logs";
+    public const string SensorsTab = "sensors";
     public const string CloudTab = "cloud";
     public const string UpdatesTab = "updates";
+    public const string AdvancedTab = "advanced";
 
+    /// <summary>The choices of "Abfrageintervall" (ms).</summary>
+    public static readonly int[] PollingChoices = [250, 500, 1000, 2000, 5000, 10_000];
+
+    /// <summary>The choices of "Verlauf" (minutes).</summary>
+    public static readonly int[] HistoryChoices = [5, 10, 15, 30, 60, 120];
+
+    /// <summary>The choices of "Größenlimit" (MB).</summary>
+    public static readonly int[] LogLimitChoices = [50, 100, 200, 500, 1000, 2000, 4000];
+
+    private readonly DispatcherTimer _opacityTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private bool _isLoading;
     private UpdateManifest? _availableUpdate;
     private CancellationTokenSource? _browserSignIn;
     private string? _browserAddress;
+    private List<SensorInfo> _trayChoices = [];
 
     public SettingsPage()
     {
         InitializeComponent();
+        WireSensorSettings();
         AutostartSwitch.IsCheckedChanged += (_, _) => Apply(() =>
         {
             if (AutostartSwitch.IsChecked == true)
@@ -62,8 +79,13 @@ public partial class SettingsPage : UserControl, ISensePage
 
     public void SelectTab(string tab) => Tabs.SelectedItem = tab switch
     {
+        CompactTab => CompactTabItem,
+        TrayTab => TrayTabItem,
+        LogsTab => LogsTabItem,
+        SensorsTab => SensorsTabItem,
         CloudTab => CloudTabItem,
         UpdatesTab => UpdatesTabItem,
+        AdvancedTab => AdvancedTabItem,
         _ => GeneralTabItem,
     };
 
@@ -104,6 +126,7 @@ public partial class SettingsPage : UserControl, ISensePage
 
             DataFolderRow.Description = AppPaths.DataDirectory;
             LogFolderRow.Description = AppPaths.LogDirectory;
+            LoadSensorSettings(settings, locked);
             LoadCloud();
         }
         finally
@@ -148,6 +171,11 @@ public partial class SettingsPage : UserControl, ISensePage
             return;
         }
 
+        var wasLoading = _isLoading;
+        _isLoading = true;
+        FillChoice(ShareStatusChoice, [.. SettingsService.ShareStatusChoices], SettingsService.Get().ShareStatusMinutes, Texts.ShareStatusName);
+        ShareStatusChoice.IsEnabled = !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsStatusSharingDisabled;
+        _isLoading = wasLoading;
         CloudServerText.Text = cloud.ServerUrl;
         CloudAccountText.Text = cloud.DisplayName.Length > 0 && cloud.DisplayName != cloud.UserName ? $"{cloud.DisplayName} ({cloud.UserName})" : cloud.UserName;
         CloudDeviceText.Text = cloud.DeviceName;

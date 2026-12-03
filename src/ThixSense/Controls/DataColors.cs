@@ -17,6 +17,9 @@ internal static class DataColors
     /// <summary>Whether the app shows dark right now (the theme variant that is in effect).</summary>
     public static bool IsDark => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
 
+    /// <summary>How many colours the palette has (a chart takes at most so many series).</summary>
+    public static int Count => DataPalette.Colors.Count;
+
     public static Color Of(int index, bool dark) => FromHex(dark ? DataPalette.Get(index).Dark : DataPalette.Get(index).Light);
 
     /// <summary>The full colour (lines, markers, a dot) of a palette index.</summary>

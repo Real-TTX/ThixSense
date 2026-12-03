@@ -1,6 +1,7 @@
 <mat:MatWindow xmlns="https://github.com/avaloniaui"
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:mat="using:MatDesktop"
+               xmlns:controls="using:ThixSense.Controls"
                x:Class="ThixSense.MainWindow"
                Title="ThixSense" Width="1180" Height="820" MinWidth="860" MinHeight="560"
                WindowStartupLocation="CenterScreen">
@@ -18,12 +19,19 @@
         </TextBlock>
       </mat:MatTitleBar.WordMark>
       <mat:MatTitleBar.Center>
-        <Button x:Name="StatusButton" Theme="{StaticResource MatButton.Ghost}" HorizontalAlignment="Center" AutomationProperties.Name="Sensoren">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <mat:MatIcon x:Name="StatusIcon" Icon="activity" Size="16" VerticalAlignment="Center" />
-            <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontWeight="SemiBold" MaxWidth="420" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
-        </Button>
+        <!-- the state in the middle of the page's width, the compact view at the right (before the caption buttons) -->
+        <Grid ColumnDefinitions="*,Auto,*">
+          <Button Grid.Column="1" x:Name="StatusButton" Theme="{StaticResource MatButton.Ghost}" HorizontalAlignment="Center" AutomationProperties.Name="Sensoren">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <mat:MatIcon x:Name="StatusIcon" Icon="activity" Size="16" VerticalAlignment="Center" />
+              <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontWeight="SemiBold" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="2" x:Name="CompactButton" Theme="{StaticResource MatButton.Ghost}" HorizontalAlignment="Right" Margin="12,0,0,0"
+                  AutomationProperties.Name="Kompaktansicht">
+            <controls:IconLabel x:Name="CompactLabel" Icon="tv" Text="Kompaktansicht" />
+          </Button>
+        </Grid>
       </mat:MatTitleBar.Center>
     </mat:MatTitleBar>
 

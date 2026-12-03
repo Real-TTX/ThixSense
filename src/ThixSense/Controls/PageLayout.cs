@@ -139,6 +139,72 @@ public static class PageLayout
         return header;
     }
 
+    /// <summary>
+    /// What a page shows when it has nothing to show yet (no cloud, no log): a quiet card with a large icon, a title, a sentence and the one
+    /// action that changes it.
+    /// </summary>
+    public static Border EmptyState(string icon, string title, string text, Button? action = null)
+    {
+        var mark = new Border
+        {
+            Width = 56,
+            Height = 56,
+            CornerRadius = new CornerRadius(28),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new MatIcon { Icon = icon, Size = 26, HorizontalAlignment = HorizontalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.AccentText"),
+        }.Use(Border.BackgroundProperty, "Mat.AccentSoft");
+        var content = new StackPanel
+        {
+            Spacing = 10,
+            MaxWidth = 460,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children =
+            {
+                mark,
+                new TextBlock { Text = title, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 6, 0, 0) }
+                    .Themed("MatText.SectionTitle"),
+                new TextBlock { Text = text, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }.Themed("MatText.Muted"),
+            },
+        };
+        if (action is not null)
+        {
+            action.HorizontalAlignment = HorizontalAlignment.Center;
+            action.Margin = new Thickness(0, 8, 0, 0);
+            content.Children.Add(action);
+        }
+
+        return new Border { Padding = new Thickness(32, 40), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top, Child = content }
+            .Themed("MatCard");
+    }
+
+    /// <summary>A card around a part of a page (its own padding).</summary>
+    public static Border Card(Control child, Thickness? padding = null)
+    {
+        var card = new Border { Child = child }.Themed("MatCard");
+        if (padding is { } value)
+        {
+            card.Padding = value;
+        }
+
+        return card;
+    }
+
+    /// <summary>The heading of a part of a page ("Favoriten"), with a quiet line beside it.</summary>
+    public static Control Section(string title, string? detail = null)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 4, 0, 10) };
+        line.Children.Add(new TextBlock { Text = title, FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }
+            .Use(TextBlock.ForegroundProperty, "Mat.Text"));
+        if (detail is { Length: > 0 })
+        {
+            var muted = new TextBlock { Text = detail, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
+            muted.TextWrapping = TextWrapping.NoWrap;
+            line.Children.Add(muted);
+        }
+
+        return line;
+    }
+
     /// <summary>A tab with a scrolling column of fields.</summary>
     public static TabItem Tab(string header, Control content, bool scroll = true) => new()
     {
