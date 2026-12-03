@@ -672,6 +672,19 @@ public sealed class WindowsTests : IDisposable
         Assert.False(refused.Success);
         Assert.DoesNotContain(machine.Calls, call => call.StartsWith("copy", StringComparison.Ordinal));
         Assert.Empty(_programs);
+
+        // the real check of a folder's rights (read only): Program Files is the administrators', a user's folder is not
+        Assert.True(WindowsServiceMachine.IsWritableOnlyByAdministrators(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
+        Assert.False(WindowsServiceMachine.IsWritableOnlyByAdministrators(_data.Folder));
+
+        // the new program cannot replace the old one (an antivirus holds it): the old service starts again
+        machine.AdminOnly = true;
+        machine.CopyFails = true;
+        machine.Service = ServiceRunState.Running;
+        var kept = SensorServiceManager.RunElevated(new ElevatedJob(ElevatedJobKind.UpdateSensorService));
+        Assert.False(kept.Success);
+        Assert.Contains("läuft weiter", kept.Message);
+        Assert.Equal(["stop", "start"], _programs.Select(program => program.Arguments[0]));
     }
 
     [Fact]
@@ -1081,7 +1094,17 @@ public sealed class WindowsTests : IDisposable
 
         public bool IsPawnIoOurs { get; set; }
 
-        public void CopyOwnProgram(string target) => Calls.Add($"copy {OwnProgramPath} -> {target}");
+        public bool CopyFails { get; set; }
+
+        public void CopyOwnProgram(string target)
+        {
+            if (CopyFails)
+            {
+                throw new IOException("Die Datei wird von einem anderen Prozess verwendet.");
+            }
+
+            Calls.Add($"copy {OwnProgramPath} -> {target}");
+        }
 
         public void CreateFolder(string folder) => Calls.Add($"mkdir {folder}");
 

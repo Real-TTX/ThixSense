@@ -165,6 +165,10 @@ internal sealed class WindowsServiceMachine : ISensorServiceMachine
     /// <summary>Whether the folder can be written only by administrators and SYSTEM (the service folder must never be the user's).</summary>
     public bool IsAdminOnly(string folder) => IsWritableOnlyByAdministrators(folder);
 
+    /// <summary>
+    /// No allow entry grants a right to write, delete or change the folder to anyone but Administrators, SYSTEM, TrustedInstaller and CREATOR OWNER
+    /// (the owner of what an administrator creates is the Administrators group) – the generic rights of inherited entries included.
+    /// </summary>
     public static bool IsWritableOnlyByAdministrators(string folder)
     {
         var security = new DirectoryInfo(folder).GetAccessControl();
@@ -174,8 +178,11 @@ internal sealed class WindowsServiceMachine : ISensorServiceMachine
             new SecurityIdentifier("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"), // TrustedInstaller
             new SecurityIdentifier(WellKnownSidType.CreatorOwnerSid, null),
         };
+        const FileSystemRights genericAll = (FileSystemRights)0x10000000;
+        const FileSystemRights genericWrite = (FileSystemRights)0x40000000;
         const FileSystemRights writeRights = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.Delete | FileSystemRights.ChangePermissions
-                                             | FileSystemRights.TakeOwnership | FileSystemRights.WriteAttributes;
+                                             | FileSystemRights.TakeOwnership | FileSystemRights.WriteAttributes | FileSystemRights.DeleteSubdirectoriesAndFiles
+                                             | genericAll | genericWrite;
         foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
         {
             if (rule.AccessControlType == AccessControlType.Allow && (rule.FileSystemRights & writeRights) != 0

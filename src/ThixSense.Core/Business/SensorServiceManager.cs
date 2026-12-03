@@ -268,12 +268,17 @@ public static class SensorServiceManager
             return new ElevatedResult(false, $"Der Ordner {ServiceFolder} ist nicht nur für Administratoren beschreibbar – der Sensordienst wird dort nicht eingerichtet.");
         }
 
-        if (machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled)
+        var existed = machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled;
+        if (existed)
         {
             StopService(machine);
         }
 
-        machine.CopyOwnProgram(ServiceExecutable);
+        if (CopyProgram(machine, restartOldService: existed) is { } failed)
+        {
+            return failed;
+        }
+
         var created = Sc(CreateArguments(ServiceExecutable));
         if (created.ExitCode == 1073)
         {
@@ -300,7 +305,11 @@ public static class SensorServiceManager
         }
 
         StopService(machine);
-        machine.CopyOwnProgram(ServiceExecutable);
+        if (CopyProgram(machine, restartOldService: true) is { } failed)
+        {
+            return failed;
+        }
+
         EnsureSucceeded(Sc(ConfigArguments(ServiceExecutable)), "einstellen");
         machine.SetServiceEnvironment(ServiceName, ServiceEnvironment());
         StartService();
@@ -456,6 +465,31 @@ public static class SensorServiceManager
 
         var exe = text.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
         return exe > 0 ? text[..(exe + 4)] : null;
+    }
+
+    /// <summary>
+    /// Copies this program over the service's. When that fails (an antivirus holds the file …) the old service is started again – it keeps working –
+    /// and the job ends with the reason.
+    /// </summary>
+    private static ElevatedResult? CopyProgram(ISensorServiceMachine machine, bool restartOldService)
+    {
+        try
+        {
+            machine.CopyOwnProgram(ServiceExecutable);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("The sensor service's program could not be replaced", exception);
+            if (restartOldService)
+            {
+                StartService();
+            }
+
+            return new ElevatedResult(false, restartOldService
+                ? $"Der Sensordienst ließ sich nicht ersetzen ({exception.Message}) – der bisherige läuft weiter."
+                : $"Der Sensordienst ließ sich nicht kopieren ({exception.Message}).");
+        }
     }
 
     private static void StopService(ISensorServiceMachine machine)
