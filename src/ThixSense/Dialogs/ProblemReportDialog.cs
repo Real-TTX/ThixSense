@@ -69,7 +69,7 @@ public sealed class ProblemReportDialog : MatWindow
         };
 
         var folder = new Button { Content = new IconLabel { Icon = "external", Text = "Protokollordner öffnen" } };
-        folder.Click += (_, _) => Ui.OpenExternal(AppPaths.LogDirectory);
+        folder.Click += (_, _) => Ui.OpenExternal(ReportService.EnsureDiagnosticFolder());
 
         var close = new Button { Content = new IconLabel { Icon = "x", Text = "Schließen" }, IsCancel = true, IsDefault = true };
         close.Click += (_, _) => Close();

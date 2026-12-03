@@ -196,6 +196,19 @@ public sealed class CompactTrayUiTests : IDisposable
         Assert.Equal("12M", TrayValueIcon.ShortText(SensorKind.Throughput, 12.4 * 1024 * 1024));
         Assert.Equal("1,25", TrayValueIcon.ShortText(SensorKind.Voltage, 1.25));
         Assert.Equal("–", TrayValueIcon.ShortText(SensorKind.Load, double.NaN));
+
+        // times, drive sizes and graphics memory in their own short units (not "7,2k" for two hours)
+        Assert.Equal("2h", TrayValueIcon.ShortText(SensorKind.TimeSpan, 7200));
+        Assert.Equal("1,5h", TrayValueIcon.ShortText(SensorKind.TimeSpan, 5400));
+        Assert.Equal("45m", TrayValueIcon.ShortText(SensorKind.TimeSpan, 2700));
+        Assert.Equal("30s", TrayValueIcon.ShortText(SensorKind.TimeSpan, 30));
+        Assert.Equal("14h", TrayValueIcon.ShortText(SensorKind.TimeSpan, 14 * 3600));
+        Assert.Equal("5d", TrayValueIcon.ShortText(SensorKind.TimeSpan, 5 * 86_400));
+        Assert.Equal("35T", TrayValueIcon.ShortText(SensorKind.Data, 35_868));
+        Assert.Equal("512G", TrayValueIcon.ShortText(SensorKind.Data, 512));
+        Assert.Equal("9,6G", TrayValueIcon.ShortText(SensorKind.Data, 9.6));
+        Assert.Equal("15G", TrayValueIcon.ShortText(SensorKind.SmallData, 15_258));
+        Assert.Equal("980M", TrayValueIcon.ShortText(SensorKind.SmallData, 980));
         SettingsService.Update(settings => settings with { TemperatureUnit = TemperatureUnit.Fahrenheit });
         Assert.Equal("129", TrayValueIcon.ShortText(SensorKind.Temperature, 54));
         Assert.True(TrayValueIcon.Png("54", 1).Length > 100);

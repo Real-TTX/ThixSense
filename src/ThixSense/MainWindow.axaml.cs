@@ -347,10 +347,9 @@ public partial class MainWindow : MatWindow
     {
         if (LogService.Current is { } log)
         {
-            var elapsed = AppClock.UtcNow - log.Start;
             StatusIcon.Icon = "file-text";
             StatusIcon.Use(MatIcon.ForegroundProperty, "Mat.DangerText");
-            StatusText.Text = $"Protokoll läuft · {(elapsed.TotalHours >= 1 ? elapsed.ToString(@"h\:mm\:ss") : elapsed.ToString(@"mm\:ss"))}";
+            StatusText.Text = $"Protokoll läuft · {ElapsedText(AppClock.UtcNow - log.Start)}";
             ToolTip.SetTip(StatusButton, $"{log.Name} – {Texts.Count((int)log.SampleCount, "Messung", "Messungen")}");
         }
         else
@@ -366,6 +365,10 @@ public partial class MainWindow : MatWindow
 
         AutomationProperties.SetName(StatusButton, StatusText.Text);
     }
+
+    /// <summary>How long the log runs: "03:12", "1:02:05", "26:00:00" – the hours go on past a day (a log may run for days).</summary>
+    internal static string ElapsedText(TimeSpan elapsed) =>
+        elapsed.TotalHours >= 1 ? $@"{(int)elapsed.TotalHours}:{elapsed:mm\:ss}" : elapsed.ToString(@"mm\:ss");
 
     /// <summary>The button of the compact view says whether it opens or closes it.</summary>
     private void RefreshCompactButton()

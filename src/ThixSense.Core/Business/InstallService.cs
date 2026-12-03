@@ -67,6 +67,9 @@ public static class InstallService
 
     public static bool HasDesktopShortcut => File.Exists(DesktopShortcut);
 
+    /// <summary>The installed program file is there (the start after an update, the executable "--configure" applies to).</summary>
+    public static bool HasInstalledExecutable => File.Exists(InstalledExecutable);
+
     public static bool IsInstalledExecutable(string path) =>
         string.Equals(Path.GetFullPath(path), Path.GetFullPath(InstalledExecutable), StringComparison.OrdinalIgnoreCase);
 

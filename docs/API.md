@@ -237,6 +237,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 
 ### ReportService
 - `SaveSystemReport(summary, targetPath)` – writes `SystemInfoService.Report(summary)` as UTF-8 text with BOM ("Bericht speichern …"); field ReportPath (no full path, or the file cannot be written).
+- `EnsureDiagnosticFolder()` – the folder of the program's diagnostic log (`AppPaths.LogDirectory`), made when missing ("Log-Ordner öffnen": settings, tray, problem report); BusinessException when it cannot be made.
 
 ### AccessPolicy (HKLM\SOFTWARE\Policies\ThixSense, macOS profile info.schmoldt.thixsense)
 - `IsConfigurationLocked`, `IsCloudDisabled`, `AreUpdatesDisabled`, `IsLoggingDisabled`, `IsSensorServiceDisabled`, `IsStatusSharingDisabled` – the policies.

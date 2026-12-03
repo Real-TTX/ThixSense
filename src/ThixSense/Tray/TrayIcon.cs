@@ -36,7 +36,7 @@ internal sealed class TrayIcon : IDisposable
         {
             Open = () => _app.ShowMainWindow(),
             Settings = () => _app.ShowMainWindow(window => window.ShowSettings()),
-            LogFolder = () => Ui.OpenExternal(AppPaths.LogDirectory),
+            LogFolder = () => Ui.OpenExternal(ReportService.EnsureDiagnosticFolder()),
         };
         Update();
         _tray = new MatTray(app, _menu, Mark());

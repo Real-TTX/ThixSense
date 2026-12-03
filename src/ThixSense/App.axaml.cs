@@ -354,7 +354,7 @@ public partial class App : Application
 
         if (request.Action == SetupAction.Configure)
         {
-            var executable = OperatingSystem.IsWindows() && File.Exists(InstallService.InstalledExecutable) ? InstallService.InstalledExecutable : ExecutablePath;
+            var executable = OperatingSystem.IsWindows() && InstallService.HasInstalledExecutable ? InstallService.InstalledExecutable : ExecutablePath;
             InstallerOptions.Apply(request.Choices, executable, Log.Info);
             EndProcess(0);
             return true;
@@ -407,7 +407,7 @@ public partial class App : Application
             }
 
             // an update starts ThixSense again in the tray; a quiet install only with "--start"
-            if ((request.Action == SetupAction.Update || request.Start) && File.Exists(InstallService.InstalledExecutable))
+            if ((request.Action == SetupAction.Update || request.Start) && InstallService.HasInstalledExecutable)
             {
                 InstallService.StartInstalled(TrayArgument);
             }
