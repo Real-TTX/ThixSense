@@ -22,8 +22,26 @@ public static class SensorSources
     }
 
     /// <summary>
-    /// The source to start the hub with. <paramref name="demo"/>: the desktop of <see cref="DemoSensorSource"/>. Otherwise the platform source –
-    /// not there yet (Windows: LibreHardwareMonitor + the sensor service, macOS: IOKit/IOReport come next): <see cref="NullSensorSource"/>.
+    /// The source to start the hub with. <paramref name="demo"/>: the desktop of <see cref="DemoSensorSource"/>. Otherwise the platform source
+    /// (Windows: <see cref="Windows.WindowsSensors"/>, macOS: <see cref="Mac.MacSensors"/>), elsewhere <see cref="NullSensorSource"/>.
     /// </summary>
-    public static ISensorSource Create(bool demo) => demo ? new DemoSensorSource() : new NullSensorSource();
+    public static ISensorSource Create(bool demo)
+    {
+        if (demo)
+        {
+            return new DemoSensorSource();
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return Windows.WindowsSensors.Create();
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return Mac.MacSensors.Create();
+        }
+
+        return new NullSensorSource();
+    }
 }

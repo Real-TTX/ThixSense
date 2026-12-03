@@ -113,8 +113,26 @@ public static class SystemInfoService
         }
     }
 
-    /// <summary>What .NET tells without asking WMI or system_profiler (the full readers come with the platform sources).</summary>
+    /// <summary>The platform reader (Windows: <see cref="SystemInfo.WindowsSystemInfo"/>, macOS: <see cref="SystemInfo.MacSystemInfo"/>), else the basic summary.</summary>
     private static SystemSummary Read()
+    {
+        SystemSummary? platform = null;
+        try
+        {
+            platform = OperatingSystem.IsWindows() ? SystemInfo.WindowsSystemInfo.Read()
+                : OperatingSystem.IsMacOS() ? SystemInfo.MacSystemInfo.Read()
+                : null;
+        }
+        catch (Exception exception)
+        {
+            Log.Warning($"System summary: the platform reader failed ({exception.GetType().Name}: {exception.Message})");
+        }
+
+        return platform ?? ReadBasic();
+    }
+
+    /// <summary>What .NET tells without asking the system's own interfaces.</summary>
+    private static SystemSummary ReadBasic()
     {
         var memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         return new SystemSummary
