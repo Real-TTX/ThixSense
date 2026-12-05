@@ -33,7 +33,6 @@ public partial class MainWindow : MatWindow
     private readonly Lazy<DevicesPage> _devices = new(() => new DevicesPage());
     private readonly Lazy<SettingsPage> _settings = new(() => new SettingsPage());
     private readonly Lazy<AboutPage> _about = new(() => new AboutPage());
-    private readonly DispatcherTimer _sizeTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly MatNavItem _navOverview;
     private readonly MatNavItem _navSensors;
     private readonly MatNavItem _navSystem;
@@ -48,8 +47,11 @@ public partial class MainWindow : MatWindow
         InitializeComponent();
         UseOwnTitleBar();
         var settings = SettingsService.Get();
-        Width = settings.WindowWidth;
-        Height = settings.WindowHeight;
+        // where it was; outside the screens connected now centred in its default size, maximised again on its screen (MatDesktop)
+        var defaults = new AppSettings();
+        RestorePlacement(
+            new MatWindowPlacement(settings.WindowX, settings.WindowY, settings.WindowWidth, settings.WindowHeight, MatWindowPlacement.ParseMode(settings.WindowMode)),
+            new Size(defaults.WindowWidth, defaults.WindowHeight));
 
         TitleBar.Logo = Ui.Logo;
         TitleBar.CloseRequested += (_, e) =>
@@ -97,19 +99,14 @@ public partial class MainWindow : MatWindow
                 ShowSensors();
             }
         };
-        _sizeTimer.Tick += (_, _) =>
+        PlacementChanged += (_, placement) => SettingsService.Remember(current => current with
         {
-            _sizeTimer.Stop();
-            if (WindowState == WindowState.Normal)
-            {
-                SettingsService.Remember(current => current with { WindowWidth = Width, WindowHeight = Height });
-            }
-        };
-        Resized += (_, _) =>
-        {
-            _sizeTimer.Stop();
-            _sizeTimer.Start();
-        };
+            WindowX = placement.X,
+            WindowY = placement.Y,
+            WindowWidth = placement.Width,
+            WindowHeight = placement.Height,
+            WindowMode = placement.Mode.ToString(),
+        });
 
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, (_, _) => LastActivity = DateTime.UtcNow, RoutingStrategies.Tunnel, handledEventsToo: true);
