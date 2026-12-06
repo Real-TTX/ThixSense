@@ -72,3 +72,9 @@ Compare against: the app **Stats** (exelban/stats) or **iStat Menus** (temperatu
   (`dotnet test --filter The_macos_source --logger "console;verbosity=detailed"`): a count for `smc` tells that the VM has a (virtual) SMC.
 - The same test on the owner's Mac (`dotnet test tests/ThixSense.Tests --filter The_macos_source --logger "console;verbosity=detailed"`) is a
   quick first look before the app: Full, and sensor counts for smc, hid, ioreport, gpu, disk, net (and battery on a MacBook).
+
+## 9. Dock and menu bar ("Anwendung ins Tray minimieren")
+- On (the default): started at sign-in ThixSense is only in the menu bar; opening the window puts it in the Dock, Cmd+W / the red button takes
+  it out of the Dock again (NSApplication activation policy through objc, `TrayBehavior.MacDock`), the menu bar icon and the value icons stay.
+- Off (Einstellungen › Allgemein): no icon in the menu bar (also no value icons), closing the window ends ThixSense (a running log gets its
+  end), an ordinary app in the Dock – also after the next start.

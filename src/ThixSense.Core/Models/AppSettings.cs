@@ -37,7 +37,17 @@ public sealed record AppSettings
     /// <summary>How far the history of every sensor reaches back (the charts and sparklines; 1 – 120 minutes).</summary>
     public int HistoryMinutes { get; init; } = 10;
 
-    /// <summary>At the sign-in ThixSense starts in the tray / menu bar without the window.</summary>
+    /// <summary>
+    /// "Anwendung ins Tray minimieren" (installer.json, Einstellungen › Allgemein): on, the icon in the tray (macOS: the menu bar, in the Dock
+    /// only while the window is open) and closing the window only hides it; off, no icon in the tray at all (also no value icons), closing the
+    /// window ends ThixSense and every start shows the window. On by default: logs and alerts need ThixSense running with the window closed.
+    /// </summary>
+    public bool MinimizeToTray { get; init; } = true;
+
+    /// <summary>
+    /// At the sign-in ThixSense starts in the tray / menu bar without the window ("Im Infobereich starten"). Only with
+    /// <see cref="MinimizeToTray"/> on: without the tray every start shows the window.
+    /// </summary>
     public bool StartInTray { get; init; } = true;
 
     /// <summary>The compact view opens when ThixSense starts.</summary>

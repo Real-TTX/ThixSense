@@ -203,6 +203,15 @@ public sealed class CompactTrayUiTests : IDisposable
         tray.Refresh();
         Assert.Matches(@"^1\d{2}$", tray.ValueIcons.Shown[0].Text);
         Assert.Equal(draws + 2, tray.ValueIcons.Draws);
+
+        // "Anwendung ins Tray minimieren" off: no icon in the tray at all, the value icons go too – and come back with it
+        SettingsService.Update(settings => settings with { MinimizeToTray = false });
+        tray.Refresh();
+        Assert.Empty(tray.ValueIcons.Shown);
+        SettingsService.Update(settings => settings with { MinimizeToTray = true });
+        tray.Refresh();
+        Assert.Equal(2, tray.ValueIcons.Shown.Count);
+
         SettingsService.Update(settings => settings with { Tray = new TraySettings { ShowValueIcons = false } });
         tray.Refresh();
         Assert.Empty(tray.ValueIcons.Shown);

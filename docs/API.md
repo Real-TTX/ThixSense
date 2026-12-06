@@ -55,7 +55,7 @@ ThixSense and ThixSense.Tests).
 
 ### AppSettings.cs (settings.json of this computer)
 - `enum ThemeChoice` – System, Light, Dark. `enum TemperatureUnit` – Celsius, Fahrenheit. `enum CompactSize` – Small, Medium, Large.
-- `record AppSettings` – Theme, TemperatureUnit, PollingIntervalMs (1000; 250–10 000), HistoryMinutes (10; 1–120), StartInTray (true), OpenCompactAtStart, Compact, Tray, Logging, ShareStatusMinutes (5; 0/1/5/15), NotifyAlerts (true), CheckForUpdates, InstallUpdatesAutomatically, WindowX?, WindowY?, WindowWidth, WindowHeight, WindowMode (Normal | Maximized | FullScreen; the main window's MatWindowPlacement), IsSidebarCollapsed, SensorTable, LogFiles (log id → CSV path on this computer), Cloud.
+- `record AppSettings` – Theme, TemperatureUnit, PollingIntervalMs (1000; 250–10 000), HistoryMinutes (10; 1–120), MinimizeToTray (true; "Anwendung ins Tray minimieren": off = no tray icon, closing ends ThixSense), StartInTray (true; only with MinimizeToTray), OpenCompactAtStart, Compact, Tray, Logging, ShareStatusMinutes (5; 0/1/5/15), NotifyAlerts (true), CheckForUpdates, InstallUpdatesAutomatically, WindowX?, WindowY?, WindowWidth, WindowHeight, WindowMode (Normal | Maximized | FullScreen; the main window's MatWindowPlacement), IsSidebarCollapsed, SensorTable, LogFiles (log id → CSV path on this computer), Cloud.
 - `record SensorTableSettings` – CollapsedHardware (keys of the folded hardware groups of the sensor table), IsCompact (tight rows); remembered by the app.
 - `record CompactWindowSettings` – AlwaysOnTop (true), Opacity (0.92; 0.6–1), Size (Medium), ShowGraphs (true), X?, Y? (null = not placed; taken at the start only when the whole compact view lies on the screens connected now).
 - `record TraySettings` – ShowValueIcons.
@@ -271,7 +271,8 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `Current` (the bundle of this process or null), `ReplaceBlocker(bundle)` – null when the update script can swap the bundle; else the reason: App Translocation (path contains `/AppTranslocation/`), the disk image or a read-only drive (`/Volumes/…` without write access), a folder this account may not write (a standard user and an administrator's /Applications). Each says "ThixSense in den Programme-Ordner ziehen …" (or: an administrator installs it). The probe creates and deletes a file next to the bundle.
 
 ### Unchanged scaffolding
-AutostartService, InstallService, InstallerOptions (setup, autostart) and the infrastructure
+AutostartService, InstallService, InstallerOptions (setup, autostart; also `MinimizeToTrayOption` "--minimize-to-tray" =
+`InstallerConfig.MinimizeToTray` / `InstallChoices.MinimizeToTray`, applied to `AppSettings.MinimizeToTray`) and the infrastructure
 (SenseStore, SettingsStore, TokenStore, CloudClient, AppPaths, AppInfo, AppClock, Log, ProblemReports, ProcessRunner) keep their
 interfaces; `AppPaths.DatabaseFile` is `sense.db`, `AppPaths.DefaultSensorLogDirectory` is `<data>/sensor-logs`, `AppPaths.LogDirectory` is the
 diagnostic log of the program (daily files `thixsense-<date>.log`; those older than 14 days are deleted when a day's first line is written),

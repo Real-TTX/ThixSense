@@ -58,6 +58,8 @@ public partial class SettingsPage : UserControl, ISensePage
                 AutostartService.Disable();
             }
         });
+        TrayRow.Description = TrayBehavior.Description;
+        TraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { MinimizeToTray = TraySwitch.IsChecked == true }));
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
         StartInTraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { StartInTray = StartInTraySwitch.IsChecked == true }));
         TemperatureUnitChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { TemperatureUnit = (TemperatureUnit)Math.Max(0, TemperatureUnitChoice.SelectedIndex) }));
@@ -101,8 +103,11 @@ public partial class SettingsPage : UserControl, ISensePage
 
             AutostartSwitch.IsChecked = AutostartService.IsEnabled();
             AutostartSwitch.IsEnabled = AutostartService.IsSupported && !locked;
+            TraySwitch.IsChecked = settings.MinimizeToTray;
+            TraySwitch.IsEnabled = !locked;
             ThemeChoice.SelectedIndex = (int)settings.Theme;
             StartInTraySwitch.IsChecked = settings.StartInTray;
+            StartInTrayRow.IsVisible = settings.MinimizeToTray;
             TemperatureUnitChoice.SelectedIndex = (int)settings.TemperatureUnit;
             NotifySwitch.IsChecked = settings.NotifyAlerts;
 
