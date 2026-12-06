@@ -77,9 +77,6 @@ public partial class SettingsPage
         ShareStatusChoice.SelectionChanged += (_, _) => Apply(() =>
             SettingsService.Update(settings => settings with { ShareStatusMinutes = ValueOf(ShareStatusChoice, settings.ShareStatusMinutes) }));
 
-        TrayIntro.Text = OperatingSystem.IsMacOS()
-            ? "Im Menü des Symbols in der Menüleiste stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole in der Menüleiste – wenn „Werte als Symbole“ an ist."
-            : "Im Menü des Symbols stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole neben dem Symbol von ThixSense – wenn „Werte als Symbole“ an ist.";
         if (OperatingSystem.IsMacOS())
         {
             TrayTabItem.Header = "Menüleiste";
@@ -109,6 +106,24 @@ public partial class SettingsPage
         };
     }
 
+    /// <summary>
+    /// The words above the settings of the tray / menu bar; with "Anwendung ins Tray minimieren" off they first say that nothing shows there
+    /// (TrayBehavior: no icon at all, also no value icons).
+    /// </summary>
+    internal static string TrayIntroText(bool minimizeToTray)
+    {
+        var text = OperatingSystem.IsMacOS()
+            ? "Im Menü des Symbols in der Menüleiste stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole in der Menüleiste – wenn „Werte als Symbole“ an ist."
+            : "Im Menü des Symbols stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole neben dem Symbol von ThixSense – wenn „Werte als Symbole“ an ist.";
+        if (minimizeToTray)
+        {
+            return text;
+        }
+
+        var place = OperatingSystem.IsMacOS() ? "in der Menüleiste" : "im Infobereich";
+        return $"„{TrayBehavior.Title}“ ist aus (Allgemein): ThixSense zeigt {place} kein Symbol. {text}";
+    }
+
     /// <summary>The settings of the sensors as they are stored (called by Load while it fills the page).</summary>
     private void LoadSensorSettings(AppSettings settings, bool locked)
     {
@@ -127,6 +142,7 @@ public partial class SettingsPage
         CompactSizeChoice.SelectedIndex = (int)settings.Compact.Size;
         CompactGraphsSwitch.IsChecked = settings.Compact.ShowGraphs;
         TrayIconsSwitch.IsChecked = settings.Tray.ShowValueIcons;
+        TrayIntro.Text = TrayIntroText(settings.MinimizeToTray);
 
         LogFolderBox.Text = SettingsService.SensorLogFolder();
         LogFolderResetButton.IsVisible = settings.Logging.Folder.Length > 0;
@@ -162,7 +178,7 @@ public partial class SettingsPage
         TraySensorList.Children.Clear();
         foreach (var sensor in inTray)
         {
-            TraySensorList.Children.Add(TrayRow(sensor, catalog));
+            TraySensorList.Children.Add(TraySensorRow(sensor, catalog));
         }
 
         TrayEmptyText.IsVisible = inTray.Count == 0;
@@ -176,7 +192,7 @@ public partial class SettingsPage
             : $"{inTray.Count} von höchstens {SensorPreferenceService.MaxTraySensors} Sensoren.";
     }
 
-    private Control TrayRow(SensorInfo sensor, SensorCatalog catalog)
+    private Control TraySensorRow(SensorInfo sensor, SensorCatalog catalog)
     {
         var remove = new Button { Content = new IconLabel { Icon = "x", Text = "Entfernen" } }.Themed("MatButton.Ghost");
         Avalonia.Automation.AutomationProperties.SetName(remove, $"{SensorPreferenceService.DisplayName(sensor)} aus dem Infobereich nehmen");

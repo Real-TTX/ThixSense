@@ -28,7 +28,12 @@
               <mat:MatSettingRow Title="Bei der Anmeldung starten" Description="ThixSense liest die Sensoren ab der Anmeldung – für Protokolle, Warnungen und die Werte im Infobereich / in der Menüleiste.">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei der Anmeldung starten" />
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="Im Infobereich starten" Description="Bei der Anmeldung ohne Fenster starten – das Symbol im Infobereich / in der Menüleiste öffnet es.">
+              <!-- "Anwendung ins Tray minimieren" (TrayBehavior: its description says what it does on this system) -->
+              <mat:MatSettingRow x:Name="TrayRow" Title="Anwendung ins Tray minimieren">
+                <ToggleSwitch x:Name="TraySwitch" OnContent="" OffContent="" AutomationProperties.Name="Anwendung ins Tray minimieren" />
+              </mat:MatSettingRow>
+              <!-- only with the tray: without it every start shows the window -->
+              <mat:MatSettingRow x:Name="StartInTrayRow" Title="Im Infobereich starten" Description="Bei der Anmeldung ohne Fenster starten – das Symbol im Infobereich / in der Menüleiste öffnet es.">
                 <ToggleSwitch x:Name="StartInTraySwitch" OnContent="" OffContent="" AutomationProperties.Name="Im Infobereich starten" />
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Erscheinungsbild">

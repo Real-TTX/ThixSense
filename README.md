@@ -108,6 +108,10 @@ ThixSense startet dann ohne Fenster im Infobereich bzw. in der Menüleiste („I
 Warnungen. Das Fenster zu schließen versteckt es nur; ganz beenden geht über „Beenden“ im Symbol – ein laufendes Protokoll wird dabei sauber
 abgeschlossen, ebenso beim Abmelden oder Herunterfahren.
 
+**Anwendung ins Tray minimieren** (Einstellungen › Allgemein, auch beim Installieren gefragt, an als Standard): an – so wie oben, auf dem Mac
+steht ThixSense nur bei offenem Fenster im Dock, sonst nur in der Menüleiste. Aus – kein Symbol im Infobereich (auch keine Werte als Symbole),
+Schließen beendet ThixSense (ebenso sauber wie „Beenden“), jeder Start zeigt das Fenster, auf dem Mac ein normales Programm im Dock.
+
 Ohne Fenster (für Skripte, Intune und Ähnliches):
 
 | Befehl | Wirkung |
@@ -115,7 +119,7 @@ Ohne Fenster (für Skripte, Intune und Ähnliches):
 | `ThixSenseSetup.exe --quiet [--start]` | installiert mit den Standardoptionen (`--start`: startet ThixSense danach im Infobereich) |
 | `ThixSenseSetup.exe --update` | installiert oder aktualisiert still und startet ThixSense im Infobereich |
 | `ThixSense.exe --uninstall [--quiet]` | deinstalliert samt Sensordienst; Warnungen, Protokolle und Einstellungen bleiben, wenn du nichts anderes wählst |
-| Optionen | `--desktop-shortcut=yes\|no`, `--autostart=yes\|no`, `--automatic-updates=yes\|no`; ein unbekannter Wert bricht mit Code 2 ab |
+| Optionen | `--desktop-shortcut=yes\|no`, `--autostart=yes\|no`, `--automatic-updates=yes\|no`, `--minimize-to-tray=yes\|no`; ein unbekannter Wert bricht mit Code 2 ab |
 
 ### Updates (OTA)
 
