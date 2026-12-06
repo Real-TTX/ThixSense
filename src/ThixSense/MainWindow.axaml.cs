@@ -19,7 +19,8 @@ namespace ThixSense;
 /// <summary>
 /// The main window: Übersicht, Sensoren, System, Protokolle, Warnungen, Geräte, the settings and About in one window (DESK-03/04). The middle of
 /// the title bar shows the running log with its time, or the state of the sensor source; at its right the button of the compact view. Closing
-/// the window only hides it: ThixSense keeps running in the tray / menu bar (the sensors are read on, a log goes on, alerts notify). Keys:
+/// the window only hides it: ThixSense keeps running in the tray / menu bar (the sensors are read on, a log goes on, alerts notify) – with
+/// "Anwendung ins Tray minimieren" off it ends (CloseToTrayOrExit). Keys:
 /// Ctrl/Cmd+1 … 6 the sections, +, settings, +B fold the menu, +K the compact view, F5 refresh. ShowSensor, ShowLog, ShowAlert and
 /// ShowNewAlert open an item from anywhere (the overview, the tray, a notification).
 /// </summary>
@@ -57,7 +58,7 @@ public partial class MainWindow : MatWindow
         TitleBar.CloseRequested += (_, e) =>
         {
             e.Handled = true;
-            Hide();
+            CloseToTrayOrExit();
         };
 
         var command = Ui.CommandKey.Name;
@@ -164,6 +165,7 @@ public partial class MainWindow : MatWindow
     public void ShowFromTray()
     {
         var wasHidden = !IsVisible;
+        TrayBehavior.ApplyDock(windowShown: true);
         Show();
         if (wasHidden && PageHost.Content is ISensePage page)
         {
@@ -248,14 +250,34 @@ public partial class MainWindow : MatWindow
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        // The X (and Alt+F4) only hides: ThixSense keeps running in the tray / menu bar.
+        // The X (and Alt+F4) only hides: ThixSense keeps running in the tray / menu bar – unless "Anwendung ins Tray minimieren" is off: then it
+        // ends (the same clean end as "Beenden").
         if (HidesInsteadOfClosing(e.CloseReason, IsExiting))
         {
             e.Cancel = true;
-            Hide();
+            CloseToTrayOrExit();
         }
 
         base.OnClosing(e);
+    }
+
+    /// <summary>
+    /// Raised when closing the window should end ThixSense ("Anwendung ins Tray minimieren" is off); App ends it. Tests listen here instead of
+    /// ending the test host.
+    /// </summary>
+    public event EventHandler? ExitRequested;
+
+    /// <summary>The X, Alt+F4 and Cmd+W: into the tray when "Anwendung ins Tray minimieren" is on (macOS: out of the Dock as well), else ThixSense ends.</summary>
+    public void CloseToTrayOrExit()
+    {
+        if (!TrayBehavior.MinimizeToTray)
+        {
+            ExitRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        Hide();
+        TrayBehavior.ApplyDock(windowShown: false);
     }
 
     /// <summary>

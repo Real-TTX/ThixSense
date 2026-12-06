@@ -9,8 +9,9 @@ using static ThixSense.Tests.UiHarness;
 namespace ThixSense.Tests;
 
 /// <summary>
-/// How ThixSense ends: the window's own close only hides it, but when the system ends the session (macOS: Beenden in the menu or the Dock, logout;
-/// Windows: sign-out, shutdown) the window lets go and the clean end runs – the running log gets its end and its statistics.
+/// How ThixSense ends: the window's own close only hides it (with "Anwendung ins Tray minimieren" off it ends ThixSense), but when the system
+/// ends the session (macOS: Beenden in the menu or the Dock, logout; Windows: sign-out, shutdown) the window lets go and the clean end runs – the
+/// running log gets its end and its statistics.
 /// </summary>
 public sealed class ExitUiTests
 {
@@ -34,6 +35,65 @@ public sealed class ExitUiTests
         window.IsExiting = true;
         window.Close();
         Assert.True(closed);
+    }
+
+    [AvaloniaFact]
+    public void Anwendung_ins_Tray_minimieren_turned_off_takes_the_tray_icon_away_and_closing_ends_ThixSense()
+    {
+        using var data = new TestData();
+        var icon = new Avalonia.Controls.TrayIcon();
+        Avalonia.Controls.TrayIcon.SetIcons(Avalonia.Application.Current!, [icon]);
+        var window = Open();
+        var exits = 0;
+        window.ExitRequested += (_, _) => exits++;
+        try
+        {
+            // on by default (logs and alerts go on with the window closed): the icon is there, the X only hides
+            Assert.True(SettingsService.Get().MinimizeToTray);
+            TrayBehavior.ApplyTrayIcon();
+            Assert.True(icon.IsVisible);
+            window.CloseToTrayOrExit();
+            Settle(window);
+            Assert.False(window.IsVisible);
+            Assert.Equal(0, exits);
+
+            // turned off in Einstellungen › Allgemein: no icon, the X ends ThixSense instead of hiding into a tray that is not there;
+            // "Im Infobereich starten" does not apply any more, the tab of the tray says why nothing shows there
+            window.ShowFromTray();
+            window.ShowSettings();
+            Settle(window);
+            var page = window.SettingsPage;
+            Assert.True(page.TraySwitch.IsChecked);
+            Assert.True(page.StartInTrayRow.IsVisible);
+            Assert.Contains("Schließen beendet ThixSense", page.TrayRow.Description);
+            page.TraySwitch.IsChecked = false;
+            Settle(window);
+            Assert.False(SettingsService.Get().MinimizeToTray);
+            Assert.False(page.StartInTrayRow.IsVisible);
+            Assert.StartsWith("„Anwendung ins Tray minimieren“ ist aus", page.TrayIntro.Text);
+            TrayBehavior.ApplyTrayIcon();
+            Assert.False(icon.IsVisible);
+            window.Close();
+            Settle(window);
+            Assert.Equal(1, exits);
+            Assert.True(window.IsVisible);
+
+            // on again: the icon comes back, the X hides
+            page.TraySwitch.IsChecked = true;
+            Settle(window);
+            Assert.True(page.StartInTrayRow.IsVisible);
+            TrayBehavior.ApplyTrayIcon();
+            Assert.True(icon.IsVisible);
+            window.Close();
+            Settle(window);
+            Assert.False(window.IsVisible);
+            Assert.Equal(1, exits);
+        }
+        finally
+        {
+            Avalonia.Controls.TrayIcon.SetIcons(Avalonia.Application.Current!, []);
+            icon.Dispose();
+        }
     }
 
     [AvaloniaFact]

@@ -14,7 +14,8 @@ namespace ThixSense.Tray;
 /// every Mat tray – "ThixSense 1.0.0", the state in words, "ThixSense öffnen", then ThixSense's own items: the values of the favourites (the first
 /// six; a click opens the sensor), "Kompaktansicht", "Protokoll starten" / "stoppen" –, "Einstellungen …", "Log-Ordner öffnen", "Update
 /// installieren …" while one waits, "Beenden". The tooltip tells the source and a running log. With TraySettings.ShowValueIcons the sensors
-/// "im Infobereich" stand beside it as icons of their own (<see cref="TrayValueIcons"/>). Menu and value icons follow once a second.
+/// "im Infobereich" stand beside it as icons of their own (<see cref="TrayValueIcons"/>). Menu and value icons follow once a second. With
+/// "Anwendung ins Tray minimieren" off none of them shows (TrayBehavior); the object stays for the notifications.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
@@ -46,7 +47,7 @@ internal sealed class TrayIcon : IDisposable
         CompactWindow.OpenChanged += OnCompactChanged;
         _timer.Tick += (_, _) => OnTimer();
         _timer.Start();
-        _valueIcons.Update(SettingsService.Get().Tray.ShowValueIcons);
+        _valueIcons.Update(ShowsValueIcons);
     }
 
     /// <summary>The model of the menu (MatTray builds the menu from it).</summary>
@@ -54,6 +55,12 @@ internal sealed class TrayIcon : IDisposable
 
     /// <summary>The value icons beside the app's icon.</summary>
     public TrayValueIcons ValueIcons => _valueIcons;
+
+    /// <summary>
+    /// Whether the value icons are shown: "Werte als Symbole" on – and "Anwendung ins Tray minimieren" on, without it there is no icon in the
+    /// tray at all (TrayBehavior).
+    /// </summary>
+    public static bool ShowsValueIcons => SettingsService.Get() is { Tray.ShowValueIcons: true, MinimizeToTray: true };
 
     /// <summary>The state of the tray: no sensor at all waits (amber), else running (green).</summary>
     public static MatState State => SensorHub.Current is { Status.State: SourceState.Unavailable, Catalog.Sensors.Count: 0 } && SensorHub.IsRunning
@@ -79,7 +86,7 @@ internal sealed class TrayIcon : IDisposable
     {
         Update();
         _tray.Refresh();
-        _valueIcons.Update(SettingsService.Get().Tray.ShowValueIcons);
+        _valueIcons.Update(ShowsValueIcons);
     }
 
     /// <summary>
@@ -90,7 +97,7 @@ internal sealed class TrayIcon : IDisposable
     {
         if (OperatingSystem.IsMacOS())
         {
-            _valueIcons.Update(SettingsService.Get().Tray.ShowValueIcons);
+            _valueIcons.Update(ShowsValueIcons);
             return;
         }
 
