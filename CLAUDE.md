@@ -46,11 +46,11 @@ statuses of both platforms are in `docs/API.md`.
   - These three run before Avalonia: no window, no settings, no single instance. `--snapshot <folder>` and `--self-test [<report>]` get a
     fresh temporary data folder.
   - The app: `--demo`, `--autostart` (the sign-in entry; hidden when "Im Infobereich starten"), `--tray` (after an update: hidden unless the
-    update was asked for in the window).
+    update was asked for in the window) – both shown with "Anwendung ins Tray minimieren" off (no tray to hide in).
   - The setup (`InstallerOptions`, SETUP-05/08): `--quiet [options] [--start]`, `--update [options]`, `--uninstall [--quiet]`,
     `--configure [options]` (both systems: apply only), options `--desktop-shortcut=yes|no`, `--autostart=yes|no`,
-    `--automatic-updates=yes|no`, `--file-types=none|default` (ThixSense opens no files); an unknown option or value → exit 2. On Windows a
-    published single-file exe started outside `%LocalAppData%\Programs\ThixSense` opens the setup assistant.
+    `--automatic-updates=yes|no`, `--minimize-to-tray=yes|no`, `--file-types=none|default` (ThixSense opens no files); an unknown option or
+    value → exit 2. On Windows a published single-file exe started outside `%LocalAppData%\Programs\ThixSense` opens the setup assistant.
 - `dotnet test tests/ThixSense.Tests` – about 233 tests, about 4 minutes, one after another (no parallel tests). **Never a real sensor**
   (except the one macOS-only test of `MacTests`): the hub reads `DemoSensorSource` or a scripted source of the test, ticked synchronously with
   `SensorHub.PollOnceForTests()` at pinned times (`AppClock.Pin`); inside a test host `WindowsSensors.Create()` gives `NullSensorSource` (on
@@ -97,7 +97,8 @@ statuses of both platforms are in `docs/API.md`.
     view and log, the value icons and their short numbers.
   - `NarrowWindowUiTests` – the narrowest window (860 px): sensor names stay readable, the log list drops counts first, the compact button whole.
   - `SystemSummaryUiTests` – pages never wait for the summary; the uptime counts on from the boot time.
-  - `ExitUiTests` – the window hides on its own close but lets the system end the app; a shutdown ends the running log with its statistics.
+  - `ExitUiTests` – the window hides on its own close but lets the system end the app; a shutdown ends the running log with its statistics;
+    "Anwendung ins Tray minimieren" off takes the tray icon away and closing ends ThixSense.
   - Helpers: `TestData`, `UiHarness` (main window at the pictures' size, settle, screenshots, clicks, typing, ticks, field errors), `FakeCloud`
     (MatCloud's sign-in and general sync in memory), `Repository` (the folder of ThixSense.slnx for tests that read sources).
   `THIXSENSE_SCREENSHOTS=<folder>` keeps the screenshots.
@@ -129,7 +130,8 @@ statuses of both platforms are in `docs/API.md`.
   (see branding/README.md).
 - `THIXSENSE_DATA_DIR=<folder>` runs an own instance with its own data.
 - `scripts/package-macos.sh` builds `ThixSense.app` (Dock icon, usage descriptions for Documents/Desktop/Downloads – where logs and reports may
-  go –, ad-hoc signature), the update zip and the dmg.
+  go –, ad-hoc signature), the update zip and the dmg. Whether the app shows in the Dock is not in Info.plist: "Anwendung ins Tray minimieren"
+  decides at run time (`TrayBehavior`).
 
 ## Map
 
@@ -181,12 +183,20 @@ src/ThixSense          (Avalonia app)
   Program / App        Program: service, elevated job, sensors report (no Avalonia), snapshot (headless); App: self test, setup mode, single instance,
                        tray, sync, status sharing, the hub (demo with "--demo"), the summary in the background, alert notifications (TRAY-04),
                        compact view at start, problem reports, updates, a clean exit (the log ends with its statistics)
+  TrayBehavior         "Anwendung ins Tray minimieren" (AppSettings.MinimizeToTray, installer.json `minimizeToTray` – on by default –,
+                       `--minimize-to-tray=yes|no`, Einstellungen › Allgemein): on – the tray icon, the X hides the window, a start in the
+                       background stays hidden ("Im Infobereich starten" still decides the sign-in), macOS: in the Dock only while the window is
+                       open (NSApplication activation policy, objc) –; off – no icon in the tray at all (also no value icons:
+                       TrayIcon.ShowsValueIcons; "Im Infobereich starten" hidden, the tab Infobereich says why), closing ends ThixSense
+                       (MainWindow.ExitRequested → App.ExitApplication, the clean end), every start shows the window, an ordinary Dock app;
+                       ApplyTrayIcon on SettingsService.Changed. The same option in every Thix app (ThixLauncher asks it).
   MainWindow           starts where it was (MatWindow.RestorePlacement: off the screens connected now centred in its default size, maximised
                        or full screen again on the screen where it was – else the primary one – with normal bounds that fit; PlacementChanged →
                        SettingsService.Remember); MatTitleBar (middle: the running log with its time, else the source state; "Kompaktansicht" at its right), MatNav:
                        Übersicht, Sensoren, System, Protokolle, Warnungen, Geräte, Einstellungen; foot: cloud state, version = About;
                        keys Ctrl/Cmd+1…6 (sections), +Comma (settings), +B (fold), +K (compact view), F5 (ISensePage.Refresh);
-                       ShowSensor/ShowLog/ShowAlert/ShowNewAlert open an item from anywhere
+                       ShowSensor/ShowLog/ShowAlert/ShowNewAlert open an item from anywhere; its own close goes through CloseToTrayOrExit
+                       (hide into the tray, or ExitRequested with "Anwendung ins Tray minimieren" off)
   Pages/               OverviewPage (tiles per hardware group, favourites, source hint), SensorsPage (+ SensorDetailView: Verlauf | Einstellungen |
                        Warnungen), SystemPage (SummaryView, Bericht kopieren / speichern, Neu einlesen), LogsPage (running log card; + LogForm:
                        Diagramm | Statistik | Allgemein; + LogStartForm), AlertsPage (+ AlertForm, FormResult), DevicesPage (+ DeviceDetail),

@@ -20,6 +20,7 @@ namespace ThixSense;
 ///  - One instance per user and data folder (MatSingleInstance, DESK-05): a second start opens the window of the first one.
 ///  - "--autostart" (sign-in, with "Start im Infobereich") and "--tray" (after an update) start hidden in the tray / menu bar. After an update
 ///    asked for in the window (or with the window open) the window shows again (UpdateService.TakeShowWindowAfterUpdate).
+///  - "Anwendung ins Tray minimieren" off (TrayBehavior): no icon in the tray, closing the window ends ThixSense, every start shows the window.
 ///  - The sensor hub polls the source of this computer, "--demo" (or THIXSENSE_DEMO=1) the demo computer; alerts notify.
 /// </summary>
 public partial class App : Application
@@ -119,7 +120,11 @@ public partial class App : Application
         StartSensors(args);
         _ = SystemInfoService.GetAsync();
         _mainWindow = new MainWindow();
+        _mainWindow.ExitRequested += (_, _) => Dispatcher.UIThread.Post(() => ExitApplication());
         _trayIcon = new TrayIcon(this);
+        // "Anwendung ins Tray minimieren": the icons only while it is on (Einstellungen › Allgemein changes it at once)
+        TrayBehavior.ApplyTrayIcon();
+        SettingsService.Changed += (_, _) => Ui.Post(TrayBehavior.ApplyTrayIcon);
 
         SyncService.Start();
         ComputerService.Start();
@@ -127,9 +132,10 @@ public partial class App : Application
         AlertService.Fired += OnAlertFired;
 
         // At the sign-in the window stays in the tray (setting "Start im Infobereich"). After an update asked for in the window (or with the
-        // window open) the window comes back, even though the restart says "--tray".
+        // window open) the window comes back, even though the restart says "--tray". Without the tray ("Anwendung ins Tray minimieren" off) a
+        // start in the background would leave nothing to see: then the window shows.
         var atSignIn = args.Contains(AutostartService.StartupArgument) && SettingsService.Get().StartInTray;
-        var startHidden = (args.Contains(TrayArgument) || atSignIn) && !UpdateService.TakeShowWindowAfterUpdate();
+        var startHidden = (args.Contains(TrayArgument) || atSignIn) && !UpdateService.TakeShowWindowAfterUpdate() && TrayBehavior.MinimizeToTray;
         if (!startHidden)
         {
             _mainWindow.ShowFromTray();
