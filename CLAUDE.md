@@ -8,10 +8,10 @@ The binding design is `docs/DESIGN.md`; the public surface of the business layer
 **A hardware monitor for Windows and macOS** – an alternative to HWiNFO (desktop app with a window and a tray / menu bar icon): every sensor of the
 computer (temperatures, clocks, loads, power, voltages, currents, fans, drives, network, battery) with **Aktuell / Minimum / Maximum /
 Durchschnitt** and a short history, a **system summary**, a **compact view** (small window always in front), **values in the tray / menu bar**,
-**logs** (CSV, statistics, charts), **alerts** (rules that notify) and **devices** (every computer of the account through ThixCloud). UI language
+**logs** (CSV, statistics, charts), **alerts** (rules that notify) and **devices** (every computer of the account through MatCloud). UI language
 German; code, comments and identifiers English.
 
-**ThixCloud** (MatCloud, the cloud of all Thix apps, sibling repository `../MatCloud`, app id **`sense`** since contract 1.18.0, the **general
+**MatCloud** (the cloud of all Thix apps, sibling repository `../MatCloud`, app id **`sense`** since contract 1.18.0, the **general
 sync**, no module of its own) carries the alerts, the logs (with their samples when small), the status of every computer and the sensor
 preferences of each computer – never a path.
 

@@ -162,7 +162,7 @@ public sealed class AlertForm : UserControl
         _rule = null;
         _computerId = input.ComputerId;
         _title.Text = "Neue Warnung";
-        _subtitle.Text = sensor is null ? "Sie gilt sofort auf diesem Computer – mit ThixCloud auch auf deinen anderen." : $"Für {Texts.SensorPath(sensor, catalog)}";
+        _subtitle.Text = sensor is null ? "Sie gilt sofort auf diesem Computer – mit MatCloud auch auf deinen anderen." : $"Für {Texts.SensorPath(sensor, catalog)}";
         _deleteButton.IsVisible = false;
         Fill(input, bySensor: sensor is not null);
     }
@@ -371,7 +371,7 @@ public sealed class AlertForm : UserControl
         }
 
         if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Warnung löschen?",
-                $"Die Warnung „{rule.Name}“ wird gelöscht – mit ThixCloud auf allen deinen Computern.", "Löschen", isDestructive: true))
+                $"Die Warnung „{rule.Name}“ wird gelöscht – mit MatCloud auf allen deinen Computern.", "Löschen", isDestructive: true))
         {
             return;
         }

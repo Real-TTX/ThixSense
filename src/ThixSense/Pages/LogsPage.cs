@@ -81,7 +81,7 @@ public sealed class LogsPage : UserControl, ISensePage
         ToolTip.SetTip(_folderButton, "Der Ordner mit den CSV-Dateien dieses Computers");
         _toolbar.Changed += (_, _) => Show();
         _listView = PageLayout.List("Protokolle",
-            "Protokolle schreiben die Werte der Sensoren in eine CSV-Datei. Mit ThixCloud siehst du auch die Protokolle deiner anderen Computer – kleine samt ihren Werten.",
+            "Protokolle schreiben die Werte der Sensoren in eine CSV-Datei. Mit MatCloud siehst du auch die Protokolle deiner anderen Computer – kleine samt ihren Werten.",
             _toolbar, _message, _table, new ActionBar { Children = { _startButton, _openButton, _folderButton } }, _count, _running);
         Content = _listView;
 

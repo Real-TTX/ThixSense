@@ -3,7 +3,7 @@
 ThixSense is a **hardware monitor for Windows and macOS** – an alternative to HWiNFO: every sensor of the computer (temperatures, clocks, loads,
 power, voltages, currents, fans, drives, network, battery) with **Aktuell / Minimum / Maximum / Durchschnitt**, a **system summary**
 (HWiNFO's "Summary"), a **compact view** (a small window always in front), **values in the tray / menu bar**, **logging** (CSV, sessions,
-charts), **alerts** (rules that notify) and **devices** (every computer of the account through ThixCloud). UI language German; code,
+charts), **alerts** (rules that notify) and **devices** (every computer of the account through MatCloud). UI language German; code,
 comments and identifiers English. Desktop app with window + tray / menu bar icon, autostart, setup, OTA updates (optional full auto update).
 
 The scaffolding (setup, updates, autostart, tray, sync, settings, self test, snapshots, CI, MatDesktop, the controls) is ThixFlash's; the

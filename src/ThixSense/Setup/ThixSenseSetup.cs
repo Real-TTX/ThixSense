@@ -165,8 +165,8 @@ internal static class ThixSenseSetup
 
     /// <summary>What the uninstall removes; with the sensor service it says that this affects every account and needs administrator rights.</summary>
     internal static string UninstallText(bool removesSensorService) => removesSensorService
-        ? "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt – und der Sensordienst mit dem von ThixSense eingerichteten PawnIO, für alle Benutzer dieses Computers (Windows fragt dafür nach Administratorrechten; ohne sie bleibt der Dienst, der Rest wird trotzdem entfernt). Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der ThixCloud, wenn verbunden)."
-        : "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der ThixCloud, wenn verbunden).";
+        ? "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt – und der Sensordienst mit dem von ThixSense eingerichteten PawnIO, für alle Benutzer dieses Computers (Windows fragt dafür nach Administratorrechten; ohne sie bleibt der Dienst, der Rest wird trotzdem entfernt). Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der MatCloud, wenn verbunden)."
+        : "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der MatCloud, wenn verbunden).";
 
     private static string UninstalledText(bool deleteData) =>
         deleteData ? "Programm und Daten wurden entfernt." : "Das Programm wurde entfernt. Deine Daten bleiben erhalten.";

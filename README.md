@@ -11,7 +11,7 @@ Der Hardware-Monitor für Windows und macOS (C#, Avalonia mit MatDesktop) – ei
 - **Kompaktansicht:** ein kleines Fenster immer im Vordergrund mit deinen Favoriten
 - **Werte im Infobereich** (Windows) bzw. **in der Menüleiste** (macOS): im Menü des Symbols und auf Wunsch als eigene kleine Symbole
 - **Protokolle** als CSV mit Statistik und Diagrammen, **Warnungen** mit Mitteilung, °C oder °F, deutsche Zahlen („4.812 MHz“, „65,3 W“)
-- **Geräte:** mit der ThixCloud (MatCloud) siehst du alle deine Computer an einem Ort – mit ihren Werten und woraus sie bestehen
+- **Geräte:** mit der MatCloud siehst du alle deine Computer an einem Ort – mit ihren Werten und woraus sie bestehen
 
 Unter Windows liest ThixSense ohne Administratorrechte, was Windows dafür hergibt; für Temperaturen und Spannungen des Prozessors, die Lüfter
 des Mainboards und SMART richtest du einmal den **Sensordienst** ein. Unter macOS braucht ThixSense weder Dienst noch Administratorrechte.
@@ -141,9 +141,9 @@ Konfigurationsprofil `info.schmoldt.thixsense` (`/Library/Managed Preferences`, 
 - `DisableSensorService` verbietet, den Sensordienst einzurichten.
 - `DisableStatusSharing` verhindert, dass dieser Computer seinen Zustand in die Cloud schreibt.
 
-## Sync mit der ThixCloud
+## Sync mit der MatCloud
 
-Die ThixCloud (MatCloud) ist die selbst betriebene Cloud der Thix-Apps. ThixSense nutzt ihre allgemeine Synchronisierung (App `sense`).
+Die MatCloud ist die selbst betriebene Cloud der Thix-Apps. ThixSense nutzt ihre allgemeine Synchronisierung (App `sense`).
 
 **Verbinden:** Einstellungen › Cloud – die Adresse eintragen und im Browser anmelden (ThixSense zeigt einen Code, du bestätigst ihn auf der Seite
 der Cloud) oder mit Benutzername und Passwort. Das Passwort wird nie gespeichert, nur ein Geräte-Token (DPAPI unter Windows, Schlüsselbund unter
