@@ -12,7 +12,7 @@ using ThixSense.Dialogs;
 namespace ThixSense.Pages;
 
 /// <summary>
-/// "Geräte": every computer of the account through ThixCloud – this one first, with its values now; the others as they wrote their status last
+/// "Geräte": every computer of the account through MatCloud – this one first, with its values now; the others as they wrote their status last
 /// (when, their main values, their model). Toolbar above (search, filter by system, order), "Jetzt teilen" and "Öffnen" below; the detail shows
 /// the summary in the same tabs as the page System, with "Entfernen". Without a connection the page says what it would show and leads to the
 /// sign-in.
@@ -72,11 +72,11 @@ public sealed class DevicesPage : UserControl, ISensePage
             "Jeder Computer deines Kontos mit seinen wichtigsten Werten – so, wie er sie zuletzt geteilt hat. Ein Doppelklick zeigt, woraus er besteht.",
             _toolbar, _message, _table, new ActionBar { Children = { _shareButton, _openButton } }, _count);
 
-        var connect = PageLayout.Primary("cloud", "Mit ThixCloud verbinden");
+        var connect = PageLayout.Primary("cloud", "Mit MatCloud verbinden");
         connect.Click += (_, _) => (Ui.WindowOf(this) as MainWindow)?.ShowSettings(SettingsPage.CloudTab);
         ConnectButton = connect;
         var empty = PageLayout.EmptyState("monitor", "Alle deine Computer an einem Ort",
-            "Mit ThixCloud siehst du hier jeden PC und Mac deines Kontos – wann er zuletzt da war, seine Temperaturen und Auslastung und woraus er besteht.",
+            "Mit MatCloud siehst du hier jeden PC und Mac deines Kontos – wann er zuletzt da war, seine Temperaturen und Auslastung und woraus er besteht.",
             connect);
         empty.Margin = new Thickness(0, 8, 0, 0);
         _connectView = PageLayout.Page("Geräte", "Die Computer deines Kontos.", new InfoBar(), empty);

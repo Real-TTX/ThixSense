@@ -77,7 +77,7 @@ public sealed class AlertsPage : UserControl, ISensePage
         _toggleButton.Click += (_, _) => ToggleSelected();
         _toolbar.Changed += (_, _) => Show();
         _listView = PageLayout.List("Warnungen",
-            "Eine Warnung meldet sich, wenn ein Sensor eine Grenze eine Weile über- oder unterschreitet – auf Wunsch startet sie ein Protokoll. Mit ThixCloud gilt sie auf allen deinen Computern.",
+            "Eine Warnung meldet sich, wenn ein Sensor eine Grenze eine Weile über- oder unterschreitet – auf Wunsch startet sie ein Protokoll. Mit MatCloud gilt sie auf allen deinen Computern.",
             _toolbar, _message, _table, new ActionBar { Children = { _newButton, _editButton, _toggleButton } }, _count);
         Content = _listView;
         DataEvents.Changed += (_, change) =>

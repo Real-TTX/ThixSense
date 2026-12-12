@@ -34,7 +34,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="ThixSense zeigt jeden Sensor deines Computers – Temperaturen, Takt, Last, Leistung, Spannungen, Lüfter, Laufwerke, Netzwerk und Akku – mit Minimum, Maximum und Durchschnitt, eine Systemübersicht, eine Kompaktansicht und Werte im Infobereich, Protokolle als CSV mit Diagrammen und Warnungen. Mit ThixCloud siehst du alle deine Computer an einem Ort – eine Alternative zu HWiNFO." />
+                       Text="ThixSense zeigt jeden Sensor deines Computers – Temperaturen, Takt, Last, Leistung, Spannungen, Lüfter, Laufwerke, Netzwerk und Akku – mit Minimum, Maximum und Durchschnitt, eine Systemübersicht, eine Kompaktansicht und Werte im Infobereich, Protokolle als CSV mit Diagrammen und Warnungen. Mit MatCloud siehst du alle deine Computer an einem Ort – eine Alternative zu HWiNFO." />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
               <TextBlock Text="Build" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="BuildText" Margin="0,3" />

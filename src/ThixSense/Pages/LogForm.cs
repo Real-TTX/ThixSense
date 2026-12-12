@@ -540,7 +540,7 @@ public sealed class LogForm : UserControl
 
         var where = log.FileName.Length > 0 ? " und seine CSV-Datei auf diesem Computer" : "";
         if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Protokoll löschen?",
-                $"Das Protokoll „{log.Name}“{where} wird gelöscht – mit ThixCloud auf allen deinen Computern.", "Löschen", isDestructive: true))
+                $"Das Protokoll „{log.Name}“{where} wird gelöscht – mit MatCloud auf allen deinen Computern.", "Löschen", isDestructive: true))
         {
             return;
         }
