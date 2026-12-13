@@ -193,7 +193,7 @@ src/ThixSense          (Avalonia app)
                        open (NSApplication activation policy, objc) –; off – no icon in the tray at all (also no value icons:
                        TrayIcon.ShowsValueIcons; "Im Infobereich starten" hidden, the tab Infobereich says why), closing ends ThixSense
                        (MainWindow.ExitRequested → App.ExitApplication, the clean end), every start shows the window, an ordinary Dock app;
-                       ApplyTrayIcon on SettingsService.Changed. The same option in every Thix app (ThixLauncher asks it).
+                       ApplyTrayIcon on SettingsService.Changed. The same option in every Thix app (MatLauncher asks it).
   MainWindow           starts where it was (MatWindow.RestorePlacement: off the screens connected now centred in its default size, maximised
                        or full screen again on the screen where it was – else the primary one – with normal bounds that fit; PlacementChanged →
                        SettingsService.Remember); MatTitleBar (middle: the running log with its time, else the source state; "Kompaktansicht" at its right), MatNav:
