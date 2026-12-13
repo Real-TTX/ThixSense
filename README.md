@@ -153,7 +153,7 @@ Die MatCloud ist die selbst betriebene Cloud der Thix-Apps. ThixSense nutzt ihre
 
 **Verbinden:** Einstellungen › Cloud – die Adresse eintragen und im Browser anmelden (ThixSense zeigt einen Code, du bestätigst ihn auf der Seite
 der Cloud) oder mit Benutzername und Passwort. Das Passwort wird nie gespeichert, nur ein Geräte-Token (DPAPI unter Windows, Schlüsselbund unter
-macOS). Installiert ThixLauncher ThixSense, übernimmt ThixSense dessen Anmeldung.
+macOS). Installiert MatLauncher ThixSense, übernimmt ThixSense dessen Anmeldung.
 
 **Was abgeglichen wird:**
 
