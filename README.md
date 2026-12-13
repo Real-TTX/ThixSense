@@ -112,6 +112,8 @@ abgeschlossen, ebenso beim Abmelden oder Herunterfahren.
 steht ThixSense nur bei offenem Fenster im Dock, sonst nur in der Menüleiste. Aus – kein Symbol im Infobereich (auch keine Werte als Symbole),
 Schließen beendet ThixSense (ebenso sauber wie „Beenden“), jeder Start zeigt das Fenster, auf dem Mac ein normales Programm im Dock.
 
+Tray-Standard (entschieden 13.12.2026): ins Tray minimieren an, Autostart an; „Im Infobereich starten“ bleibt eine eigene Einstellung (an, wirkt nur mit dem Tray). Fehlt der Wert in einer bestehenden Installation, gilt der Standard „an“.
+
 Ohne Fenster (für Skripte, Intune und Ähnliches):
 
 | Befehl | Wirkung |
