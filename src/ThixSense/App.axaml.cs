@@ -101,12 +101,12 @@ public partial class App : Application
     /// </summary>
     private void EndProcess(int exitCode) => Dispatcher.UIThread.Post(() => _desktop?.Shutdown(exitCode));
 
-    /// <summary>Installed by ThixLauncher: its sign-in at MatCloud goes along (in the background; a cloud that does not answer changes nothing).</summary>
+    /// <summary>Installed by MatLauncher: its sign-in at MatCloud goes along (in the background; a cloud that does not answer changes nothing).</summary>
     private async Task ConnectFromLauncherAsync()
     {
         if (await Task.Run(() => SyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden", $"ThixSense gleicht deine Warnungen, Protokolle und Geräte jetzt mit der MatCloud ab (Konto {account}, angemeldet von ThixLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden", $"ThixSense gleicht deine Warnungen, Protokolle und Geräte jetzt mit der MatCloud ab (Konto {account}, angemeldet von MatLauncher)."));
         }
     }
 
@@ -337,10 +337,10 @@ public partial class App : Application
     /// The command line of SETUP-05 with the install options of SETUP-08 (InstallerOptions; a wrong value: exit code 2).
     /// Windows: the published ThixSense.exe is its own setup (InstallService):
     ///  - "--uninstall" (from "Installierte Apps"): the uninstall assistant, or silently with "--quiet".
-    ///  - "--quiet [options]" (ThixLauncher, ThixInstall, an administrator): installs without a window; "--start" starts it in the tray.
+    ///  - "--quiet [options]" (MatLauncher, ThixInstall, an administrator): installs without a window; "--start" starts it in the tray.
     ///  - "--update [options]" (downloaded by the update check): installs itself silently and starts the installed ThixSense in the tray.
     ///  - started anywhere else than the program folder (e.g. from Downloads): the setup assistant.
-    /// Both systems: "--configure [options]" applies the options to the installed ThixSense and ends (macOS: ThixLauncher calls
+    /// Both systems: "--configure [options]" applies the options to the installed ThixSense and ends (macOS: MatLauncher calls
     /// it after it copied the bundle). A development build (not single-file) runs as the application otherwise.
     /// </summary>
     private bool RunSetupIfRequested(string[] args)
