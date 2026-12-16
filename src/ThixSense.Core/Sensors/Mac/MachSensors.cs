@@ -34,10 +34,10 @@ internal sealed class MachSensors : IMacSensorGroup
             catalog.AddCluster(tier);
         }
 
-        catalog.AddSensor("mach/cpu/load/total", MacCatalogBuilder.CpuKey, "CPU gesamt", SensorKind.Load);
+        catalog.AddSensor("mach/cpu/load/total", MacCatalogBuilder.CpuKey, T("CPU gesamt", "CPU total"), SensorKind.Load);
         foreach (var tier in ClusterOrder.Where(_clusterTypes.Contains))
         {
-            catalog.AddSensor($"mach/cpu/load/{tier}", catalog.ClusterOrCpu(tier), $"{tier}-Kerne", SensorKind.Load);
+            catalog.AddSensor($"mach/cpu/load/{tier}", catalog.ClusterOrCpu(tier), F("{0}-Kerne", "{0}-cores", tier), SensorKind.Load);
         }
 
         var physical = Sysctl.GetInteger("hw.physicalcpu") ?? 0;
@@ -48,19 +48,19 @@ internal sealed class MachSensors : IMacSensorGroup
         {
             var type = core < _clusterTypes.Length ? _clusterTypes[core] : '?';
             counters[type] = counters.TryGetValue(type, out var count) ? count + 1 : 1;
-            var name = type is 'E' or 'P' or 'M' ? $"{type}-Kern {counters[type]}" : threadNames ? $"Thread {core + 1}" : $"Kern {core + 1}";
+            var name = type is 'E' or 'P' or 'M' ? F("{0}-Kern {1}", "{0}-core {1}", type, counters[type]) : threadNames ? $"Thread {core + 1}" : F("Kern {0}", "Core {0}", core + 1);
             catalog.AddSensor($"mach/cpu/load/{core}", catalog.ClusterOrCpu(type), name, SensorKind.Load);
         }
 
-        catalog.AddSensor("mach/memory/load", MacCatalogBuilder.MemoryKey, "Auslastung", SensorKind.Load);
-        catalog.AddSensor("mach/memory/pressure", MacCatalogBuilder.MemoryKey, "Speicherdruck", SensorKind.Load);
-        catalog.AddSensor("mach/memory/used", MacCatalogBuilder.MemoryKey, "Belegt", SensorKind.Data);
-        catalog.AddSensor("mach/memory/available", MacCatalogBuilder.MemoryKey, "Verfügbar", SensorKind.Data);
-        catalog.AddSensor("mach/memory/app", MacCatalogBuilder.MemoryKey, "App-Speicher", SensorKind.Data);
-        catalog.AddSensor("mach/memory/wired", MacCatalogBuilder.MemoryKey, "Reserviert", SensorKind.Data);
-        catalog.AddSensor("mach/memory/compressed", MacCatalogBuilder.MemoryKey, "Komprimiert", SensorKind.Data);
-        catalog.AddSensor("mach/memory/cached", MacCatalogBuilder.MemoryKey, "Zwischengespeicherte Dateien", SensorKind.Data);
-        catalog.AddSensor("mach/memory/swap", MacCatalogBuilder.MemoryKey, "Ausgelagert", SensorKind.Data);
+        catalog.AddSensor("mach/memory/load", MacCatalogBuilder.MemoryKey, T("Auslastung", "Load"), SensorKind.Load);
+        catalog.AddSensor("mach/memory/pressure", MacCatalogBuilder.MemoryKey, T("Speicherdruck", "Memory pressure"), SensorKind.Load);
+        catalog.AddSensor("mach/memory/used", MacCatalogBuilder.MemoryKey, T("Belegt", "Used"), SensorKind.Data);
+        catalog.AddSensor("mach/memory/available", MacCatalogBuilder.MemoryKey, T("Verfügbar", "Available"), SensorKind.Data);
+        catalog.AddSensor("mach/memory/app", MacCatalogBuilder.MemoryKey, T("App-Speicher", "App memory"), SensorKind.Data);
+        catalog.AddSensor("mach/memory/wired", MacCatalogBuilder.MemoryKey, T("Reserviert", "Wired"), SensorKind.Data);
+        catalog.AddSensor("mach/memory/compressed", MacCatalogBuilder.MemoryKey, T("Komprimiert", "Compressed"), SensorKind.Data);
+        catalog.AddSensor("mach/memory/cached", MacCatalogBuilder.MemoryKey, T("Zwischengespeicherte Dateien", "Cached files"), SensorKind.Data);
+        catalog.AddSensor("mach/memory/swap", MacCatalogBuilder.MemoryKey, T("Ausgelagert", "Swap used"), SensorKind.Data);
     }
 
     public void Poll(MacTick tick)

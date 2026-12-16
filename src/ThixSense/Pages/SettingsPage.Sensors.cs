@@ -79,7 +79,7 @@ public partial class SettingsPage
 
         if (OperatingSystem.IsMacOS())
         {
-            TrayTabItem.Header = "Menüleiste";
+            TrayTabItem.Header = T("Menüleiste", "Menu bar");
         }
 
         ServicePanel.IsVisible = SensorServiceManager.IsSupported;
@@ -113,15 +113,17 @@ public partial class SettingsPage
     internal static string TrayIntroText(bool minimizeToTray)
     {
         var text = OperatingSystem.IsMacOS()
-            ? "Im Menü des Symbols in der Menüleiste stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole in der Menüleiste – wenn „Werte als Symbole“ an ist."
-            : "Im Menü des Symbols stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole neben dem Symbol von ThixSense – wenn „Werte als Symbole“ an ist.";
+            ? T("Im Menü des Symbols in der Menüleiste stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole in der Menüleiste – wenn „Werte als Symbole“ an ist.",
+                "The menu of the icon in the menu bar shows the values of your first six favorites. Up to four sensors also show their value as icons of their own in the menu bar – when “Values as icons” is on.")
+            : T("Im Menü des Symbols stehen die Werte deiner ersten sechs Favoriten. Bis zu vier Sensoren stehen außerdem mit ihrem Wert als eigene Symbole neben dem Symbol von ThixSense – wenn „Werte als Symbole“ an ist.",
+                "The menu of the icon shows the values of your first six favorites. Up to four sensors also show their value as icons of their own beside the ThixSense icon – when “Values as icons” is on.");
         if (minimizeToTray)
         {
             return text;
         }
 
-        var place = OperatingSystem.IsMacOS() ? "in der Menüleiste" : "im Infobereich";
-        return $"„{TrayBehavior.Title}“ ist aus (Allgemein): ThixSense zeigt {place} kein Symbol. {text}";
+        var place = OperatingSystem.IsMacOS() ? T("in der Menüleiste", "in the menu bar") : T("im Infobereich", "in the notification area");
+        return F("„{0}“ ist aus (Allgemein): ThixSense zeigt {1} kein Symbol. {2}", "“{0}” is off (General): ThixSense shows no icon {1}. {2}", TrayBehavior.Title, place, text);
     }
 
     /// <summary>The settings of the sensors as they are stored (called by Load while it fills the page).</summary>
@@ -130,9 +132,9 @@ public partial class SettingsPage
         FillChoice(PollingChoice, PollingChoices, settings.PollingIntervalMs, Texts.Interval);
         FillChoice(HistoryChoice, HistoryChoices, settings.HistoryMinutes, minutes => minutes switch
         {
-            60 => "1 Stunde",
-            >= 120 when minutes % 60 == 0 => $"{minutes / 60} Stunden",
-            _ => $"{minutes} Minuten",
+            60 => T("1 Stunde", "1 hour"),
+            >= 120 when minutes % 60 == 0 => F("{0} Stunden", "{0} hours", minutes / 60),
+            _ => F("{0} Minuten", "{0} minutes", minutes),
         });
         CompactAtStartSwitch.IsChecked = settings.OpenCompactAtStart;
 
@@ -188,14 +190,15 @@ public partial class SettingsPage
         var full = inTray.Count >= SensorPreferenceService.MaxTraySensors;
         TrayAddRow.IsEnabled = !full && _trayChoices.Count > 0;
         TrayLimitText.Text = full
-            ? $"Es stehen schon {SensorPreferenceService.MaxTraySensors} Sensoren im Infobereich – entferne einen, um einen anderen zu wählen."
-            : $"{inTray.Count} von höchstens {SensorPreferenceService.MaxTraySensors} Sensoren.";
+            ? F("Es stehen schon {0} Sensoren im Infobereich – entferne einen, um einen anderen zu wählen.",
+                "There are already {0} sensors in the tray – remove one to choose another.", SensorPreferenceService.MaxTraySensors)
+            : F("{0} von höchstens {1} Sensoren.", "{0} of at most {1} sensors.", inTray.Count, SensorPreferenceService.MaxTraySensors);
     }
 
     private Control TraySensorRow(SensorInfo sensor, SensorCatalog catalog)
     {
-        var remove = new Button { Content = new IconLabel { Icon = "x", Text = "Entfernen" } }.Themed("MatButton.Ghost");
-        Avalonia.Automation.AutomationProperties.SetName(remove, $"{SensorPreferenceService.DisplayName(sensor)} aus dem Infobereich nehmen");
+        var remove = new Button { Content = new IconLabel { Icon = "x", Text = T("Entfernen", "Remove") } }.Themed("MatButton.Ghost");
+        Avalonia.Automation.AutomationProperties.SetName(remove, F("{0} aus dem Infobereich nehmen", "Remove {0} from the tray", SensorPreferenceService.DisplayName(sensor)));
         remove.Click += (_, _) => Apply(() => SensorPreferenceService.Set(sensor.Key, SensorPreferenceService.Of(sensor.Key) with { ShowInTray = false }));
         var value = SensorHub.Current.ValueOf(sensor.Key) is { } number ? SensorFormat.Value(sensor, number) : "–";
         var name = new StackPanel
@@ -204,7 +207,7 @@ public partial class SettingsPage
             Children =
             {
                 new TextBlock { Text = SensorPreferenceService.DisplayName(sensor), FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = $"{catalog.FindHardware(sensor.HardwareKey)?.Name} · gerade {value}" }.Themed("MatText.Muted"),
+                new TextBlock { Text = F("{0} · gerade {1}", "{0} · now {1}", catalog.FindHardware(sensor.HardwareKey)?.Name, value) }.Themed("MatText.Muted"),
             },
         };
         // the icon as the tray shows it, with the value now
@@ -226,7 +229,7 @@ public partial class SettingsPage
     {
         if (TrayAddChoice.SelectedIndex < 0 || TrayAddChoice.SelectedIndex >= _trayChoices.Count)
         {
-            PageMessage.Show("Bitte einen Sensor wählen.", InfoSeverity.Info);
+            PageMessage.Show(T("Bitte einen Sensor wählen.", "Please choose a sensor."), InfoSeverity.Info);
             return;
         }
 
@@ -245,7 +248,7 @@ public partial class SettingsPage
             return;
         }
 
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Ordner der Protokolle", AllowMultiple = false });
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Ordner der Protokolle", "Log folder"), AllowMultiple = false });
         if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
         {
             ChangeLogFolder(path);
@@ -264,7 +267,7 @@ public partial class SettingsPage
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ShowError($"Der Ordner lässt sich nicht anlegen: {exception.Message}", "LogFolder");
+            ShowError(F("Der Ordner lässt sich nicht anlegen: {0}", "The folder cannot be created: {0}", exception.Message), "LogFolder");
         }
     }
 
@@ -277,19 +280,20 @@ public partial class SettingsPage
         var status = snapshot.Status;
         var facts = new List<MatFact>
         {
-            new("Quelle", status.SourceName.Length > 0 ? status.SourceName : "–"),
-            new("Zustand", Texts.SourceStateName(status.State)),
-            new("Sensoren", snapshot.Catalog.Sensors.Count > 0
-                ? $"{Ui.FormatCount(snapshot.Catalog.Sensors.Count)} an {Texts.Count(snapshot.Catalog.Hardware.Count, "Hardware", "Hardware-Teilen")}"
-                : "keine"),
-            new("Meldung", status.Message),
+            new(T("Quelle", "Source"), status.SourceName.Length > 0 ? status.SourceName : "–"),
+            new(T("Zustand", "State"), Texts.SourceStateName(status.State)),
+            new(T("Sensoren", "Sensors"), snapshot.Catalog.Sensors.Count > 0
+                ? F("{0} an {1}", "{0} on {1}", Ui.FormatCount(snapshot.Catalog.Sensors.Count),
+                    Texts.Count(snapshot.Catalog.Hardware.Count, T("Hardware", "piece of hardware"), T("Hardware-Teilen", "pieces of hardware")))
+                : T("keine", "none")),
+            new(T("Meldung", "Message"), status.Message),
         };
         if (status.Hint is { Length: > 0 } hint)
         {
-            facts.Add(new MatFact("Was hilft", hint));
+            facts.Add(new MatFact(T("Was hilft", "What helps"), hint));
         }
 
-        facts.Add(new MatFact("Abfrage", $"alle {Texts.Interval((int)SensorHub.Interval.TotalMilliseconds)}"));
+        facts.Add(new MatFact(T("Abfrage", "Polling"), F("alle {0}", "every {0}", Texts.Interval((int)SensorHub.Interval.TotalMilliseconds))));
         if (SourceFacts.Facts.Select(fact => fact.Value).SequenceEqual(facts.Select(fact => fact.Value)))
         {
             return;
@@ -315,26 +319,26 @@ public partial class SettingsPage
         ServiceStatus = status;
         var facts = new List<MatFact>
         {
-            new("Sensordienst", status.Service switch
+            new(T("Sensordienst", "Sensor service"), status.Service switch
             {
-                SensorServiceState.Running => "Läuft",
-                SensorServiceState.Stopped => "Eingerichtet, angehalten",
-                SensorServiceState.Outdated => "Eingerichtet, veraltet – bitte aktualisieren",
-                SensorServiceState.Newer => "Eingerichtet, neuer als dieses ThixSense",
-                SensorServiceState.NotSupported => "Nicht nötig",
-                _ => "Nicht eingerichtet",
+                SensorServiceState.Running => T("Läuft", "Running"),
+                SensorServiceState.Stopped => T("Eingerichtet, angehalten", "Set up, stopped"),
+                SensorServiceState.Outdated => T("Eingerichtet, veraltet – bitte aktualisieren", "Set up, outdated – please update"),
+                SensorServiceState.Newer => T("Eingerichtet, neuer als dieses ThixSense", "Set up, newer than this ThixSense"),
+                SensorServiceState.NotSupported => T("Nicht nötig", "Not needed"),
+                _ => T("Nicht eingerichtet", "Not set up"),
             }),
-            new("Treiber PawnIO", DriverText(status)),
+            new(T("Treiber PawnIO", "PawnIO driver"), DriverText(status)),
         };
         if (status.Version is { Length: > 0 } version)
         {
-            facts.Add(new MatFact("Version", version == AppInfo.Version ? version : $"{version} – dieses ThixSense {AppInfo.Version}", IsMono: true));
+            facts.Add(new MatFact("Version", version == AppInfo.Version ? version : F("{0} – dieses ThixSense {1}", "{0} – this ThixSense {1}", version, AppInfo.Version), IsMono: true));
         }
 
-        facts.Add(new MatFact("Ordner", SensorServiceManager.ServiceFolder, IsMono: true));
+        facts.Add(new MatFact(T("Ordner", "Folder"), SensorServiceManager.ServiceFolder, IsMono: true));
         if (status.Message.Length > 0)
         {
-            facts.Add(new MatFact("Hinweis", status.Message));
+            facts.Add(new MatFact(T("Hinweis", "Note"), status.Message));
         }
 
         ServiceFacts.Facts = facts;
@@ -358,7 +362,8 @@ public partial class SettingsPage
 
         if (!allowed)
         {
-            ServiceMessage.Show("Von deiner Organisation festgelegt: der Sensordienst ist ausgeschaltet (Richtlinie DisableSensorService).", InfoSeverity.Warning);
+            ServiceMessage.Show(T("Von deiner Organisation festgelegt: der Sensordienst ist ausgeschaltet (Richtlinie DisableSensorService).",
+                "Set by your organization: the sensor service is turned off (policy DisableSensorService)."), InfoSeverity.Warning);
         }
     }
 
@@ -367,16 +372,18 @@ public partial class SettingsPage
     {
         if (!status.IsDriverInstalled)
         {
-            return "Nicht installiert";
+            return T("Nicht installiert", "Not installed");
         }
 
-        var installed = status.DriverVersion is { } version ? $"Version {version}" : "Installiert";
+        var installed = status.DriverVersion is { } version ? $"Version {version}" : T("Installiert", "Installed");
         if (status.Service != SensorServiceState.Running)
         {
             return installed;
         }
 
-        return status.IsDriverLoaded ? $"{installed}, geladen" : $"{installed}, nicht geladen – ein Neustart von Windows hilft meist";
+        return status.IsDriverLoaded
+            ? F("{0}, geladen", "{0}, loaded", installed)
+            : F("{0}, nicht geladen – ein Neustart von Windows hilft meist", "{0}, not loaded – restarting Windows usually helps", installed);
     }
 
     private async void OnServiceInstallClick(object? sender, RoutedEventArgs e) =>
@@ -390,9 +397,10 @@ public partial class SettingsPage
 
     private async void OnServiceRemoveClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Sensordienst entfernen?",
-                "Ohne den Sensordienst fehlen Temperaturen und Spannungen des Prozessors, die Lüfter des Mainboards und die Werte der Laufwerke. Windows fragt nach Administratorrechten.",
-                "Entfernen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Sensordienst entfernen?", "Remove the sensor service?"),
+                T("Ohne den Sensordienst fehlen Temperaturen und Spannungen des Prozessors, die Lüfter des Mainboards und die Werte der Laufwerke. Windows fragt nach Administratorrechten.",
+                    "Without the sensor service, the processor’s temperatures and voltages, the motherboard’s fans and the drives’ values are missing. Windows asks for administrator rights."),
+                T("Entfernen", "Remove"), isDestructive: true))
         {
             return;
         }
@@ -402,9 +410,10 @@ public partial class SettingsPage
 
     private async void OnDriverRemoveClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "PawnIO entfernen?",
-                "Der Treiber PawnIO wird entfernt. Andere Programme, die ihn nutzen, lesen dann ebenfalls keine Sensoren mehr. Windows fragt nach Administratorrechten.",
-                "Entfernen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("PawnIO entfernen?", "Remove PawnIO?"),
+                T("Der Treiber PawnIO wird entfernt. Andere Programme, die ihn nutzen, lesen dann ebenfalls keine Sensoren mehr. Windows fragt nach Administratorrechten.",
+                    "The PawnIO driver is removed. Other programs that use it then stop reading sensors too. Windows asks for administrator rights."),
+                T("Entfernen", "Remove"), isDestructive: true))
         {
             return;
         }
@@ -424,12 +433,12 @@ public partial class SettingsPage
             button.IsEnabled = false;
         }
 
-        ServiceMessage.Show("Windows fragt nach Administratorrechten …", InfoSeverity.Info);
+        ServiceMessage.Show(T("Windows fragt nach Administratorrechten …", "Windows asks for administrator rights …"), InfoSeverity.Info);
         try
         {
             var result = await job();
             var severity = !result.Success ? InfoSeverity.Error : result.NeedsAttention ? InfoSeverity.Warning : InfoSeverity.Success;
-            ServiceMessage.Show(result.Message.Length > 0 ? result.Message : "Erledigt.", severity);
+            ServiceMessage.Show(result.Message.Length > 0 ? result.Message : T("Erledigt.", "Done."), severity);
         }
         catch (BusinessException exception)
         {

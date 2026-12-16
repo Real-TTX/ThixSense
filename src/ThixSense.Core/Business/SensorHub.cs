@@ -285,8 +285,9 @@ public static class SensorHub
             Log.Warning($"The sensor source {status.SourceName} failed ({_failures}×): {exception.GetType().Name}: {exception.Message}");
         }
 
-        _failedStatus = new SourceStatus(status.SourceName, SourceState.Unavailable, $"Die Sensorquelle antwortet nicht: {exception.Message}",
-            "ThixSense versucht es in Kürze erneut.");
+        _failedStatus = new SourceStatus(status.SourceName, SourceState.Unavailable,
+            F("Die Sensorquelle antwortet nicht: {0}", "The sensor source does not answer: {0}", exception.Message),
+            T("ThixSense versucht es in Kürze erneut.", "ThixSense tries again shortly."));
     }
 
     /// <summary>How long the hub waits after <paramref name="failures"/> failed ticks in a row before it calls the source again.</summary>
@@ -407,7 +408,8 @@ public static class SensorHub
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return new SourceStatus(source.GetType().Name, SourceState.Unavailable, $"Die Sensorquelle antwortet nicht: {exception.Message}");
+            return new SourceStatus(source.GetType().Name, SourceState.Unavailable,
+                F("Die Sensorquelle antwortet nicht: {0}", "The sensor source does not answer: {0}", exception.Message));
         }
     }
 

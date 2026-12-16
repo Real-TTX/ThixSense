@@ -86,7 +86,7 @@ public static class SensorServiceManager
 
     public const string Description = "Liest Temperaturen, Spannungen, Lüfter und SMART für ThixSense (nur lesend).";
 
-    private const string NotSupportedMessage = "Auf diesem System braucht ThixSense keinen Sensordienst.";
+    private static string NotSupportedMessage => T("Auf diesem System braucht ThixSense keinen Sensordienst.", "ThixSense needs no sensor service on this system.");
 
     /// <summary>How long a status query waits for the running service's answer.</summary>
     private static readonly TimeSpan StatusTimeout = TimeSpan.FromMilliseconds(300);
@@ -138,7 +138,7 @@ public static class SensorServiceManager
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Log.Warning($"The state of the sensor service could not be read: {exception.Message}");
-            return new SensorServiceStatus(SensorServiceState.NotInstalled, false, null, $"Der Zustand des Sensordienstes ist unbekannt: {exception.Message}");
+            return new SensorServiceStatus(SensorServiceState.NotInstalled, false, null, F("Der Zustand des Sensordienstes ist unbekannt: {0}", "The state of the sensor service is unknown: {0}", exception.Message));
         }
     }
 
@@ -219,14 +219,15 @@ public static class SensorServiceManager
                 ElevatedJobKind.InstallPawnIo => InstallDriver(machine),
                 ElevatedJobKind.RemovePawnIo => RemoveDriver(machine),
                 ElevatedJobKind.UninstallSensorService => Uninstall(machine),
-                _ => new ElevatedResult(false, "Diesen Auftrag gibt es nicht."),
+                _ => new ElevatedResult(false, T("Diesen Auftrag gibt es nicht.", "This job does not exist.")),
             };
         }
         catch (OperationCanceledException exception)
         {
             // a program ran past its time and was ended (ProcessRunner)
             Log.Error($"The sensor service job {job.Kind} timed out", exception);
-            return new ElevatedResult(false, "Ein Programm des Auftrags antwortete nicht rechtzeitig und wurde beendet – bitte später noch einmal versuchen.");
+            return new ElevatedResult(false, T("Ein Programm des Auftrags antwortete nicht rechtzeitig und wurde beendet – bitte später noch einmal versuchen.",
+                "A program of the job did not answer in time and was ended – please try again later."));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException
                                               or BusinessException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
@@ -299,12 +300,13 @@ public static class SensorServiceManager
         var status = facts.State switch
         {
             ServiceRunState.NotInstalled => new SensorServiceStatus(SensorServiceState.NotInstalled, installed, null,
-                "Der Sensordienst ist nicht eingerichtet. Ohne ihn fehlen CPU-Temperaturen, Spannungen und Mainboard-Lüfter."),
+                T("Der Sensordienst ist nicht eingerichtet. Ohne ihn fehlen CPU-Temperaturen, Spannungen und Mainboard-Lüfter.",
+                    "The sensor service is not set up. Without it, CPU temperatures, voltages and motherboard fans are missing.")),
             ServiceRunState.Stopped or ServiceRunState.Stopping => new SensorServiceStatus(SensorServiceState.Stopped, installed, version,
-                "Der Sensordienst ist eingerichtet, läuft aber nicht."),
-            ServiceRunState.Starting => new SensorServiceStatus(SensorServiceState.Running, installed, version, "Der Sensordienst startet …"),
+                T("Der Sensordienst ist eingerichtet, läuft aber nicht.", "The sensor service is set up but not running.")),
+            ServiceRunState.Starting => new SensorServiceStatus(SensorServiceState.Running, installed, version, T("Der Sensordienst startet …", "The sensor service is starting …")),
             ServiceRunState.Running => DescribeRunning(facts, installed, version),
-            _ => new SensorServiceStatus(SensorServiceState.NotInstalled, installed, null, "Der Zustand des Sensordienstes ist unbekannt."),
+            _ => new SensorServiceStatus(SensorServiceState.NotInstalled, installed, null, T("Der Zustand des Sensordienstes ist unbekannt.", "The state of the sensor service is unknown.")),
         };
         var installedService = status.Service is SensorServiceState.Running or SensorServiceState.Stopped or SensorServiceState.Outdated;
         return status with
@@ -324,28 +326,32 @@ public static class SensorServiceManager
         {
             case ServiceAvailability.Outdated:
                 return new SensorServiceStatus(SensorServiceState.Outdated, driverInstalled, version,
-                    "Der Sensordienst ist veraltet und wird nicht genutzt – bitte aktualisieren.");
+                    T("Der Sensordienst ist veraltet und wird nicht genutzt – bitte aktualisieren.", "The sensor service is outdated and not used – please update it."));
             case ServiceAvailability.Newer:
                 return new SensorServiceStatus(SensorServiceState.Newer, driverInstalled, version,
-                    "Der Sensordienst ist neuer als dieses ThixSense und wird nicht genutzt – bitte ThixSense aktualisieren (Einstellungen › Updates).");
+                    T("Der Sensordienst ist neuer als dieses ThixSense und wird nicht genutzt – bitte ThixSense aktualisieren (Einstellungen › Updates).",
+                        "The sensor service is newer than this ThixSense and not used – please update ThixSense (Settings › Updates)."));
         }
 
         if (facts.Answer != ServiceAvailability.Connected || facts.Hello is not { } hello)
         {
-            return new SensorServiceStatus(SensorServiceState.Running, driverInstalled, version, "Der Sensordienst läuft, antwortet aber (noch) nicht.");
+            return new SensorServiceStatus(SensorServiceState.Running, driverInstalled, version, T("Der Sensordienst läuft, antwortet aber (noch) nicht.", "The sensor service is running but not answering (yet)."));
         }
 
         if (hello.Error is { Length: > 0 } error)
         {
             return new SensorServiceStatus(SensorServiceState.Running, driverInstalled, version,
-                $"Der Sensordienst läuft (Version {hello.Version}), kann die Sensoren aber nicht lesen ({error}) – er versucht es jede Minute erneut.");
+                F("Der Sensordienst läuft (Version {0}), kann die Sensoren aber nicht lesen ({1}) – er versucht es jede Minute erneut.",
+                    "The sensor service is running (version {0}) but cannot read the sensors ({1}) – it tries again every minute.", hello.Version, error));
         }
 
         return new SensorServiceStatus(SensorServiceState.Running, driverInstalled, version, hello.PawnIoLoaded
-            ? $"Der Sensordienst läuft (Version {hello.Version}) und liest alle Sensoren."
+            ? F("Der Sensordienst läuft (Version {0}) und liest alle Sensoren.", "The sensor service is running (version {0}) and reads every sensor.", hello.Version)
             : driverInstalled
-                ? $"Der Sensordienst läuft (Version {hello.Version}), PawnIO ist aber nicht geladen – ein Neustart von Windows hilft meist."
-                : $"Der Sensordienst läuft (Version {hello.Version}), aber PawnIO fehlt – keine CPU-Temperaturen, Spannungen und Mainboard-Lüfter.");
+                ? F("Der Sensordienst läuft (Version {0}), PawnIO ist aber nicht geladen – ein Neustart von Windows hilft meist.",
+                    "The sensor service is running (version {0}), but PawnIO is not loaded – restarting Windows usually helps.", hello.Version)
+                : F("Der Sensordienst läuft (Version {0}), aber PawnIO fehlt – keine CPU-Temperaturen, Spannungen und Mainboard-Lüfter.",
+                    "The sensor service is running (version {0}), but PawnIO is missing – no CPU temperatures, voltages or motherboard fans.", hello.Version));
     }
 
     private static Task<ElevatedResult> RunAsync(ElevatedJobKind kind, string executablePath, CancellationToken cancellationToken)
@@ -411,15 +417,15 @@ public static class SensorServiceManager
             created = Sc(ConfigArguments(ServiceExecutable));
         }
 
-        EnsureSucceeded(created, "einrichten");
+        EnsureSucceeded(created, T("einrichten", "set up"));
         foreach (var arguments in SettingArguments())
         {
-            EnsureSucceeded(Sc(arguments), "einstellen");
+            EnsureSucceeded(Sc(arguments), T("einstellen", "configured"));
         }
 
         machine.SetServiceEnvironment(ServiceName, ServiceEnvironment());
         StartService();
-        return new ElevatedResult(true, Join("Der Sensordienst ist eingerichtet und läuft.", driver.Message))
+        return new ElevatedResult(true, Join(T("Der Sensordienst ist eingerichtet und läuft.", "The sensor service is set up and running."), driver.Message))
         {
             NeedsAttention = !driver.Success || driver.NeedsRestart,
         };
@@ -448,17 +454,19 @@ public static class SensorServiceManager
             return failed;
         }
 
-        EnsureSucceeded(Sc(ConfigArguments(ServiceExecutable)), "einstellen");
+        EnsureSucceeded(Sc(ConfigArguments(ServiceExecutable)), T("einstellen", "configured"));
         machine.SetServiceEnvironment(ServiceName, ServiceEnvironment());
         StartService();
-        return new ElevatedResult(true, "Der Sensordienst ist aktualisiert und läuft.");
+        return new ElevatedResult(true, T("Der Sensordienst ist aktualisiert und läuft.", "The sensor service is updated and running."));
     }
 
     private static ElevatedResult Remove(ISensorServiceMachine machine)
     {
         RemoveServiceAndFolder(machine);
-        var driverNote = machine.PawnIoVersion() is not null && machine.IsPawnIoOurs ? "PawnIO bleibt eingerichtet (Einstellungen › Sensoren: entfernen)." : null;
-        return new ElevatedResult(true, Join("Der Sensordienst ist entfernt.", driverNote));
+        var driverNote = machine.PawnIoVersion() is not null && machine.IsPawnIoOurs
+            ? T("PawnIO bleibt eingerichtet (Einstellungen › Sensoren: entfernen).", "PawnIO stays set up (Settings › Sensors: remove).")
+            : null;
+        return new ElevatedResult(true, Join(T("Der Sensordienst ist entfernt.", "The sensor service is removed."), driverNote));
     }
 
     /// <summary>
@@ -468,7 +476,7 @@ public static class SensorServiceManager
     private static ElevatedResult Uninstall(ISensorServiceMachine machine)
     {
         RemoveServiceAndFolder(machine);
-        const string removed = "Der Sensordienst ist entfernt.";
+        var removed = T("Der Sensordienst ist entfernt.", "The sensor service is removed.");
         if (machine.PawnIoVersion() is not null && machine.IsPawnIoOurs)
         {
             // the service is gone (deleted, maybe only marked for deletion): never started again around the PawnIO uninstaller
@@ -495,7 +503,7 @@ public static class SensorServiceManager
             var deleted = Sc(["delete", ServiceName]);
             if (deleted.ExitCode is not (0 or 1060 or 1072))
             {
-                EnsureSucceeded(deleted, "entfernen");
+                EnsureSucceeded(deleted, T("entfernen", "removed"));
             }
         }
 
@@ -518,7 +526,7 @@ public static class SensorServiceManager
             StartService();
         }
 
-        return new ElevatedResult(driver.Success, driver.Message ?? "PawnIO ist eingerichtet.") { NeedsAttention = driver.NeedsRestart };
+        return new ElevatedResult(driver.Success, driver.Message ?? T("PawnIO ist eingerichtet.", "PawnIO is set up.")) { NeedsAttention = driver.NeedsRestart };
     }
 
     /// <summary>
@@ -530,18 +538,19 @@ public static class SensorServiceManager
         if (machine.PawnIoVersion() is null)
         {
             machine.IsPawnIoOurs = false;
-            return new ElevatedResult(true, "PawnIO ist nicht eingerichtet.");
+            return new ElevatedResult(true, T("PawnIO ist nicht eingerichtet.", "PawnIO is not set up."));
         }
 
         if (!machine.IsPawnIoOurs)
         {
             return new ElevatedResult(false,
-                "PawnIO wurde nicht von ThixSense eingerichtet – andere Programme (FanControl, LibreHardwareMonitor) nutzen es vielleicht. Entfernen über „Installierte Apps“ von Windows.");
+                T("PawnIO wurde nicht von ThixSense eingerichtet – andere Programme (FanControl, LibreHardwareMonitor) nutzen es vielleicht. Entfernen über „Installierte Apps“ von Windows.",
+                    "PawnIO was not set up by ThixSense – other programs (FanControl, LibreHardwareMonitor) may use it. Remove it in Windows’ “Installed apps”."));
         }
 
         if (UninstallerOf(machine.PawnIoUninstallString()) is not { } uninstaller)
         {
-            return new ElevatedResult(false, "Das Deinstallationsprogramm von PawnIO wurde nicht gefunden.");
+            return new ElevatedResult(false, T("Das Deinstallationsprogramm von PawnIO wurde nicht gefunden.", "PawnIO’s uninstaller was not found."));
         }
 
         var serviceInstalled = restartService && machine.QueryService(ServiceName).State != ServiceRunState.NotInstalled;
@@ -558,7 +567,8 @@ public static class SensorServiceManager
         }
         catch (OperationCanceledException)
         {
-            return new ElevatedResult(false, "Die Deinstallation von PawnIO antwortete nicht in 5 Minuten und wurde beendet.");
+            return new ElevatedResult(false, T("Die Deinstallation von PawnIO antwortete nicht in 5 Minuten und wurde beendet.",
+                "PawnIO’s uninstaller did not answer within 5 minutes and was ended."));
         }
         finally
         {
@@ -570,13 +580,13 @@ public static class SensorServiceManager
 
         if (result.ExitCode is not (0 or 3010))
         {
-            return new ElevatedResult(false, $"Die Deinstallation von PawnIO endete mit Code {result.ExitCode}.");
+            return new ElevatedResult(false, F("Die Deinstallation von PawnIO endete mit Code {0}.", "PawnIO’s uninstaller ended with code {0}.", result.ExitCode));
         }
 
         machine.IsPawnIoOurs = false;
         return result.ExitCode == 3010
-            ? new ElevatedResult(true, "PawnIO ist entfernt – ein Neustart ist nötig.") { NeedsAttention = true }
-            : new ElevatedResult(true, "PawnIO ist entfernt.");
+            ? new ElevatedResult(true, T("PawnIO ist entfernt – ein Neustart ist nötig.", "PawnIO is removed – a restart is needed.")) { NeedsAttention = true }
+            : new ElevatedResult(true, T("PawnIO ist entfernt.", "PawnIO is removed."));
     }
 
     /// <summary>
@@ -591,7 +601,8 @@ public static class SensorServiceManager
         {
             return installed >= PawnIoRelease.Minimum
                 ? (true, null, false)
-                : (false, $"PawnIO {installed.ToString(3)} ist veraltet – bitte von https://pawnio.eu aktualisieren.", false);
+                : (false, F("PawnIO {0} ist veraltet – bitte von https://pawnio.eu aktualisieren.", "PawnIO {0} is outdated – please update it from https://pawnio.eu.",
+                    installed.ToString(3)), false);
         }
 
         machine.CreateFolder(ServiceFolder);
@@ -604,7 +615,8 @@ public static class SensorServiceManager
             }
             catch (Exception exception) when (exception is HttpRequestException or IOException or TaskCanceledException)
             {
-                return (false, $"PawnIO konnte nicht geladen werden ({exception.Message}) – es lässt sich auch von https://pawnio.eu einrichten.", false);
+                return (false, F("PawnIO konnte nicht geladen werden ({0}) – es lässt sich auch von https://pawnio.eu einrichten.",
+                    "PawnIO could not be downloaded ({0}) – you can also set it up from https://pawnio.eu.", exception.Message), false);
             }
 
             ProcessResult result;
@@ -612,7 +624,8 @@ public static class SensorServiceManager
             {
                 if (!release.Matches(file))
                 {
-                    return (false, "Die geladene PawnIO-Datei stimmt nicht (Größe oder Prüfsumme) – nichts ausgeführt.", false);
+                    return (false, T("Die geladene PawnIO-Datei stimmt nicht (Größe oder Prüfsumme) – nichts ausgeführt.",
+                        "The downloaded PawnIO file does not match (size or checksum) – nothing was done."), false);
                 }
 
                 // the file stays open (nobody can swap it) until the setup has started and ended
@@ -622,17 +635,20 @@ public static class SensorServiceManager
                 }
                 catch (OperationCanceledException)
                 {
-                    return (false, "Das PawnIO-Setup antwortete nicht in 5 Minuten und wurde beendet – PawnIO lässt sich auch von https://pawnio.eu einrichten.", false);
+                    return (false, T("Das PawnIO-Setup antwortete nicht in 5 Minuten und wurde beendet – PawnIO lässt sich auch von https://pawnio.eu einrichten.",
+                        "The PawnIO setup did not answer within 5 minutes and was ended – you can also set up PawnIO from https://pawnio.eu."), false);
                 }
             }
 
             if (result.ExitCode is not (0 or 3010))
             {
-                return (false, $"Das PawnIO-Setup endete mit Code {result.ExitCode}.", false);
+                return (false, F("Das PawnIO-Setup endete mit Code {0}.", "The PawnIO setup ended with code {0}.", result.ExitCode), false);
             }
 
             machine.IsPawnIoOurs = true;
-            return result.ExitCode == 3010 ? (true, "PawnIO ist eingerichtet – ein Neustart ist nötig.", true) : (true, "PawnIO ist eingerichtet.", false);
+            return result.ExitCode == 3010
+                ? (true, T("PawnIO ist eingerichtet – ein Neustart ist nötig.", "PawnIO is set up – a restart is needed."), true)
+                : (true, T("PawnIO ist eingerichtet.", "PawnIO is set up."), false);
         }
         finally
         {
@@ -686,8 +702,9 @@ public static class SensorServiceManager
             }
 
             return new ElevatedResult(false, restartOldService
-                ? $"Der Sensordienst ließ sich nicht ersetzen ({exception.Message}) – der bisherige läuft weiter."
-                : $"Der Sensordienst ließ sich nicht kopieren ({exception.Message}).");
+                ? F("Der Sensordienst ließ sich nicht ersetzen ({0}) – der bisherige läuft weiter.", "The sensor service could not be replaced ({0}) – the previous one keeps running.",
+                    exception.Message)
+                : F("Der Sensordienst ließ sich nicht kopieren ({0}).", "The sensor service could not be copied ({0}).", exception.Message));
         }
     }
 
@@ -701,7 +718,7 @@ public static class SensorServiceManager
 
         if (!machine.WaitForServiceStopped(ServiceName, StopTimeout))
         {
-            throw new BusinessException("Der Sensordienst hält nicht an – bitte später noch einmal versuchen.");
+            throw new BusinessException(T("Der Sensordienst hält nicht an – bitte später noch einmal versuchen.", "The sensor service does not stop – please try again later."));
         }
     }
 
@@ -710,7 +727,7 @@ public static class SensorServiceManager
         var started = Sc(["start", ServiceName]);
         if (started.ExitCode is not (0 or 1056))
         {
-            EnsureSucceeded(started, "starten");
+            EnsureSucceeded(started, T("starten", "started"));
         }
     }
 
@@ -723,7 +740,8 @@ public static class SensorServiceManager
         }
         catch (OperationCanceledException)
         {
-            throw new BusinessException($"sc.exe antwortete nicht rechtzeitig ({arguments[0]}) – bitte später noch einmal versuchen.");
+            throw new BusinessException(F("sc.exe antwortete nicht rechtzeitig ({0}) – bitte später noch einmal versuchen.", "sc.exe did not answer in time ({0}) – please try again later.",
+                arguments[0]));
         }
 
         Log.Info($"sc {string.Join(' ', arguments.Take(2))}: {result.ExitCode}");
@@ -741,7 +759,8 @@ public static class SensorServiceManager
         {
             if (!machine.IsAdminOnly(folder))
             {
-                return new ElevatedResult(false, $"Der Ordner {folder} ist nicht nur für Administratoren beschreibbar – der Sensordienst wird dort nicht eingerichtet.");
+                return new ElevatedResult(false, F("Der Ordner {0} ist nicht nur für Administratoren beschreibbar – der Sensordienst wird dort nicht eingerichtet.",
+                    "The folder {0} is writable by others than administrators – the sensor service is not set up there.", folder));
             }
         }
 
@@ -762,17 +781,20 @@ public static class SensorServiceManager
 
         StartService();
         return new ElevatedResult(true,
-            $"Der Sensordienst (Version {installed}) ist neuer als dieses ThixSense ({AppInfo.Version}) und bleibt, wie er ist – er läuft. Bitte ThixSense aktualisieren.")
+            F("Der Sensordienst (Version {0}) ist neuer als dieses ThixSense ({1}) und bleibt, wie er ist – er läuft. Bitte ThixSense aktualisieren.",
+                "The sensor service (version {0}) is newer than this ThixSense ({1}) and stays as it is – it is running. Please update ThixSense.", installed, AppInfo.Version))
         {
             NeedsAttention = true,
         };
     }
 
+    /// <summary><paramref name="what"/>: the verb in the language in force ("einrichten" / "set up").</summary>
     private static void EnsureSucceeded(ProcessResult result, string what)
     {
         if (result.ExitCode != 0)
         {
-            throw new BusinessException($"Der Sensordienst ließ sich nicht {what} (sc.exe: {result.ExitCode} {result.Message}).");
+            throw new BusinessException(F("Der Sensordienst ließ sich nicht {0} (sc.exe: {1} {2}).", "The sensor service could not be {0} (sc.exe: {1} {2}).",
+                what, result.ExitCode, result.Message));
         }
     }
 

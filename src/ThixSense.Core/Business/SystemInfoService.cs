@@ -92,10 +92,10 @@ public static class SystemInfoService
         return WithUptimeOfNow(read);
     }
 
-    /// <summary>A plain-text report of the summary ("Bericht kopieren / speichern"), German, one line per value.</summary>
+    /// <summary>A plain-text report of the summary ("Bericht kopieren / speichern") in the language in force, one line per value.</summary>
     public static string Report(SystemSummary summary)
     {
-        var lines = new List<string> { $"ThixSense {AppInfo.Version} – Systembericht {AppClock.Now:dd.MM.yyyy HH:mm}", "" };
+        var lines = new List<string> { F("ThixSense {0} – Systembericht {1}", "ThixSense {0} – System report {1}", AppInfo.Version, AppClock.Now.ToString("g", SensorFormat.Culture)), "" };
         void Add(string label, string? value)
         {
             if (!string.IsNullOrWhiteSpace(value))
@@ -105,50 +105,52 @@ public static class SystemInfoService
         }
 
         Add("Computer", summary.Computer?.Name);
-        Add("Modell", string.Join(" ", new[] { summary.Computer?.Manufacturer, summary.Computer?.Model }.Where(part => !string.IsNullOrEmpty(part))));
-        Add("Betriebssystem", summary.Os is { } os ? string.Join(" ", new[] { os.Name, os.Version, os.Build is null ? null : $"(Build {os.Build})", os.Architecture }.Where(part => part is not null)) : null);
+        Add(T("Modell", "Model"), string.Join(" ", new[] { summary.Computer?.Manufacturer, summary.Computer?.Model }.Where(part => !string.IsNullOrEmpty(part))));
+        Add(T("Betriebssystem", "Operating system"), summary.Os is { } os ? string.Join(" ", new[] { os.Name, os.Version, os.Build is null ? null : $"(Build {os.Build})", os.Architecture }.Where(part => part is not null)) : null);
         if (summary.Cpu is { } cpu)
         {
-            Add("Prozessor", cpu.Name);
-            Add("Kerne / Threads", cpu.Cores is null ? null : $"{cpu.Cores} / {cpu.Threads ?? cpu.Cores}");
-            Add("Takt", cpu.MaxClockMhz is null ? null : $"{SensorFormat.Value(SensorKind.Clock, cpu.BaseClockMhz ?? cpu.MaxClockMhz.Value)} – {SensorFormat.Value(SensorKind.Clock, cpu.MaxClockMhz.Value)}");
-            Add("Sockel", cpu.Socket);
+            Add(T("Prozessor", "Processor"), cpu.Name);
+            Add(T("Kerne / Threads", "Cores / threads"), cpu.Cores is null ? null : $"{cpu.Cores} / {cpu.Threads ?? cpu.Cores}");
+            Add(T("Takt", "Clock"), cpu.MaxClockMhz is null ? null : $"{SensorFormat.Value(SensorKind.Clock, cpu.BaseClockMhz ?? cpu.MaxClockMhz.Value)} – {SensorFormat.Value(SensorKind.Clock, cpu.MaxClockMhz.Value)}");
+            Add(T("Sockel", "Socket"), cpu.Socket);
         }
 
         foreach (var gpu in summary.Gpus)
         {
-            Add("Grafik", gpu.MemoryBytes is { } memory ? $"{gpu.Name} ({SensorFormat.Value(SensorKind.Data, memory / 1024d / 1024 / 1024)})" : gpu.Name);
+            Add(T("Grafik", "Graphics"), gpu.MemoryBytes is { } memory ? $"{gpu.Name} ({SensorFormat.Value(SensorKind.Data, memory / 1024d / 1024 / 1024)})" : gpu.Name);
         }
 
         if (summary.Memory is { } ram)
         {
-            Add("Arbeitsspeicher", $"{SensorFormat.Value(SensorKind.Data, ram.TotalBytes / 1024d / 1024 / 1024)}{(ram.Type is null ? "" : " " + ram.Type)}");
+            Add(T("Arbeitsspeicher", "Memory"), $"{SensorFormat.Value(SensorKind.Data, ram.TotalBytes / 1024d / 1024 / 1024)}{(ram.Type is null ? "" : " " + ram.Type)}");
         }
 
         if (summary.Motherboard is { } board)
         {
-            Add("Mainboard", string.Join(" ", new[] { board.Manufacturer, board.Product }.Where(part => !string.IsNullOrEmpty(part))));
+            Add(T("Mainboard", "Motherboard"), string.Join(" ", new[] { board.Manufacturer, board.Product }.Where(part => !string.IsNullOrEmpty(part))));
             Add("BIOS", string.Join(" ", new[] { board.BiosVendor, board.BiosVersion }.Where(part => !string.IsNullOrEmpty(part))));
         }
 
         foreach (var drive in summary.Drives)
         {
-            Add("Laufwerk", $"{drive.Model} ({SensorFormat.Value(SensorKind.Data, drive.SizeBytes / 1024d / 1024 / 1024)}{(drive.Interface is null ? "" : ", " + drive.Interface)})");
+            Add(T("Laufwerk", "Drive"), $"{drive.Model} ({SensorFormat.Value(SensorKind.Data, drive.SizeBytes / 1024d / 1024 / 1024)}{(drive.Interface is null ? "" : ", " + drive.Interface)})");
         }
 
         foreach (var display in summary.Displays)
         {
-            Add("Bildschirm", display.Width is null ? display.Name : $"{display.Name} ({display.Width} × {display.Height}{(display.RefreshHz is null ? "" : $", {display.RefreshHz:0} Hz")})");
+            Add(T("Bildschirm", "Display"), display.Width is null ? display.Name : $"{display.Name} ({display.Width} × {display.Height}{(display.RefreshHz is null ? "" : $", {display.RefreshHz:0} Hz")})");
         }
 
         foreach (var adapter in summary.NetworkAdapters)
         {
-            Add("Netzwerk", adapter.Name);
+            Add(T("Netzwerk", "Network"), adapter.Name);
         }
 
         if (summary.Battery is { } battery)
         {
-            Add("Akku", battery.HealthPercent is { } health ? $"{health.ToString("0", SensorFormat.Culture)} % Kapazität, {battery.Cycles} Ladezyklen" : battery.Chemistry);
+            Add(T("Akku", "Battery"), battery.HealthPercent is { } health
+                ? F("{0} % Kapazität, {1} Ladezyklen", "{0} % capacity, {1} charge cycles", health.ToString("0", SensorFormat.Culture), battery.Cycles)
+                : battery.Chemistry);
         }
 
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;

@@ -107,7 +107,9 @@ public partial class App : Application
     {
         if (await Task.Run(() => SyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden", $"ThixSense gleicht deine Warnungen, Protokolle und Geräte jetzt mit der MatCloud ab (Konto {account}, angemeldet von MatLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification(T("Mit der MatCloud verbunden", "Connected to MatCloud"),
+                F("ThixSense gleicht deine Warnungen, Protokolle und Geräte jetzt mit der MatCloud ab (Konto {0}, angemeldet von MatLauncher).",
+                    "ThixSense now syncs your alerts, logs and devices with MatCloud (account {0}, signed in by MatLauncher).", account)));
         }
     }
 
@@ -173,7 +175,8 @@ public partial class App : Application
             _trayIcon?.SetUpdateAvailable(result.IsUpdateAvailable);
             if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && !SettingsService.Get().InstallUpdatesAutomatically)
             {
-                _trayIcon?.ShowNotification("Update verfügbar", $"ThixSense {manifest.Version} kann installiert werden (Einstellungen › Updates).");
+                _trayIcon?.ShowNotification(T("Update verfügbar", "Update available"),
+                    F("ThixSense {0} kann installiert werden (Einstellungen › Updates).", "ThixSense {0} can be installed (Settings › Updates).", manifest.Version));
             }
         };
         UpdateCoordinator.Start();
@@ -226,7 +229,7 @@ public partial class App : Application
         }
 
         var text = $"{SensorPreferenceService.DisplayName(alert.Sensor)}: {SensorFormat.Value(alert.Sensor, alert.Value)} – {AlertService.Describe(alert.Rule)}";
-        _trayIcon?.ShowNotification($"Warnung: {alert.Rule.Name}", text, isWarning: true, navigate: window => window.ShowAlerts());
+        _trayIcon?.ShowNotification(F("Warnung: {0}", "Alert: {0}", alert.Rule.Name), text, isWarning: true, navigate: window => window.ShowAlerts());
     });
 
     /// <summary>"Beenden" from the tray or the menu: a running log ends cleanly on the way out.</summary>
@@ -520,6 +523,7 @@ public partial class App : Application
             return;
         }
 
-        _trayIcon?.ShowNotification("Unerwarteter Fehler", $"{e.Exception.Message} – Details im Protokoll ({AppPaths.LogDirectory}).", isWarning: true);
+        _trayIcon?.ShowNotification(T("Unerwarteter Fehler", "Unexpected error"),
+            F("{0} – Details im Protokoll ({1}).", "{0} – details in the log ({1}).", e.Exception.Message, AppPaths.LogDirectory), isWarning: true);
     }
 }

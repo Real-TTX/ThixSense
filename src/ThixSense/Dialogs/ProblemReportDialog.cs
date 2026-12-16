@@ -18,7 +18,7 @@ public sealed class ProblemReportDialog : MatWindow
     private ProblemReportDialog(IReadOnlyList<ProblemReport> reports)
     {
         var report = reports[^1];
-        Title = report.IsHang ? "ThixSense hat nicht reagiert" : "ThixSense wurde unerwartet beendet";
+        Title = report.IsHang ? T("ThixSense hat nicht reagiert", "ThixSense stopped responding") : T("ThixSense wurde unerwartet beendet", "ThixSense quit unexpectedly");
         Width = 640;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -41,8 +41,14 @@ public sealed class ProblemReportDialog : MatWindow
         var others = reports.Count - 1;
         var intro = new TextBlock
         {
-            Text = $"Am {report.Time:dd.MM.yyyy} um {report.Time:HH:mm} Uhr. Der Bericht unten hilft, die Ursache zu finden – kopiere ihn oder öffne den Protokollordner." +
-                   (others > 0 ? $" Dazu {(others == 1 ? "ein weiterer Bericht" : $"{others} weitere Berichte")} seit dem letzten Start." : ""),
+            Text = F("Am {0} um {1} Uhr. Der Bericht unten hilft, die Ursache zu finden – kopiere ihn oder öffne den Protokollordner.",
+                       "On {0} at {1}. The report below helps to find the cause – copy it or open the log folder.",
+                       report.Time.ToString("d", Culture), report.Time.ToString("t", Culture)) +
+                   (others > 0
+                       ? others == 1
+                           ? T(" Dazu ein weiterer Bericht seit dem letzten Start.", " Plus one more report since the last start.")
+                           : F(" Dazu {0} weitere Berichte seit dem letzten Start.", " Plus {0} more reports since the last start.", others)
+                       : ""),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 12),
         }.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
@@ -59,19 +65,19 @@ public sealed class ProblemReportDialog : MatWindow
         };
         details.Use(TextBox.FontFamilyProperty, "Mat.Mono");
         ScrollViewer.SetHorizontalScrollBarVisibility(details, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
-        AutomationProperties.SetName(details, "Bericht");
+        AutomationProperties.SetName(details, T("Bericht", "Report"));
 
-        var copy = new Button { Content = new IconLabel { Icon = "copy", Text = "Bericht kopieren" }, Theme = Ui.Theme("MatButton.Primary") };
+        var copy = new Button { Content = new IconLabel { Icon = "copy", Text = T("Bericht kopieren", "Copy report") }, Theme = Ui.Theme("MatButton.Primary") };
         copy.Click += (_, _) =>
         {
             _ = Ui.CopyTextAsync(this, report.Text);
-            ((IconLabel)copy.Content!).Text = "Kopiert";
+            ((IconLabel)copy.Content!).Text = T("Kopiert", "Copied");
         };
 
-        var folder = new Button { Content = new IconLabel { Icon = "external", Text = "Protokollordner öffnen" } };
+        var folder = new Button { Content = new IconLabel { Icon = "external", Text = T("Protokollordner öffnen", "Open log folder") } };
         folder.Click += (_, _) => Ui.OpenExternal(ReportService.EnsureDiagnosticFolder());
 
-        var close = new Button { Content = new IconLabel { Icon = "x", Text = "Schließen" }, IsCancel = true, IsDefault = true };
+        var close = new Button { Content = new IconLabel { Icon = "x", Text = T("Schließen", "Close") }, IsCancel = true, IsDefault = true };
         close.Click += (_, _) => Close();
 
         Content = new StackPanel

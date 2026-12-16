@@ -19,16 +19,18 @@ namespace ThixSense.Pages;
 /// </summary>
 public sealed class AlertsPage : UserControl, ISensePage
 {
-    private static readonly string[] Filters = ["Alle Warnungen", "Eingeschaltet", "Ausgeschaltet", "Gerade ausgelöst", "Für diesen Computer"];
-    private static readonly string[] Sorts = ["Nach Name", "Zuletzt geändert", "Nach Sensor"];
+    private static string[] Filters =>
+        [T("Alle Warnungen", "All alerts"), T("Eingeschaltet", "Turned on"), T("Ausgeschaltet", "Turned off"), T("Gerade ausgelöst", "Triggered now"), T("Für diesen Computer", "For this computer")];
 
-    private readonly ListToolbar _toolbar = new("Warnungen durchsuchen", Filters, Sorts);
+    private static string[] Sorts => [T("Nach Name", "By name"), T("Zuletzt geändert", "Last changed"), T("Nach Sensor", "By sensor")];
+
+    private readonly ListToolbar _toolbar = new(T("Warnungen durchsuchen", "Search alerts"), Filters, Sorts);
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
-    private readonly Button _newButton = PageLayout.Primary("plus", "Neue Warnung");
-    private readonly Button _editButton = PageLayout.Button("edit", "Bearbeiten");
-    private readonly Button _toggleButton = PageLayout.Button("toggle", "Ausschalten");
+    private readonly Button _newButton = PageLayout.Primary("plus", T("Neue Warnung", "New alert"));
+    private readonly Button _editButton = PageLayout.Button("edit", T("Bearbeiten", "Edit"));
+    private readonly Button _toggleButton = PageLayout.Button("toggle", T("Ausschalten", "Turn off"));
     private readonly Control _listView;
     private readonly AlertForm _form = new();
     private IReadOnlyList<AlertRule> _rules = [];
@@ -39,14 +41,15 @@ public sealed class AlertsPage : UserControl, ISensePage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Zustand", new GridLength(150), row => StateCell((AlertRule)row)),
-            new TableColumn("Warnung", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((AlertRule)row).Name, AlertService.Describe((AlertRule)row))),
-            new TableColumn("Gilt für", new GridLength(1.4, GridUnitType.Star), row => DataTable.Text(Scope((AlertRule)row), muted: true)),
-            new TableColumn("Dann", new GridLength(1.3, GridUnitType.Star), row => Then((AlertRule)row)),
-        ], "Warnungen")
+            new TableColumn(T("Zustand", "State"), new GridLength(150), row => StateCell((AlertRule)row)),
+            new TableColumn(T("Warnung", "Alert"), new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((AlertRule)row).Name, AlertService.Describe((AlertRule)row))),
+            new TableColumn(T("Gilt für", "Applies to"), new GridLength(1.4, GridUnitType.Star), row => DataTable.Text(Scope((AlertRule)row), muted: true)),
+            new TableColumn(T("Dann", "Then"), new GridLength(1.3, GridUnitType.Star), row => Then((AlertRule)row)),
+        ], T("Warnungen", "Alerts"))
         {
             KeyOf = row => ((AlertRule)row).Id,
-            EmptyText = "Noch keine Warnungen. „Neue Warnung“ meldet sich, wenn ein Sensor eine Grenze über- oder unterschreitet – zum Beispiel die CPU über 90 °C.",
+            EmptyText = T("Noch keine Warnungen. „Neue Warnung“ meldet sich, wenn ein Sensor eine Grenze über- oder unterschreitet – zum Beispiel die CPU über 90 °C.",
+                "No alerts yet. A “New alert” speaks up when a sensor goes above or below a limit – for example the CPU above 90 °C."),
         };
         _table.SelectionChanged += (_, _) => UpdateActions();
         _table.RowActivated += (_, row) => ShowForm((AlertRule)row);
@@ -76,8 +79,9 @@ public sealed class AlertsPage : UserControl, ISensePage
         };
         _toggleButton.Click += (_, _) => ToggleSelected();
         _toolbar.Changed += (_, _) => Show();
-        _listView = PageLayout.List("Warnungen",
-            "Eine Warnung meldet sich, wenn ein Sensor eine Grenze eine Weile über- oder unterschreitet – auf Wunsch startet sie ein Protokoll. Mit MatCloud gilt sie auf allen deinen Computern.",
+        _listView = PageLayout.List(T("Warnungen", "Alerts"),
+            T("Eine Warnung meldet sich, wenn ein Sensor eine Grenze eine Weile über- oder unterschreitet – auf Wunsch startet sie ein Protokoll. Mit MatCloud gilt sie auf allen deinen Computern.",
+                "An alert speaks up when a sensor stays above or below a limit for a while – if you like, it starts a log. With MatCloud it applies on all your computers."),
             _toolbar, _message, _table, new ActionBar { Children = { _newButton, _editButton, _toggleButton } }, _count);
         Content = _listView;
         DataEvents.Changed += (_, change) =>
@@ -150,13 +154,13 @@ public sealed class AlertsPage : UserControl, ISensePage
     /// <summary>The state of a rule as a dot with its word: Ausgelöst, Aktiv, Aus, or the rule of another computer.</summary>
     internal static Control StateCell(AlertRule rule)
     {
-        var (word, color) = !AlertService.AppliesHere(rule) ? ("Anderer Computer", "Mat.TextFaint")
-            : !rule.IsEnabled ? ("Aus", "Mat.TextFaint")
-            : AlertService.ActiveRules().Contains(rule.Id) ? ("Ausgelöst", "Mat.Danger")
-            : ("Aktiv", "Mat.Success");
+        var (word, color) = !AlertService.AppliesHere(rule) ? (T("Anderer Computer", "Other computer"), "Mat.TextFaint")
+            : !rule.IsEnabled ? (T("Aus", "Off"), "Mat.TextFaint")
+            : AlertService.ActiveRules().Contains(rule.Id) ? (T("Ausgelöst", "Triggered"), "Mat.Danger")
+            : (T("Aktiv", "Active"), "Mat.Success");
         var dot = new Ellipse { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center }.Use(Shape.FillProperty, color);
         var text = new TextBlock { Text = word, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        if (word == "Ausgelöst")
+        if (color == "Mat.Danger")
         {
             text.FontWeight = FontWeight.SemiBold;
             text.Use(TextBlock.ForegroundProperty, "Mat.DangerText");
@@ -170,17 +174,17 @@ public sealed class AlertsPage : UserControl, ISensePage
     /// <summary>"Alle Computer", "ANNA-PC (dieser)", "ANNAS-MACBOOK".</summary>
     internal static string Scope(AlertRule rule) => rule.ComputerId switch
     {
-        null => "Alle Computer",
-        { } id when id == ComputerService.ThisComputerId => $"{AppInfo.MachineName} (dieser)",
-        { } id => ComputerService.Get(id)?.Name ?? "Ein anderer Computer",
+        null => T("Alle Computer", "All computers"),
+        { } id when id == ComputerService.ThisComputerId => F("{0} (dieser)", "{0} (this one)", AppInfo.MachineName),
+        { } id => ComputerService.Get(id)?.Name ?? T("Ein anderer Computer", "Another computer"),
     };
 
     /// <summary>"jeden Computer", "diesen Computer (ANNA-PC)", "ANNAS-MACBOOK" – the scope in a sentence ("Gilt für …").</summary>
     internal static string ScopeSentence(AlertRule rule) => rule.ComputerId switch
     {
-        null => "jeden Computer",
-        { } id when id == ComputerService.ThisComputerId => $"diesen Computer ({AppInfo.MachineName})",
-        { } id => ComputerService.Get(id)?.Name ?? "einen anderen Computer",
+        null => T("jeden Computer", "every computer"),
+        { } id when id == ComputerService.ThisComputerId => F("diesen Computer ({0})", "this computer ({0})", AppInfo.MachineName),
+        { } id => ComputerService.Get(id)?.Name ?? T("einen anderen Computer", "another computer"),
     };
 
     /// <summary>"Mitteilung + Protokoll", "Nur Protokoll", "Nichts" (the pause stays in the form and the tooltip).</summary>
@@ -188,13 +192,13 @@ public sealed class AlertsPage : UserControl, ISensePage
     {
         var text = (rule.Notify, rule.StartLog) switch
         {
-            (true, true) => "Mitteilung + Protokoll",
-            (true, false) => "Mitteilung",
-            (false, true) => "Protokoll",
-            _ => "Nur anzeigen",
+            (true, true) => T("Mitteilung + Protokoll", "Notification + log"),
+            (true, false) => T("Mitteilung", "Notification"),
+            (false, true) => T("Protokoll", "Log"),
+            _ => T("Nur anzeigen", "Show only"),
         };
         var cell = DataTable.Text(text, muted: true);
-        ToolTip.SetTip(cell, rule.CooldownMinutes > 0 ? $"Danach {rule.CooldownMinutes} Min. Pause" : "Ohne Pause");
+        ToolTip.SetTip(cell, rule.CooldownMinutes > 0 ? F("Danach {0} Min. Pause", "Then {0} min cooldown", rule.CooldownMinutes) : T("Ohne Pause", "No cooldown"));
         return cell;
     }
 
@@ -224,7 +228,8 @@ public sealed class AlertsPage : UserControl, ISensePage
         };
         var list = shown.ToList();
         _table.Items = list.Cast<object>().ToList();
-        _count.Text = list.Count == _rules.Count ? Texts.Count(_rules.Count, "Warnung", "Warnungen") : $"{list.Count} von {Texts.Count(_rules.Count, "Warnung", "Warnungen")}";
+        var total = Texts.Count(_rules.Count, T("Warnung", "alert"), T("Warnungen", "alerts"));
+        _count.Text = list.Count == _rules.Count ? total : F("{0} von {1}", "{0} of {1}", list.Count, total);
         UpdateActions();
     }
 
@@ -241,7 +246,7 @@ public sealed class AlertsPage : UserControl, ISensePage
         var rule = Selected();
         _editButton.IsEnabled = rule is not null;
         _toggleButton.IsEnabled = rule is not null;
-        ((IconLabel)_toggleButton.Content!).Text = rule is { IsEnabled: false } ? "Einschalten" : "Ausschalten";
+        ((IconLabel)_toggleButton.Content!).Text = rule is { IsEnabled: false } ? T("Einschalten", "Turn on") : T("Ausschalten", "Turn off");
     }
 
     private void ToggleSelected()
@@ -254,7 +259,9 @@ public sealed class AlertsPage : UserControl, ISensePage
         try
         {
             AlertService.Update(rule.Id, AlertService.ToInput(rule) with { IsEnabled = !rule.IsEnabled });
-            _message.Show(rule.IsEnabled ? $"„{rule.Name}“ ist ausgeschaltet." : $"„{rule.Name}“ ist eingeschaltet.", InfoSeverity.Success);
+            _message.Show(rule.IsEnabled
+                ? F("„{0}“ ist ausgeschaltet.", "“{0}” is turned off.", rule.Name)
+                : F("„{0}“ ist eingeschaltet.", "“{0}” is turned on.", rule.Name), InfoSeverity.Success);
             Load();
             _table.SelectedItem = _rules.FirstOrDefault(other => other.Id == rule.Id);
         }

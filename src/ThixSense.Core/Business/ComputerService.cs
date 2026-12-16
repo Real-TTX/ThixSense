@@ -110,7 +110,7 @@ public static class ComputerService
         AccessPolicy.EnsureCloudAllowed();
         if (Get(id) is null)
         {
-            throw new BusinessException("Diesen Computer gibt es nicht mehr.");
+            throw new BusinessException(T("Diesen Computer gibt es nicht mehr.", "This computer no longer exists."));
         }
 
         SenseStore.Delete(EntityKind.Computer, id, AppClock.Stamp(), keepTombstone: true);

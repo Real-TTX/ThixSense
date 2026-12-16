@@ -50,7 +50,7 @@ internal static class ThixSenseSetup
                                                   or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
             {
                 Log.Error(isUninstall ? "Uninstall failed" : "Setup failed", exception);
-                throw new InvalidOperationException($"{exception.Message}\n\nDetails stehen im Protokoll ({AppPaths.LogDirectory}).", exception);
+                throw new InvalidOperationException(F("{0}\n\nDetails stehen im Protokoll ({1}).", "{0}\n\nDetails are in the log ({1}).", exception.Message, AppPaths.LogDirectory), exception);
             }
         }, removesSensorService);
 
@@ -85,31 +85,34 @@ internal static class ThixSenseSetup
             ],
             MatSetupMode.Update =>
             [
-                MatSetupStep.Welcome(string.Empty, Note("Ein laufendes ThixSense wird beendet und danach wieder gestartet.")),
+                MatSetupStep.Welcome(string.Empty, Note(T("Ein laufendes ThixSense wird beendet und danach wieder gestartet.", "A running ThixSense is closed and started again afterwards."))),
             ],
             _ =>
             [
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "ThixSense zeigt jeden Sensor deines Computers – Temperaturen, Takt, Last, Lüfter, Laufwerke, Netzwerk und Akku – mit Minimum, Maximum und Durchschnitt, protokolliert und warnt.",
-                    Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
+                    T("ThixSense zeigt jeden Sensor deines Computers – Temperaturen, Takt, Last, Lüfter, Laufwerke, Netzwerk und Akku – mit Minimum, Maximum und Durchschnitt, protokolliert und warnt.",
+                        "ThixSense shows every sensor of your computer – temperatures, clock, load, fans, drives, network and battery – with minimum, maximum and average, logs them and alerts you."),
+                    Note(F("Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{0}", "Installed for your user account – without administrator rights – to\n{0}", programFolder))),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
         };
 
         var finish = isUninstall
             ? MatSetupStep.Finish(UninstalledText(deleteData: false), offersStart: false)
-            : MatSetupStep.Finish($"ThixSense {AppInfo.Version} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.");
+            : MatSetupStep.Finish(F("ThixSense {0} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.",
+                "ThixSense {0} is installed. Open it from the Start menu or the icon in the notification area.", AppInfo.Version));
         var version = isUninstall ? installedVersion ?? AppInfo.Version : AppInfo.Version;
         var window = new MatSetupWindow(new MatSetup(AppInfo.ProductName, version, AppInfo.Channel, mode, steps, work)
         {
             Logo = Ui.Logo,
             WordMark = WordMark(),
-            InstalledVersion = installedVersion ?? "eine ältere Version",
+            InstalledVersion = installedVersion ?? T("eine ältere Version", "an older version"),
             Finish = finish,
-            DeleteDataText = "Auch meine Daten auf diesem Computer löschen",
-            DeleteDataDescription = "Die Warnungen, die Protokolle im Datenordner, die Sensor-Einstellungen und die Einstellungen. Ohne Haken bleiben sie für eine spätere Installation erhalten.",
+            DeleteDataText = T("Auch meine Daten auf diesem Computer löschen", "Also delete my data on this computer"),
+            DeleteDataDescription = T("Die Warnungen, die Protokolle im Datenordner, die Sensor-Einstellungen und die Einstellungen. Ohne Haken bleiben sie für eine spätere Installation erhalten.",
+                "The alerts, the logs in the data folder, the sensor settings and the settings. Without the check mark they stay for a later installation."),
         });
         return window;
     }
@@ -123,7 +126,7 @@ internal static class ThixSenseSetup
         var config = InstallerOptions.Config;
         if (config.Autostart is { } autostart)
         {
-            yield return MatSetupOption.Autostart("Im Infobereich, ohne Fenster") with { IsOn = autostart.Default };
+            yield return MatSetupOption.Autostart(T("Im Infobereich, ohne Fenster", "In the notification area, without a window")) with { IsOn = autostart.Default };
         }
 
         if (config.MinimizeToTray is { } tray)
@@ -133,12 +136,12 @@ internal static class ThixSenseSetup
 
         if (config.DesktopShortcut is { } shortcut)
         {
-            yield return MatSetupOption.DesktopShortcut("Ein Startmenü-Eintrag wird immer angelegt") with { IsOn = shortcut.Default };
+            yield return MatSetupOption.DesktopShortcut(T("Ein Startmenü-Eintrag wird immer angelegt", "A Start menu entry is always created")) with { IsOn = shortcut.Default };
         }
 
         if (config.AutomaticUpdates is { } updates)
         {
-            yield return MatSetupOption.AutomaticUpdates("Neue Versionen ohne Rückfrage, ThixSense startet danach neu") with { IsOn = updates.Default };
+            yield return MatSetupOption.AutomaticUpdates(T("Neue Versionen ohne Rückfrage, ThixSense startet danach neu", "New versions without asking, then ThixSense restarts")) with { IsOn = updates.Default };
         }
 
         // ThixSense opens no files: installer.json offers no file types, so there is no switch for them.
@@ -171,9 +174,11 @@ internal static class ThixSenseSetup
 
     /// <summary>What the uninstall removes; with the sensor service it says that this affects every account and needs administrator rights.</summary>
     internal static string UninstallText(bool removesSensorService) => removesSensorService
-        ? "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt – und der Sensordienst mit dem von ThixSense eingerichteten PawnIO, für alle Benutzer dieses Computers (Windows fragt dafür nach Administratorrechten; ohne sie bleibt der Dienst, der Rest wird trotzdem entfernt). Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der MatCloud, wenn verbunden)."
-        : "Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der MatCloud, wenn verbunden).";
+        ? T("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt – und der Sensordienst mit dem von ThixSense eingerichteten PawnIO, für alle Benutzer dieses Computers (Windows fragt dafür nach Administratorrechten; ohne sie bleibt der Dienst, der Rest wird trotzdem entfernt). Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der MatCloud, wenn verbunden).",
+            "The program, the Start menu entry, the desktop shortcut and autostart are removed – and the sensor service with the PawnIO that ThixSense set up, for all users of this computer (Windows asks for administrator rights for it; without them the service stays, the rest is removed anyway). Your alerts, logs and sensor settings stay (and in MatCloud, when connected).")
+        : T("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Warnungen, Protokolle und Sensor-Einstellungen bleiben erhalten (und in der MatCloud, wenn verbunden).",
+            "The program, the Start menu entry, the desktop shortcut and autostart are removed. Your alerts, logs and sensor settings stay (and in MatCloud, when connected).");
 
     private static string UninstalledText(bool deleteData) =>
-        deleteData ? "Programm und Daten wurden entfernt." : "Das Programm wurde entfernt. Deine Daten bleiben erhalten.";
+        deleteData ? T("Programm und Daten wurden entfernt.", "The program and the data have been removed.") : T("Das Programm wurde entfernt. Deine Daten bleiben erhalten.", "The program has been removed. Your data stays.");
 }

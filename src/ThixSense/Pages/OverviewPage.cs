@@ -18,24 +18,24 @@ namespace ThixSense.Pages;
 /// </summary>
 public sealed class OverviewPage : UserControl, ISensePage
 {
-    private static readonly TileSpec[] Specs =
+    private static TileSpec[] Specs =>
     [
-        new("activity", "Prozessor", [(SensorRole.CpuTemperature, "Temperatur"), (SensorRole.CpuLoad, "Auslastung")],
-            [(SensorRole.CpuPower, "Leistung"), (SensorRole.CpuClock, "Takt"), (SensorRole.FanSpeed, "Lüfter"), (SensorRole.SystemPower, "System"),
-                (SensorRole.MotherboardTemperature, "Mainboard")], SensorRole.CpuLoad),
-        new("monitor", "Grafikkarte", [(SensorRole.GpuTemperature, "Temperatur"), (SensorRole.GpuLoad, "Auslastung")],
-            [(SensorRole.GpuPower, "Leistung"), (SensorRole.GpuMemoryLoad, "Grafikspeicher")], SensorRole.GpuLoad),
-        new("layers", "Arbeitsspeicher", [(SensorRole.MemoryLoad, "Belegt"), (SensorRole.MemoryUsed, "In Gebrauch")], [], SensorRole.MemoryLoad),
-        new("hard-drive", "Laufwerke", [(SensorRole.DriveTemperature, "Temperatur"), (SensorRole.DriveActivity, "Aktivität")], [], SensorRole.DriveTemperature),
-        new("network", "Netzwerk", [(SensorRole.NetworkDownload, "Empfangen"), (SensorRole.NetworkUpload, "Gesendet")], [], SensorRole.NetworkDownload),
-        new("power", "Akku", [(SensorRole.BatteryCharge, "Ladung"), (SensorRole.BatteryPower, "Leistung")], [], SensorRole.BatteryCharge),
+        new("activity", T("Prozessor", "Processor"), [(SensorRole.CpuTemperature, T("Temperatur", "Temperature")), (SensorRole.CpuLoad, T("Auslastung", "Load"))],
+            [(SensorRole.CpuPower, T("Leistung", "Power")), (SensorRole.CpuClock, T("Takt", "Clock")), (SensorRole.FanSpeed, T("Lüfter", "Fan")), (SensorRole.SystemPower, "System"),
+                (SensorRole.MotherboardTemperature, T("Mainboard", "Motherboard"))], SensorRole.CpuLoad),
+        new("monitor", T("Grafikkarte", "Graphics card"), [(SensorRole.GpuTemperature, T("Temperatur", "Temperature")), (SensorRole.GpuLoad, T("Auslastung", "Load"))],
+            [(SensorRole.GpuPower, T("Leistung", "Power")), (SensorRole.GpuMemoryLoad, T("Grafikspeicher", "GPU memory"))], SensorRole.GpuLoad),
+        new("layers", T("Arbeitsspeicher", "Memory"), [(SensorRole.MemoryLoad, T("Belegt", "Used")), (SensorRole.MemoryUsed, T("In Gebrauch", "In use"))], [], SensorRole.MemoryLoad),
+        new("hard-drive", T("Laufwerke", "Drives"), [(SensorRole.DriveTemperature, T("Temperatur", "Temperature")), (SensorRole.DriveActivity, T("Aktivität", "Activity"))], [], SensorRole.DriveTemperature),
+        new("network", T("Netzwerk", "Network"), [(SensorRole.NetworkDownload, T("Empfangen", "Received")), (SensorRole.NetworkUpload, T("Gesendet", "Sent"))], [], SensorRole.NetworkDownload),
+        new("power", T("Akku", "Battery"), [(SensorRole.BatteryCharge, T("Ladung", "Charge")), (SensorRole.BatteryPower, T("Leistung", "Power"))], [], SensorRole.BatteryCharge),
     ];
 
     private readonly TextBlock _subtitle = new() { Margin = new Thickness(0, 0, 0, 16) };
     private readonly TilePanel _tiles = new() { MinTileWidth = 250, Spacing = 16 };
     private readonly TilePanel _favorites = new() { MinTileWidth = 190, Spacing = 16 };
     private readonly Border _noFavorites;
-    private readonly Button _manage = new Button { Content = "Verwalten", VerticalAlignment = VerticalAlignment.Center }.Themed("MatButton.Link");
+    private readonly Button _manage = new Button { Content = T("Verwalten", "Manage"), VerticalAlignment = VerticalAlignment.Center }.Themed("MatButton.Link");
     private readonly List<(TileSpec Spec, StatTile Tile, Sparkline Line)> _hardwareTiles = [];
     private readonly List<(SensorInfo Sensor, StatTile Tile, Sparkline Line)> _favoriteTiles = [];
     private long _builtVersion = -1;
@@ -47,7 +47,7 @@ public sealed class OverviewPage : UserControl, ISensePage
         _subtitle.Themed("MatText.Muted");
         Message.Margin = new Thickness(0, 0, 0, 16);
 
-        var toSensors = PageLayout.Button("star", "Favoriten wählen");
+        var toSensors = PageLayout.Button("star", T("Favoriten wählen", "Choose favorites"));
         toSensors.Click += (_, _) => Window?.ShowSensors(onlyFavorites: false);
         _noFavorites = new Border
         {
@@ -59,7 +59,8 @@ public sealed class OverviewPage : UserControl, ISensePage
                     Docked(toSensors, Dock.Right),
                     new TextBlock
                     {
-                        Text = "Markiere Sensoren mit dem Stern: sie erscheinen hier, in der Kompaktansicht und im Infobereich.",
+                        Text = T("Markiere Sensoren mit dem Stern: sie erscheinen hier, in der Kompaktansicht und im Infobereich.",
+                            "Mark sensors with the star: they appear here, in the compact view and in the notification area."),
                         VerticalAlignment = VerticalAlignment.Center,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 0, 16, 0),
@@ -70,14 +71,14 @@ public sealed class OverviewPage : UserControl, ISensePage
 
         var manage = _manage;
         manage.Click += (_, _) => Window?.ShowSensors(onlyFavorites: true);
-        var favoritesHeading = new DockPanel { Margin = new Thickness(0, 30, 0, 0), Children = { Docked(manage, Dock.Right), PageLayout.Section("Favoriten") } };
+        var favoritesHeading = new DockPanel { Margin = new Thickness(0, 30, 0, 0), Children = { Docked(manage, Dock.Right), PageLayout.Section(T("Favoriten", "Favorites")) } };
 
         var page = new StackPanel
         {
             Margin = PageLayout.PageMargin,
             Children =
             {
-                new TextBlock { Text = "Übersicht", Margin = new Thickness(0, 0, 0, 4) }.Themed("MatText.PageTitle"),
+                new TextBlock { Text = T("Übersicht", "Overview"), Margin = new Thickness(0, 0, 0, 4) }.Themed("MatText.PageTitle"),
                 _subtitle,
                 Message,
                 _tiles,
@@ -140,7 +141,7 @@ public sealed class OverviewPage : UserControl, ISensePage
         _subtitle.Text = string.Join(" · ", new[]
         {
             summary?.Computer?.Name ?? Core.Infrastructure.AppInfo.MachineName,
-            summary is null ? "Systemdaten werden eingelesen …" : null,
+            summary is null ? T("Systemdaten werden eingelesen …", "Reading system data …") : null,
             summary?.Os is { } os ? $"{os.Name} {os.Version}".Trim() : null,
             summary?.Computer?.Model,
         }.Where(part => !string.IsNullOrWhiteSpace(part)));
@@ -172,7 +173,7 @@ public sealed class OverviewPage : UserControl, ISensePage
         }
 
         var text = status.Hint is { Length: > 0 } hint ? $"{status.Message} {hint}" : status.Message;
-        Message.Show(text, status.State == SourceState.Unavailable && sensors == 0 ? InfoSeverity.Warning : InfoSeverity.Info, "Einstellungen › Sensoren",
+        Message.Show(text, status.State == SourceState.Unavailable && sensors == 0 ? InfoSeverity.Warning : InfoSeverity.Info, T("Einstellungen › Sensoren", "Settings › Sensors"),
             () => Window?.ShowSettings(SettingsPage.SensorsTab), "settings");
     }
 
@@ -224,16 +225,17 @@ public sealed class OverviewPage : UserControl, ISensePage
     /// <summary>What the summary adds to a tile: the size of the memory, the count of drives, the health of the battery.</summary>
     private static IEnumerable<(string Label, string Value)> Extra(TileSpec spec, SystemSummary? summary, SensorCatalog catalog)
     {
-        switch (spec.Label)
+        // by the icon of the tile, not by its label (a text of the language in force)
+        switch (spec.Icon)
         {
-            case "Arbeitsspeicher" when summary?.Memory is { TotalBytes: > 0 } memory:
-                yield return ("Gesamt", $"{Ui.FormatSize(memory.TotalBytes)}{(memory.Type is { Length: > 0 } type ? " " + type : "")}");
+            case "layers" when summary?.Memory is { TotalBytes: > 0 } memory:
+                yield return (T("Gesamt", "Total"), $"{Ui.FormatSize(memory.TotalBytes)}{(memory.Type is { Length: > 0 } type ? " " + type : "")}");
                 break;
-            case "Laufwerke":
-                yield return ("Laufwerke", Ui.FormatCount(catalog.Hardware.Count(hardware => hardware.Kind == HardwareKind.Storage)));
+            case "hard-drive":
+                yield return (T("Laufwerke", "Drives"), Ui.FormatCount(catalog.Hardware.Count(hardware => hardware.Kind == HardwareKind.Storage)));
                 break;
-            case "Akku" when summary?.Battery is { HealthPercent: { } health }:
-                yield return ("Zustand", $"{health:0} %");
+            case "power" when summary?.Battery is { HealthPercent: { } health }:
+                yield return (T("Zustand", "Health"), $"{health:0} %");
                 break;
         }
     }

@@ -20,19 +20,19 @@ namespace ThixSense.Pages;
 /// </summary>
 public sealed class LogsPage : UserControl, ISensePage
 {
-    private const string AllComputers = "Alle Computer";
-    private static readonly string[] Sorts = ["Neueste zuerst", "Älteste zuerst", "Nach Name", "Nach Dauer"];
+    private static string AllComputers => T("Alle Computer", "All computers");
+    private static string[] Sorts => [T("Neueste zuerst", "Newest first"), T("Älteste zuerst", "Oldest first"), T("Nach Name", "By name"), T("Nach Dauer", "By duration")];
 
-    private readonly ListToolbar _toolbar = new("Protokolle durchsuchen", [AllComputers], Sorts);
+    private readonly ListToolbar _toolbar = new(T("Protokolle durchsuchen", "Search logs"), [AllComputers], Sorts);
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
     private readonly Border _running;
     private readonly TextBlock _runningName = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _runningDetail = new() { FontFeatures = Ui.TabularFigures };
-    private readonly Button _startButton = PageLayout.Primary("play", "Protokoll starten …");
-    private readonly Button _openButton = PageLayout.Button("file-text", "Öffnen");
-    private readonly Button _folderButton = PageLayout.Button("folder-open", "Ordner öffnen");
+    private readonly Button _startButton = PageLayout.Primary("play", T("Protokoll starten …", "Start log …"));
+    private readonly Button _openButton = PageLayout.Button("file-text", T("Öffnen", "Open"));
+    private readonly Button _folderButton = PageLayout.Button("folder-open", T("Ordner öffnen", "Open folder"));
     private readonly Control _listView;
     private readonly LogForm _form = new();
     private readonly LogStartForm _startForm = new();
@@ -49,19 +49,20 @@ public sealed class LogsPage : UserControl, ISensePage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Protokoll", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((LogSession)row).Name, ((LogSession)row).Note, "file-text"), MinWidth: 160),
+            new TableColumn(T("Protokoll", "Log"), new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((LogSession)row).Name, ((LogSession)row).Note, "file-text"), MinWidth: 160),
             new TableColumn("Computer", new GridLength(2, GridUnitType.Star), row => ComputerCell((LogSession)row), MinWidth: 100),
-            new TableColumn("Beginn", new GridLength(140), row => DataTable.Text(Ui.FormatDateTime(((LogSession)row).Start), muted: true)),
-            new TableColumn("Dauer", new GridLength(110), row => DataTable.Text(DurationText((LogSession)row), muted: true), HorizontalAlignment.Right,
+            new TableColumn(T("Beginn", "Start"), new GridLength(140), row => DataTable.Text(Ui.FormatDateTime(((LogSession)row).Start), muted: true)),
+            new TableColumn(T("Dauer", "Duration"), new GridLength(110), row => DataTable.Text(DurationText((LogSession)row), muted: true), HorizontalAlignment.Right,
                 DropOrder: 3),
-            new TableColumn("Messungen", new GridLength(100), row => DataTable.Text(LogService.Current?.Id == ((LogSession)row).Id ? "–" : Ui.FormatCount(((LogSession)row).SampleCount), muted: true),
+            new TableColumn(T("Messungen", "Samples"), new GridLength(100), row => DataTable.Text(LogService.Current?.Id == ((LogSession)row).Id ? "–" : Ui.FormatCount(((LogSession)row).SampleCount), muted: true),
                 HorizontalAlignment.Right, DropOrder: 2),
-            new TableColumn("Sensoren", new GridLength(84), row => DataTable.Text(Ui.FormatCount(((LogSession)row).Sensors.Count), muted: true), HorizontalAlignment.Right,
+            new TableColumn(T("Sensoren", "Sensors"), new GridLength(84), row => DataTable.Text(Ui.FormatCount(((LogSession)row).Sensors.Count), muted: true), HorizontalAlignment.Right,
                 DropOrder: 1),
-        ], "Protokolle")
+        ], T("Protokolle", "Logs"))
         {
             KeyOf = row => ((LogSession)row).Id,
-            EmptyText = "Noch keine Protokolle. „Protokoll starten …“ schreibt die Werte der Sensoren in eine CSV-Datei – für Diagramme, Statistik und zum Vergleichen.",
+            EmptyText = T("Noch keine Protokolle. „Protokoll starten …“ schreibt die Werte der Sensoren in eine CSV-Datei – für Diagramme, Statistik und zum Vergleichen.",
+                "No logs yet. “Start log …” writes the values of the sensors into a CSV file – for charts, statistics and comparing."),
         };
         _table.SelectionChanged += (_, _) => UpdateActions();
         _table.RowActivated += (_, row) => ShowForm((LogSession)row);
@@ -78,10 +79,11 @@ public sealed class LogsPage : UserControl, ISensePage
             }
         };
         _folderButton.Click += (_, _) => OpenFolder();
-        ToolTip.SetTip(_folderButton, "Der Ordner mit den CSV-Dateien dieses Computers");
+        ToolTip.SetTip(_folderButton, T("Der Ordner mit den CSV-Dateien dieses Computers", "The folder with the CSV files of this computer"));
         _toolbar.Changed += (_, _) => Show();
-        _listView = PageLayout.List("Protokolle",
-            "Protokolle schreiben die Werte der Sensoren in eine CSV-Datei. Mit MatCloud siehst du auch die Protokolle deiner anderen Computer – kleine samt ihren Werten.",
+        _listView = PageLayout.List(T("Protokolle", "Logs"),
+            T("Protokolle schreiben die Werte der Sensoren in eine CSV-Datei. Mit MatCloud siehst du auch die Protokolle deiner anderen Computer – kleine samt ihren Werten.",
+                "Logs write the values of the sensors into a CSV file. With MatCloud you also see the logs of your other computers – small ones with their values."),
             _toolbar, _message, _table, new ActionBar { Children = { _startButton, _openButton, _folderButton } }, _count, _running);
         Content = _listView;
 
@@ -120,7 +122,7 @@ public sealed class LogsPage : UserControl, ISensePage
     public string RunningText => $"{_runningName.Text} · {_runningDetail.Text}";
 
     /// <summary>"Stoppen" on the card of the running log.</summary>
-    public Button RunningStopButton { get; } = new Button { Content = new IconLabel { Icon = "stop", Text = "Stoppen" } }.Themed("MatButton.Warning");
+    public Button RunningStopButton { get; } = new Button { Content = new IconLabel { Icon = "stop", Text = T("Stoppen", "Stop") } }.Themed("MatButton.Warning");
 
     public Button StartButton => _startButton;
 
@@ -179,35 +181,36 @@ public sealed class LogsPage : UserControl, ISensePage
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _message.Show($"Der Ordner der Protokolle lässt sich nicht anlegen: {exception.Message}", InfoSeverity.Error);
+            _message.Show(F("Der Ordner der Protokolle lässt sich nicht anlegen: {0}", "The folder of the logs cannot be created: {0}", exception.Message), InfoSeverity.Error);
         }
     }
 
     /// <summary>"12 Min. 3 s", "läuft" for the running log, "–" for a log that ended without its end.</summary>
     internal static string DurationText(LogSession log) =>
-        LogService.Current?.Id == log.Id ? "läuft" : log.End is null ? "–" : SensorFormat.Duration(log.Duration.TotalSeconds);
+        LogService.Current?.Id == log.Id ? T("läuft", "running") : log.End is null ? "–" : SensorFormat.Duration(log.Duration.TotalSeconds);
 
     private Control ComputerCell(LogSession log)
     {
-        var name = DataTable.Text(log.ComputerId == ComputerService.ThisComputerId ? $"{log.ComputerName} (dieser)" : log.ComputerName);
+        var name = DataTable.Text(log.ComputerId == ComputerService.ThisComputerId ? F("{0} (dieser)", "{0} (this one)", log.ComputerName) : log.ComputerName);
         if (_withValues.Contains(log.Id))
         {
             return name;
         }
 
-        var badge = DataTable.Badge($"nur auf {log.ComputerName}");
-        ToolTip.SetTip(badge, $"Die Werte sind zu groß für die Cloud: Diagramm, Statistik der Werte und Export gibt es nur auf {log.ComputerName}.");
+        var badge = DataTable.Badge(F("nur auf {0}", "only on {0}", log.ComputerName));
+        ToolTip.SetTip(badge, F("Die Werte sind zu groß für die Cloud: Diagramm, Statistik der Werte und Export gibt es nur auf {0}.",
+            "The values are too large for the cloud: the chart, statistics of the values and export are only on {0}.", log.ComputerName));
         return new StackPanel { Spacing = 3, Children = { name, badge } };
     }
 
     private Border BuildRunningCard()
     {
         var dot = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center }.Use(Shape.FillProperty, "Mat.Danger");
-        var title = new TextBlock { Text = "Protokoll läuft", VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
+        var title = new TextBlock { Text = T("Protokoll läuft", "Log running"), VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
         title.TextWrapping = TextWrapping.NoWrap;
         _runningDetail.Themed("MatText.Muted");
         _runningDetail.TextWrapping = TextWrapping.NoWrap;
-        var open = PageLayout.Button("arrow-right", "Öffnen");
+        var open = PageLayout.Button("arrow-right", T("Öffnen", "Open"));
         open.Click += (_, _) =>
         {
             if (LogService.Current is { } log)
@@ -217,7 +220,7 @@ public sealed class LogsPage : UserControl, ISensePage
         };
         var stop = RunningStopButton;
         stop.Click += async (_, _) => await StopRunningAsync();
-        AutomationProperties.SetName(stop, "Protokoll stoppen");
+        AutomationProperties.SetName(stop, T("Protokoll stoppen", "Stop log"));
         var text = new StackPanel
         {
             Spacing = 3,
@@ -238,8 +241,9 @@ public sealed class LogsPage : UserControl, ISensePage
             if (await LogActions.StopAsync() is { } log)
             {
                 var id = log.Id;
-                _message.Show($"Das Protokoll „{log.Name}“ ist gespeichert ({Texts.Count((int)log.SampleCount, "Messung", "Messungen")}).", InfoSeverity.Success,
-                    "Öffnen", () => ShowLog(id));
+                _message.Show(F("Das Protokoll „{0}“ ist gespeichert ({1}).", "The log “{0}” is saved ({1}).", log.Name,
+                        Texts.Count((int)log.SampleCount, T("Messung", "sample"), T("Messungen", "samples"))), InfoSeverity.Success,
+                    T("Öffnen", "Open"), () => ShowLog(id));
             }
         }
         catch (BusinessException exception)
@@ -265,8 +269,9 @@ public sealed class LogsPage : UserControl, ISensePage
         _startButton.IsEnabled = false;
         _runningName.Text = log.Name;
         var elapsed = AppClock.UtcNow - log.Start;
-        _runningDetail.Text = $"{Ui.FormatDuration(elapsed)} · {Texts.Count((int)log.SampleCount, "Messung", "Messungen")} · " +
-                              $"{Texts.Count(log.Sensors.Count, "Sensor", "Sensoren")} alle {Texts.Interval(log.IntervalMs)}";
+        _runningDetail.Text = F("{0} · {1} · {2} alle {3}", "{0} · {1} · {2} every {3}", Ui.FormatDuration(elapsed),
+            Texts.Count((int)log.SampleCount, T("Messung", "sample"), T("Messungen", "samples")),
+            Texts.Count(log.Sensors.Count, T("Sensor", "sensor"), T("Sensoren", "sensors")), Texts.Interval(log.IntervalMs));
     }
 
     private void Back(FormResult? result)
@@ -348,7 +353,7 @@ public sealed class LogsPage : UserControl, ISensePage
         var thisId = ComputerService.ThisComputerId;
         _computers = _logs.GroupBy(log => log.ComputerId).Select(group => (group.Key, group.First().ComputerName))
             .OrderByDescending(item => item.Key == thisId).ThenBy(item => item.ComputerName, StringComparer.CurrentCultureIgnoreCase).ToList();
-        _toolbar.SetChoices(_toolbar.Filter!, [AllComputers, .. _computers.Select(item => item.Id == thisId ? $"{item.Name} (dieser)" : item.Name)]);
+        _toolbar.SetChoices(_toolbar.Filter!, [AllComputers, .. _computers.Select(item => item.Id == thisId ? F("{0} (dieser)", "{0} (this one)", item.Name) : item.Name)]);
         UpdateRunning();
         Show();
         SelectWanted();
@@ -382,7 +387,9 @@ public sealed class LogsPage : UserControl, ISensePage
         };
         var list = shown.ToList();
         _table.Items = list.Cast<object>().ToList();
-        _count.Text = list.Count == _logs.Count ? Texts.Count(_logs.Count, "Protokoll", "Protokolle") : $"{list.Count} von {Texts.Count(_logs.Count, "Protokoll", "Protokollen")}";
+        _count.Text = list.Count == _logs.Count
+            ? Texts.Count(_logs.Count, T("Protokoll", "log"), T("Protokolle", "logs"))
+            : F("{0} von {1}", "{0} of {1}", list.Count, Texts.Count(_logs.Count, T("Protokoll", "log"), T("Protokollen", "logs")));
         UpdateActions();
     }
 

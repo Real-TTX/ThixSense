@@ -62,13 +62,13 @@ public partial class MainWindow : MatWindow
         };
 
         var command = Ui.CommandKey.Name;
-        _navOverview = new MatNavItem("dashboard", "Übersicht", $"{command}+1");
-        _navSensors = new MatNavItem("activity", "Sensoren", $"{command}+2");
+        _navOverview = new MatNavItem("dashboard", T("Übersicht", "Overview"), $"{command}+1");
+        _navSensors = new MatNavItem("activity", T("Sensoren", "Sensors"), $"{command}+2");
         _navSystem = new MatNavItem("info", "System", $"{command}+3");
-        _navLogs = new MatNavItem("file-text", "Protokolle", $"{command}+4");
-        _navAlerts = new MatNavItem("bell", "Warnungen", $"{command}+5");
-        _navDevices = new MatNavItem("monitor", "Geräte", $"{command}+6");
-        _navSettings = new MatNavItem("settings", "Einstellungen", $"{command}+,");
+        _navLogs = new MatNavItem("file-text", T("Protokolle", "Logs"), $"{command}+4");
+        _navAlerts = new MatNavItem("bell", T("Warnungen", "Alerts"), $"{command}+5");
+        _navDevices = new MatNavItem("monitor", T("Geräte", "Devices"), $"{command}+6");
+        _navSettings = new MatNavItem("settings", T("Einstellungen", "Settings"), $"{command}+,");
         Sidebar.Items.AddRange([_navOverview, _navSensors, _navSystem, _navLogs, _navAlerts, _navDevices]);
         Sidebar.Settings = _navSettings;
         Sidebar.Version = AppInfo.Version;
@@ -368,8 +368,8 @@ public partial class MainWindow : MatWindow
         {
             StatusIcon.Icon = "file-text";
             StatusIcon.Use(MatIcon.ForegroundProperty, "Mat.DangerText");
-            StatusText.Text = $"Protokoll läuft · {ElapsedText(AppClock.UtcNow - log.Start)}";
-            ToolTip.SetTip(StatusButton, $"{log.Name} – {Texts.Count((int)log.SampleCount, "Messung", "Messungen")}");
+            StatusText.Text = F("Protokoll läuft · {0}", "Log running · {0}", ElapsedText(AppClock.UtcNow - log.Start));
+            ToolTip.SetTip(StatusButton, $"{log.Name} – {Texts.Count((int)log.SampleCount, T("Messung", "sample"), T("Messungen", "samples"))}");
         }
         else
         {
@@ -378,7 +378,7 @@ public partial class MainWindow : MatWindow
             var hasSensors = snapshot.Catalog.Sensors.Count > 0;
             StatusIcon.Icon = status.State == SourceState.Unavailable && !hasSensors ? "alert" : "activity";
             StatusIcon.Use(MatIcon.ForegroundProperty, status.State == SourceState.Full ? "Mat.TextMuted" : "Mat.WarningText");
-            StatusText.Text = hasSensors ? $"{Texts.Count(snapshot.Catalog.Sensors.Count, "Sensor", "Sensoren")} · {status.SourceName}" : status.Message;
+            StatusText.Text = hasSensors ? $"{Texts.Count(snapshot.Catalog.Sensors.Count, T("Sensor", "sensor"), T("Sensoren", "sensors"))} · {status.SourceName}" : status.Message;
             ToolTip.SetTip(StatusButton, status.Hint is { Length: > 0 } hint ? $"{status.Message}\n{hint}" : status.Message);
         }
 
@@ -393,8 +393,8 @@ public partial class MainWindow : MatWindow
     private void RefreshCompactButton()
     {
         var open = Compact.CompactWindow.IsOpen;
-        CompactLabel.Text = open ? "Kompaktansicht schließen" : "Kompaktansicht";
-        ToolTip.SetTip(CompactButton, $"{(open ? "Kompaktansicht schließen" : "Kompaktansicht öffnen – ein kleines Fenster mit deinen Favoriten, immer im Vordergrund")} ({Ui.CommandKey.Name}+K)");
+        CompactLabel.Text = open ? T("Kompaktansicht schließen", "Close compact view") : T("Kompaktansicht", "Compact view");
+        ToolTip.SetTip(CompactButton, $"{(open ? T("Kompaktansicht schließen", "Close compact view") : T("Kompaktansicht öffnen – ein kleines Fenster mit deinen Favoriten, immer im Vordergrund", "Open compact view – a small window with your favorites, always on top"))} ({Ui.CommandKey.Name}+K)");
         AutomationProperties.SetName(CompactButton, CompactLabel.Text);
     }
 
@@ -438,12 +438,12 @@ public partial class MainWindow : MatWindow
         var status = SyncService.Status;
         (CloudText.Text, var dot) = status.State switch
         {
-            CloudState.Online => ($"Synchronisiert · {cloud.UserName}", "Mat.Success"),
-            CloudState.Syncing => ("Synchronisiere …", "Mat.Accent"),
-            CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("Cloud nicht erreichbar", "Mat.Warning"),
-            CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("Cloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
+            CloudState.Online => (F("Synchronisiert · {0}", "Synced · {0}", cloud.UserName), "Mat.Success"),
+            CloudState.Syncing => (T("Synchronisiere …", "Syncing …"), "Mat.Accent"),
+            CloudState.Connecting => (T("Verbinde …", "Connecting …"), "Mat.Accent"),
+            CloudState.Offline => (T("Cloud nicht erreichbar", "Cloud not reachable"), "Mat.Warning"),
+            CloudState.SignedOut => (T("Abgemeldet – neu anmelden", "Signed out – sign in again"), "Mat.Danger"),
+            _ => cloud.IsConnected ? (T("Cloud verbunden", "Cloud connected"), "Mat.Success") : (T("Mit MatCloud verbinden", "Connect to MatCloud"), (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)
@@ -451,7 +451,7 @@ public partial class MainWindow : MatWindow
             CloudDot.Use(Shape.FillProperty, dot);
         }
 
-        var tip = status.LastSync is { } last ? $"{status.Message} (zuletzt {last:HH:mm:ss})" : status.Message;
+        var tip = status.LastSync is { } last ? F("{0} (zuletzt {1})", "{0} (last {1})", status.Message, last.ToString("T", Culture)) : status.Message;
         ToolTip.SetTip(CloudStatus, IsSidebarCollapsed ? $"{CloudText.Text}\n{tip}" : tip);
         AutomationProperties.SetName(CloudStatus, CloudText.Text);
     }

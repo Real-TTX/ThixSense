@@ -8,8 +8,9 @@ The binding design is `docs/DESIGN.md`; the public surface of the business layer
 **A hardware monitor for Windows and macOS** – an alternative to HWiNFO (desktop app with a window and a tray / menu bar icon): every sensor of the
 computer (temperatures, clocks, loads, power, voltages, currents, fans, drives, network, battery) with **Aktuell / Minimum / Maximum /
 Durchschnitt** and a short history, a **system summary**, a **compact view** (small window always in front), **values in the tray / menu bar**,
-**logs** (CSV, statistics, charts), **alerts** (rules that notify) and **devices** (every computer of the account through MatCloud). UI language
-German; code, comments and identifiers English.
+**logs** (CSV, statistics, charts), **alerts** (rules that notify) and **devices** (every computer of the account through MatCloud). UI in
+**German and English** (MatDesign docs/LANGUAGES.md): the system decides, the setting Sprache/Language (Einstellungen › Allgemein) overrides it
+at the next start; code, comments and identifiers English.
 
 **MatCloud** (the cloud of all Thix apps, sibling repository `../MatCloud`, app id **`sense`** since contract 1.18.0, the **general
 sync**, no module of its own) carries the alerts, the logs (with their samples when small), the status of every computer and the sensor
@@ -99,6 +100,11 @@ statuses of both platforms are in `docs/API.md`.
   - `SystemSummaryUiTests` – pages never wait for the summary; the uptime counts on from the boot time.
   - `ExitUiTests` – the window hides on its own close but lets the system end the app; a shutdown ends the running log with its statistics;
     "Anwendung ins Tray minimieren" off takes the tray icon away and closing ends ThixSense.
+  - `LanguageTests` – the program in English: every page, tab and form of the main window (also the sensor service in three states, the cloud
+    signed in), the compact view and its menu, the tray menu and the setup show no German word (`GermanWord`); the computers' names and the folders
+    on the disk (the logs, `Sensordienst`) are data. The setting row offers the system, Deutsch and English.
+  - `GermanTexts` (a module initialiser) pins the tests to German texts and de-DE formats on every runner; `THIXSENSE_TEST_SYSTEM_CULTURE=en-US`
+    plays an English CI runner (run the tests once with it before a push).
   - Helpers: `TestData`, `UiHarness` (main window at the pictures' size, settle, screenshots, clicks, typing, ticks, field errors), `FakeCloud`
     (MatCloud's sign-in and general sync in memory), `Repository` (the folder of ThixSense.slnx for tests that read sources).
   `THIXSENSE_SCREENSHOTS=<folder>` keeps the screenshots.
@@ -109,7 +115,7 @@ statuses of both platforms are in `docs/API.md`.
   run on real hardware yet – what to check on a Mac is in `docs/MACOS-CHECKS.md`; CI's macOS VM (`macos-15-intel`) runs
   `MacTests.The_macos_source_discovers_and_polls_this_mac_without_throwing`. Real Windows sensors only as far as CI's Windows VM shows them
   (`--sensors-report` of the published program).
-- **Snapshots:** `dotnet run --project src/ThixSense -- --snapshot docs/images` (on Windows: the setup pictures are skipped elsewhere) draws
+- **Snapshots:** `dotnet run --project src/ThixSense -- --snapshot docs/images [--language en]` (German without `--language`; on Windows: the setup pictures are skipped elsewhere) draws
   every window headless (light, dark, 1x, natural size) with the demo desktop as source (ten minutes of ticks before the pictures), `SampleData`
   (favourites, tray sensors, three alerts, two logs with samples, the MacBook in the computers), a sensor service "not set up", the logs folder
   in Anna's Documents, a pretended cloud for the devices pictures, pinned clock 30.11.2026 14:32, version 1.0.0, computer ANNA-PC:
@@ -125,7 +131,19 @@ statuses of both platforms are in `docs/API.md`.
 - **The MatCloud contract** (`src/ThixSense.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixSense.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixSense uses
   contract 1.18.0 (`CloudApps.Sense`).
-- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.5.1): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **Texts: German and English.** Every text a person reads is a pair, German first: `T("Speichern", "Save")` / `F("{0} Sensoren", "{0} sensors", n)`
+  in `src/ThixSense` (global static using of `MatDesktop.MatLanguage`), the same in `src/ThixSense.Core` (`CoreLanguage`), `{mat:T Speichern, Save}` in
+  AXAML. `App.ApplyLanguage` (in `App.Initialize`, from `AppSettings.Language`; `App.LanguageForTests` first) sets the cultures of the process;
+  `Program.Main` starts with `MatRestart.WaitForPrevious`; the row Sprache under Erscheinungsbild saves the setting and offers "Jetzt neu starten".
+  Values a person reads follow the culture (`SensorFormat.Culture`, `MatLanguage.Culture`; `Ui.TryParseNumber` swaps comma and point where the
+  culture writes a decimal point). **Sensor names:** LHM's names are shown as LHM writes them in English and through `SensorMapping.GermanName`'s
+  table in German; the names ThixSense makes (numbered cores, macOS SMC/HID/IOReport names, the demo computers) are pairs; hardware models are data.
+  The elevated job carries the language of the program (`ElevatedJob.Language`) and answers in it. Data stays as it is: the CSV of a log (its
+  header, `SensorFormat.German` for the decimal comma, `U/min`), names saved in logs and alerts, the folders on the disk (`ThixSense-Protokolle`,
+  `Sensordienst`), the sensor service's registration (`DisplayName`, `Description`), its pipe protocol and what the LocalSystem service writes,
+  `--sensors-report` and the setup's command line errors, problem reports. The default name of a log and the sample data are made in the
+  language of the program. The self test runs in German.
+- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.6.1): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
   The menu of the program on macOS (`DisableDefaultApplicationMenuItems` in ThixSense's own `MacOSPlatformOptions` – never `UseMatAppMenu`, Avalonia
   keeps only the last options of a type –, `MatAppMenu.Install` in `App.Initialize`): "Über ThixSense" opens Über and "Einstellungen …" (⌘,)
   Einstellungen of the main window (`App.ShowMainWindow`: shown again when it was hidden), "ThixSense beenden" (⌘Q) is `RequestExitAsync` like
@@ -215,12 +233,12 @@ src/ThixSense          (Avalonia app)
   Tray/                TrayIcon (menu: favourites' values, Kompaktansicht, Protokoll starten/stoppen, Einstellungen, Log-Ordner öffnen, update,
                        Beenden; tooltip = source / running log), TrayValueIcon (+ TrayValueIcons: up to four value icons)
   Setup/ Dialogs/      ThixSenseSetup (Windows: install, update, uninstall incl. the sensor service), ConfirmDialog, ProblemReportDialog
-  LogActions           start/stop a log off the UI thread; Texts (the German words only the UI needs; names of kinds and roles: SensorFormat);
+  LogActions           start/stop a log off the UI thread; Texts (the words only the UI needs, in pairs; names of kinds and roles: SensorFormat);
                        Ui (helpers); UiWatchdog (hang reports); UpdateCoordinator (45 s after start, every 6 h, full auto update); SelfTest; Snapshot
-  MatDesktop/          COPY of MatDesign's MatDesktop 0.5.1
+  MatDesktop/          COPY of MatDesign's MatDesktop 0.6.1
 tests/ThixSense.Tests  SensorTests, CoreTests, LogTests, SyncTests, PlatformTests, WindowsTests, MacTests (+ Fixtures/mac), UiTests, SensorUiTests,
-                       LogAlertUiTests, SettingsDevicesUiTests, CompactTrayUiTests, NarrowWindowUiTests, SystemSummaryUiTests, ExitUiTests;
-                       TestData, UiHarness, FakeCloud = MatCloud's general sync in memory, Repository
+                       LogAlertUiTests, SettingsDevicesUiTests, CompactTrayUiTests, NarrowWindowUiTests, SystemSummaryUiTests, ExitUiTests,
+                       LanguageTests; GermanTexts, TestData, UiHarness, FakeCloud = MatCloud's general sync in memory, Repository
 ```
 
 ## Conventions

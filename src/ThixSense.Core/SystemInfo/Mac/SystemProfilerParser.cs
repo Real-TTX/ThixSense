@@ -307,7 +307,7 @@ internal static partial class SystemProfilerParser
             return panel;
         }
 
-        return given.Length == 0 || given == "Color LCD" ? (isInternal ? "Integriertes Display" : "Bildschirm") : given;
+        return given.Length == 0 || given == "Color LCD" ? (isInternal ? T("Integriertes Display", "Built-in display") : T("Bildschirm", "Display")) : given;
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------------

@@ -139,7 +139,7 @@ public static class InstallerOptions
         if (Config.DesktopShortcut is not null && choices.DesktopShortcut is { } shortcut && OperatingSystem.IsWindows())
         {
             InstallService.SetDesktopShortcut(shortcut);
-            log(shortcut ? "Desktop-Verknüpfung angelegt" : "Keine Desktop-Verknüpfung");
+            log(shortcut ? T("Desktop-Verknüpfung angelegt", "Desktop shortcut created") : T("Keine Desktop-Verknüpfung", "No desktop shortcut"));
         }
 
         if (Config.Autostart is not null && choices.Autostart is { } autostart)
@@ -147,12 +147,12 @@ public static class InstallerOptions
             if (autostart)
             {
                 AutostartService.WriteEntry(executable);
-                log(OperatingSystem.IsMacOS() ? "Startet bei der Anmeldung" : "Autostart bei der Windows-Anmeldung eingerichtet");
+                log(OperatingSystem.IsMacOS() ? T("Startet bei der Anmeldung", "Starts at sign-in") : T("Autostart bei der Windows-Anmeldung eingerichtet", "Start at Windows sign-in set up"));
             }
             else
             {
                 AutostartService.RemoveEntry();
-                log("Kein Autostart");
+                log(T("Kein Autostart", "No start at sign-in"));
             }
         }
 
@@ -161,7 +161,7 @@ public static class InstallerOptions
             try
             {
                 SettingsService.Update(settings => settings with { InstallUpdatesAutomatically = updates });
-                log(updates ? "Updates werden automatisch installiert" : "Updates werden nur angeboten");
+                log(updates ? T("Updates werden automatisch installiert", "Updates are installed automatically") : T("Updates werden nur angeboten", "Updates are only offered"));
             }
             catch (BusinessException exception)
             {
@@ -175,7 +175,7 @@ public static class InstallerOptions
             try
             {
                 SettingsService.Update(settings => settings with { MinimizeToTray = tray });
-                log(tray ? "Läuft nach dem Schließen im Tray weiter" : "Kein Symbol im Tray, Schließen beendet");
+                log(tray ? T("Läuft nach dem Schließen im Tray weiter", "Keeps running in the tray after closing") : T("Kein Symbol im Tray, Schließen beendet", "No icon in the tray, closing quits"));
             }
             catch (BusinessException exception)
             {

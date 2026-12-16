@@ -56,7 +56,7 @@ public sealed class LineChart : Control
     public bool IsZoomable { get; set; }
 
     /// <summary>The text while there are no values.</summary>
-    public string EmptyText { get; set; } = "Noch keine Werte";
+    public string EmptyText { get; set; } = T("Noch keine Werte", "No values yet");
 
     public IReadOnlyList<ChartSeries> Series
     {
@@ -364,10 +364,23 @@ public sealed class LineChart : Control
         {
             var time = new DateTimeOffset(new DateTime(ticks), local.Offset);
             var x = _plot.Left + (time - start).TotalSeconds / Math.Max(1, span.TotalSeconds) * _plot.Width;
-            var text = ChartPaint.Text(this, time.ToString(withSeconds ? "HH:mm:ss" : span > TimeSpan.FromDays(1) ? "dd.MM. HH:mm" : "HH:mm"), MatTokens.Type.FsXs, muted);
+            var text = ChartPaint.Text(this, AxisTime(time, withSeconds, span > TimeSpan.FromDays(1)), MatTokens.Type.FsXs, muted);
             var left = Math.Clamp(x - text.Width / 2, _plot.Left - 4, Bounds.Width - text.Width);
             context.DrawText(text, new Point(left, _plot.Bottom + 7));
         }
+    }
+
+    /// <summary>A label of the time axis: "14:32:10", "30.11. 14:32", "14:32" (English in the culture: "2:32:10 PM", "Nov 30 2:32 PM", "2:32 PM").</summary>
+    private static string AxisTime(DateTimeOffset time, bool withSeconds, bool withDay)
+    {
+        if (IsGerman)
+        {
+            return time.ToString(withSeconds ? "HH:mm:ss" : withDay ? "dd.MM. HH:mm" : "HH:mm");
+        }
+
+        return withSeconds ? time.ToString("T", Culture)
+            : withDay ? time.ToString(Culture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM", StringComparison.Ordinal), Culture) + " " + time.ToString("t", Culture)
+            : time.ToString("t", Culture);
     }
 
     private void DrawSelection(DrawingContext context)
@@ -448,5 +461,5 @@ public sealed class LineChart : Control
     }
 
     private void UpdateName() =>
-        AutomationProperties.SetName(this, _series.Count == 0 ? EmptyText : "Diagramm: " + string.Join(", ", _series.Select(series => series.Name)));
+        AutomationProperties.SetName(this, _series.Count == 0 ? EmptyText : T("Diagramm: ", "Chart: ") + string.Join(", ", _series.Select(series => series.Name)));
 }

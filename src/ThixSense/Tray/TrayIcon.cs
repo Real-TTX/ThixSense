@@ -137,7 +137,7 @@ internal sealed class TrayIcon : IDisposable
     {
         _menu.State = State;
         var snapshot = SensorHub.Current;
-        _menu.TooltipText = LogService.Current is { } log ? $"Protokoll läuft: {log.Name}" : snapshot.Status.Message;
+        _menu.TooltipText = LogService.Current is { } log ? F("Protokoll läuft: {0}", "Log running: {0}", log.Name) : snapshot.Status.Message;
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
         var separator = OperatingSystem.IsWindows() ? "\t" : "   ";
@@ -149,8 +149,8 @@ internal sealed class TrayIcon : IDisposable
         }
 
         _menu.AddOwnSeparator();
-        _menu.AddOwn(CompactWindow.IsOpen ? "Kompaktansicht schließen" : "Kompaktansicht", CompactWindow.Toggle);
-        _menu.AddOwn(LogService.IsRunning ? "Protokoll stoppen" : "Protokoll starten", ToggleLog, enabled: LogService.IsRunning || !AccessPolicy.IsLoggingDisabled);
+        _menu.AddOwn(CompactWindow.IsOpen ? T("Kompaktansicht schließen", "Close compact view") : T("Kompaktansicht", "Compact view"), CompactWindow.Toggle);
+        _menu.AddOwn(LogService.IsRunning ? T("Protokoll stoppen", "Stop log") : T("Protokoll starten", "Start log"), ToggleLog, enabled: LogService.IsRunning || !AccessPolicy.IsLoggingDisabled);
     }
 
     /// <summary>
@@ -166,7 +166,8 @@ internal sealed class TrayIcon : IDisposable
                 if (await LogActions.StopAsync() is { } stopped)
                 {
                     var id = stopped.Id;
-                    ShowNotification("Protokoll gespeichert", $"„{stopped.Name}“ – {Texts.Count((int)stopped.SampleCount, "Messung", "Messungen")}.",
+                    ShowNotification(T("Protokoll gespeichert", "Log saved"),
+                        F("„{0}“ – {1}.", "“{0}” – {1}.", stopped.Name, Texts.Count((int)stopped.SampleCount, T("Messung", "sample"), T("Messungen", "samples"))),
                         navigate: window => window.ShowLog(id));
                 }
             }
@@ -177,7 +178,7 @@ internal sealed class TrayIcon : IDisposable
         }
         catch (BusinessException exception)
         {
-            ShowNotification("Protokoll", exception.Message, isWarning: true);
+            ShowNotification(T("Protokoll", "Log"), exception.Message, isWarning: true);
         }
 
         Refresh();

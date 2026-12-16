@@ -34,10 +34,13 @@ public sealed record ElevatedJob(ElevatedJobKind Kind)
     public int Format { get; init; } = CurrentFormat;
 
     public Guid Id { get; init; } = Guid.NewGuid();
+
+    /// <summary>The language of the program that asked ("de" / "en"): the elevated process answers in it (<see cref="ElevatedResult.Message"/>), whatever its own system says.</summary>
+    public string? Language { get; init; } = CoreLanguage.IsGerman ? "de" : "en";
 }
 
 /// <summary>
-/// What an elevated job answered: whether it worked and – in German, complete – what happened. <see cref="NeedsAttention"/>: it worked, but the
+/// What an elevated job answered: whether it worked and – in the language of the job, complete – what happened. <see cref="NeedsAttention"/>: it worked, but the
 /// message says something to do or to know (a restart of Windows, PawnIO missing, a newer service kept).
 /// </summary>
 public sealed record ElevatedResult(bool Success, string Message)
@@ -61,9 +64,11 @@ public static class ElevationService
     /// <summary>Windows' ERROR_CANCELLED: the person declined the UAC prompt.</summary>
     public const int DeclinedCode = 1223;
 
-    private const string DeclinedMessage = "Abgebrochen – ohne Administratorrechte kann der Sensordienst nicht eingerichtet werden.";
+    private static string DeclinedMessage => T("Abgebrochen – ohne Administratorrechte kann der Sensordienst nicht eingerichtet werden.",
+        "Canceled – the sensor service cannot be set up without administrator rights.");
 
-    private const string DeclinedRemovalMessage = "Abgebrochen – ohne Administratorrechte lassen sich der Sensordienst und PawnIO nicht entfernen.";
+    private static string DeclinedRemovalMessage => T("Abgebrochen – ohne Administratorrechte lassen sich der Sensordienst und PawnIO nicht entfernen.",
+        "Canceled – the sensor service and PawnIO cannot be removed without administrator rights.");
 
     /// <summary>Tests answer instead of UAC (the whole job).</summary>
     internal static Func<ElevatedJob, ElevatedResult>? ForTests { get; set; }
@@ -128,7 +133,7 @@ public static class ElevationService
                 throw new BusinessException(DeclinedMessageOf(job.Kind));
             }
 
-            return ReadResult(resultFile) ?? new ElevatedResult(false, $"Der Auftrag endete ohne Antwort (Code {exitCode}).");
+            return ReadResult(resultFile) ?? new ElevatedResult(false, F("Der Auftrag endete ohne Antwort (Code {0}).", "The job ended without an answer (code {0}).", exitCode));
         }
         finally
         {
@@ -160,10 +165,11 @@ public static class ElevationService
         try
         {
             var job = ReadJob(File.ReadAllText(jobFile, Encoding.UTF8), expectedHash);
+            UseLanguage(job.Language);
             EnsureAllowed(job.Kind);
             if (!IsElevated)
             {
-                throw new BusinessException("Ohne Administratorrechte – nichts ausgeführt.");
+                throw new BusinessException(T("Ohne Administratorrechte – nichts ausgeführt.", "Without administrator rights – nothing was done."));
             }
 
             Log.Info($"Elevated job {job.Kind} ({job.Id:N})");
@@ -177,7 +183,7 @@ public static class ElevationService
         {
             // whatever went wrong, the caller gets a result with the reason (never only "ended without an answer")
             Log.Error("The elevated job failed", exception);
-            result = new ElevatedResult(false, $"Der Auftrag ist fehlgeschlagen: {exception.Message}");
+            result = new ElevatedResult(false, F("Der Auftrag ist fehlgeschlagen: {0}", "The job failed: {0}", exception.Message));
         }
 
         Log.Info($"Elevated job: {(result.Success ? "done" : "failed")} – {result.Message}");
@@ -193,6 +199,19 @@ public static class ElevationService
         }
     }
 
+    /// <summary>The elevated process speaks the language of the program that started it (it has no settings of its own to read).</summary>
+    private static void UseLanguage(string? language)
+    {
+        if (language is not ("de" or "en") || CoreLanguage.IsGerman == (language == "de"))
+        {
+            return;
+        }
+
+        var culture = System.Globalization.CultureInfo.GetCultureInfo(language);
+        System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
+        System.Globalization.CultureInfo.CurrentUICulture = culture;
+    }
+
     /// <summary>Whether a job installs or replaces something (the policy DisableSensorService forbids those; removing stays allowed).</summary>
     internal static bool Installs(ElevatedJobKind kind) =>
         kind is ElevatedJobKind.InstallSensorService or ElevatedJobKind.UpdateSensorService or ElevatedJobKind.InstallPawnIo;
@@ -205,7 +224,7 @@ public static class ElevationService
     {
         if (!string.Equals(HashOf(json), expectedHash, StringComparison.OrdinalIgnoreCase))
         {
-            throw new BusinessException("Der Auftrag wurde nach der Abfrage verändert – nichts ausgeführt.");
+            throw new BusinessException(T("Der Auftrag wurde nach der Abfrage verändert – nichts ausgeführt.", "The job was changed after the prompt – nothing was done."));
         }
 
         ElevatedJob? job;
@@ -215,22 +234,22 @@ public static class ElevationService
         }
         catch (JsonException)
         {
-            throw new BusinessException("Der Auftrag ist ungültig – nichts ausgeführt.");
+            throw new BusinessException(T("Der Auftrag ist ungültig – nichts ausgeführt.", "The job is not valid – nothing was done."));
         }
 
         if (job is null)
         {
-            throw new BusinessException("Der Auftrag ist leer.");
+            throw new BusinessException(T("Der Auftrag ist leer.", "The job is empty."));
         }
 
         if (job.Format != ElevatedJob.CurrentFormat)
         {
-            throw new BusinessException("Dieses Auftragsformat ist unbekannt – nichts ausgeführt.");
+            throw new BusinessException(T("Dieses Auftragsformat ist unbekannt – nichts ausgeführt.", "This job format is unknown – nothing was done."));
         }
 
         if (!Enum.IsDefined(job.Kind))
         {
-            throw new BusinessException("Diesen Auftrag gibt es nicht – nichts ausgeführt.");
+            throw new BusinessException(T("Diesen Auftrag gibt es nicht – nichts ausgeführt.", "This job does not exist – nothing was done."));
         }
 
         return job;

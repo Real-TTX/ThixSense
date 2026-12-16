@@ -34,7 +34,7 @@ public sealed class ListToolbar : WrapPanel
 
         if (sorts is { Count: > 0 })
         {
-            _sort = Choice("Sortierung", sorts, 180);
+            _sort = Choice(T("Sortierung", "Sort order"), sorts, 180);
             Add(_sort);
         }
     }

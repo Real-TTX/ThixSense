@@ -30,9 +30,9 @@ internal sealed class DiskSensors : IMacSensorGroup
             }
 
             catalog.AddHardware(key, disk.Model.Length > 0 ? disk.Model : disk.BsdName, HardwareKind.Storage);
-            catalog.AddSensor($"{key}/activity", key, "Aktivität", SensorKind.Load);
-            catalog.AddSensor($"{key}/read", key, "Lesen", SensorKind.Throughput);
-            catalog.AddSensor($"{key}/write", key, "Schreiben", SensorKind.Throughput);
+            catalog.AddSensor($"{key}/activity", key, T("Aktivität", "Activity"), SensorKind.Load);
+            catalog.AddSensor($"{key}/read", key, T("Lesen", "Read"), SensorKind.Throughput);
+            catalog.AddSensor($"{key}/write", key, T("Schreiben", "Write"), SensorKind.Throughput);
             _discovered.Add(disk.BsdName);
         }
     }

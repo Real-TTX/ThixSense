@@ -101,28 +101,30 @@ public static class SettingsService
     {
         if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.TemperatureUnit) || !Enum.IsDefined(settings.Compact.Size))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."));
         }
 
         if (settings.PollingIntervalMs is < MinPollingIntervalMs or > MaxPollingIntervalMs)
         {
-            throw new BusinessException($"Das Abfrageintervall muss zwischen {MinPollingIntervalMs} ms und {MaxPollingIntervalMs / 1000} s liegen.",
+            throw new BusinessException(F("Das Abfrageintervall muss zwischen {0} ms und {1} s liegen.", "The polling interval must be between {0} ms and {1} s.",
+                    MinPollingIntervalMs, MaxPollingIntervalMs / 1000),
                 nameof(AppSettings.PollingIntervalMs));
         }
 
         if (settings.HistoryMinutes is < MinHistoryMinutes or > MaxHistoryMinutes)
         {
-            throw new BusinessException($"Der Verlauf muss zwischen {MinHistoryMinutes} und {MaxHistoryMinutes} Minuten lang sein.", nameof(AppSettings.HistoryMinutes));
+            throw new BusinessException(F("Der Verlauf muss zwischen {0} und {1} Minuten lang sein.", "The history must be between {0} and {1} minutes long.",
+                MinHistoryMinutes, MaxHistoryMinutes), nameof(AppSettings.HistoryMinutes));
         }
 
         if (settings.Compact.Opacity is < MinCompactOpacity or > 1)
         {
-            throw new BusinessException("Die Deckkraft muss zwischen 60 % und 100 % liegen.", "CompactOpacity");
+            throw new BusinessException(T("Die Deckkraft muss zwischen 60 % und 100 % liegen.", "The opacity must be between 60 % and 100 %."), "CompactOpacity");
         }
 
         if (!ShareStatusChoices.Contains(settings.ShareStatusMinutes))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.", nameof(AppSettings.ShareStatusMinutes));
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."), nameof(AppSettings.ShareStatusMinutes));
         }
 
         ValidateLogging(settings.Logging);
@@ -132,17 +134,19 @@ public static class SettingsService
     {
         if (logging.Folder.Length > 0 && !Path.IsPathFullyQualified(logging.Folder))
         {
-            throw new BusinessException("Bitte einen vollständigen Ordnerpfad angeben.", "LogFolder");
+            throw new BusinessException(T("Bitte einen vollständigen Ordnerpfad angeben.", "Please enter a full folder path."), "LogFolder");
         }
 
         if (logging.IntervalMs is < MinLogIntervalMs or > MaxLogIntervalMs)
         {
-            throw new BusinessException($"Das Intervall eines Protokolls muss zwischen {MinLogIntervalMs} ms und {MaxLogIntervalMs / 1000} s liegen.", "LogIntervalMs");
+            throw new BusinessException(F("Das Intervall eines Protokolls muss zwischen {0} ms und {1} s liegen.", "The interval of a log must be between {0} ms and {1} s.",
+                MinLogIntervalMs, MaxLogIntervalMs / 1000), "LogIntervalMs");
         }
 
         if (logging.MaxFileMegabytes is < MinLogFileMegabytes or > MaxLogFileMegabytes)
         {
-            throw new BusinessException($"Das Größenlimit muss zwischen {MinLogFileMegabytes} MB und {MaxLogFileMegabytes} MB liegen.", "LogMaxFileMegabytes");
+            throw new BusinessException(F("Das Größenlimit muss zwischen {0} MB und {1} MB liegen.", "The size limit must be between {0} MB and {1} MB.",
+                MinLogFileMegabytes, MaxLogFileMegabytes), "LogMaxFileMegabytes");
         }
     }
 }

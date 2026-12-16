@@ -16,21 +16,21 @@ namespace ThixSense.Pages;
 /// </summary>
 public sealed class SensorsPage : UserControl, ISensePage
 {
-    private const string AllHardware = "Alle Hardware";
-    private const string AllKinds = "Alle Arten";
-    private static readonly string[] Sorts = ["Reihenfolge der Quelle", "Nach Name", "Nach Art"];
+    private static string AllHardware => T("Alle Hardware", "All hardware");
+    private static string AllKinds => T("Alle Arten", "All types");
+    private static string[] Sorts => [T("Reihenfolge der Quelle", "Order of the source"), T("Nach Name", "By name"), T("Nach Art", "By type")];
 
-    private readonly ListToolbar _toolbar = new("Sensoren durchsuchen", [AllHardware], Sorts);
+    private readonly ListToolbar _toolbar = new(T("Sensoren durchsuchen", "Search sensors"), [AllHardware], Sorts);
     private readonly ComboBox _kindFilter;
     private readonly CheckBox _onlyFavorites;
     private readonly CheckBox _showHidden;
-    private readonly CheckBox _density = new() { Content = "Kompakt" };
-    private readonly SensorTree _tree = new("Sensoren");
+    private readonly CheckBox _density = new() { Content = T("Kompakt", "Compact") };
+    private readonly SensorTree _tree = new(T("Sensoren", "Sensors"));
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
-    private readonly Button _resetButton = PageLayout.Button("restore", "Statistik zurücksetzen");
-    private readonly Button _logButton = PageLayout.Button("play", "Protokoll starten");
-    private readonly Button _compactButton = PageLayout.Button("tv", "Kompaktansicht");
+    private readonly Button _resetButton = PageLayout.Button("restore", T("Statistik zurücksetzen", "Reset statistics"));
+    private readonly Button _logButton = PageLayout.Button("play", T("Protokoll starten", "Start log"));
+    private readonly Button _compactButton = PageLayout.Button("tv", T("Kompaktansicht", "Compact view"));
     private readonly Control _listView;
     private readonly SensorDetailView _detail = new();
     private List<HardwareInfo> _hardwareChoices = [];
@@ -39,12 +39,12 @@ public sealed class SensorsPage : UserControl, ISensePage
     public SensorsPage()
     {
         this.Use(BackgroundProperty, "Mat.Surface");
-        _kindFilter = _toolbar.AddFilter("Art", [AllKinds], 150);
-        _onlyFavorites = _toolbar.AddToggle("Nur Favoriten", afterSort: true);
-        _showHidden = _toolbar.AddToggle("Ausgeblendete zeigen", afterSort: true);
+        _kindFilter = _toolbar.AddFilter(T("Art", "Type"), [AllKinds], 150);
+        _onlyFavorites = _toolbar.AddToggle(T("Nur Favoriten", "Only favorites"), afterSort: true);
+        _showHidden = _toolbar.AddToggle(T("Ausgeblendete zeigen", "Show hidden"), afterSort: true);
         _toolbar.Search.Width = 230;
         _density.IsChecked = SettingsService.Get().SensorTable.IsCompact;
-        ToolTip.SetTip(_density, "Enge Zeilen wie im Sensorfenster von HWiNFO");
+        ToolTip.SetTip(_density, T("Enge Zeilen wie im Sensorfenster von HWiNFO", "Tight rows like the sensor window of HWiNFO"));
         _density.IsCheckedChanged += (_, _) =>
         {
             var compact = _density.IsChecked == true;
@@ -61,10 +61,11 @@ public sealed class SensorsPage : UserControl, ISensePage
         _resetButton.Click += (_, _) => ResetStatistics();
         _logButton.Click += async (_, _) => await ToggleLogAsync();
         _compactButton.Click += (_, _) => Compact.CompactWindow.Toggle();
-        ToolTip.SetTip(_resetButton, "Minimum, Maximum und Durchschnitt beginnen neu");
+        ToolTip.SetTip(_resetButton, T("Minimum, Maximum und Durchschnitt beginnen neu", "Minimum, maximum and average start over"));
         var actions = new ActionBar { Children = { _resetButton, _logButton, _compactButton } };
-        _listView = PageLayout.List("Sensoren",
-            "Jeder Sensor dieses Computers mit aktuellem Wert, Minimum, Maximum und Durchschnitt. Ein Klick öffnet seinen Verlauf; mit dem Stern wird er ein Favorit.",
+        _listView = PageLayout.List(T("Sensoren", "Sensors"),
+            T("Jeder Sensor dieses Computers mit aktuellem Wert, Minimum, Maximum und Durchschnitt. Ein Klick öffnet seinen Verlauf; mit dem Stern wird er ein Favorit.",
+                "Every sensor of this computer with its current value, minimum, maximum and average. A click opens its history; the star makes it a favorite."),
             _toolbar, _message, _tree, actions, _count);
         _detail.Closed += (_, _) => ShowList();
         Content = _listView;
@@ -145,7 +146,7 @@ public sealed class SensorsPage : UserControl, ISensePage
         if (SensorHub.Current.Catalog.Find(key) is not { } sensor)
         {
             ShowList();
-            _message.Show("Diesen Sensor gibt es auf diesem Computer gerade nicht.", InfoSeverity.Warning);
+            _message.Show(T("Diesen Sensor gibt es auf diesem Computer gerade nicht.", "This sensor does not exist on this computer right now."), InfoSeverity.Warning);
             return false;
         }
 
@@ -161,7 +162,7 @@ public sealed class SensorsPage : UserControl, ISensePage
             UpdateFilterChoices(snapshot.Catalog);
         }
 
-        _tree.EmptyText = snapshot.Catalog.Sensors.Count == 0 ? snapshot.Status.Message : "Kein Sensor passt zur Suche oder zum Filter.";
+        _tree.EmptyText = snapshot.Catalog.Sensors.Count == 0 ? snapshot.Status.Message : T("Kein Sensor passt zur Suche oder zum Filter.", "No sensor matches the search or the filter.");
         var built = _tree.BuildCount;
         _tree.Show(snapshot);
         if (_tree.BuildCount != built)
@@ -234,22 +235,23 @@ public sealed class SensorsPage : UserControl, ISensePage
         var all = catalog.Sensors.Count;
         var shown = _tree.Rows.Count;
         var hidden = catalog.Sensors.Count(sensor => SensorPreferenceService.Of(sensor.Key).IsHidden);
-        _count.Text = (shown == all ? Texts.Count(all, "Sensor", "Sensoren") : $"{Ui.FormatCount(shown)} von {Texts.Count(all, "Sensor", "Sensoren")}")
-                      + (hidden > 0 && _showHidden.IsChecked != true ? $" · {Ui.FormatCount(hidden)} ausgeblendet" : "");
+        var total = Texts.Count(all, T("Sensor", "sensor"), T("Sensoren", "sensors"));
+        _count.Text = (shown == all ? total : F("{0} von {1}", "{0} of {1}", Ui.FormatCount(shown), total))
+                      + (hidden > 0 && _showHidden.IsChecked != true ? F(" · {0} ausgeblendet", " · {0} hidden", Ui.FormatCount(hidden)) : "");
     }
 
     private void UpdateLogButton()
     {
         var running = LogService.IsRunning;
         ((IconLabel)_logButton.Content!).Icon = running ? "stop" : "play";
-        ((IconLabel)_logButton.Content!).Text = running ? "Protokoll stoppen" : "Protokoll starten";
+        ((IconLabel)_logButton.Content!).Text = running ? T("Protokoll stoppen", "Stop log") : T("Protokoll starten", "Start log");
         _logButton.IsEnabled = running || !AccessPolicy.IsLoggingDisabled;
     }
 
     private void ResetStatistics()
     {
         SensorHub.ResetStatistics();
-        _message.Show("Minimum, Maximum und Durchschnitt beginnen jetzt neu.", InfoSeverity.Success);
+        _message.Show(T("Minimum, Maximum und Durchschnitt beginnen jetzt neu.", "Minimum, maximum and average start over now."), InfoSeverity.Success);
     }
 
     /// <summary>"Protokoll starten" / "stoppen": the file work off the UI thread, the button waits for it.</summary>
@@ -263,14 +265,16 @@ public sealed class SensorsPage : UserControl, ISensePage
                 if (await LogActions.StopAsync() is { } log)
                 {
                     var id = log.Id;
-                    _message.Show($"Das Protokoll „{log.Name}“ ist gespeichert ({Texts.Count((int)log.SampleCount, "Messung", "Messungen")}).", InfoSeverity.Success,
-                        "Öffnen", () => (Ui.WindowOf(this) as MainWindow)?.ShowLog(id));
+                    _message.Show(F("Das Protokoll „{0}“ ist gespeichert ({1}).", "The log “{0}” is saved ({1}).", log.Name,
+                            Texts.Count((int)log.SampleCount, T("Messung", "sample"), T("Messungen", "samples"))), InfoSeverity.Success,
+                        T("Öffnen", "Open"), () => (Ui.WindowOf(this) as MainWindow)?.ShowLog(id));
                 }
             }
             else
             {
                 var log = await LogActions.StartAsync();
-                _message.Show($"Das Protokoll läuft: {Texts.Count(log.Sensors.Count, "Sensor", "Sensoren")} alle {Texts.Interval(log.IntervalMs)}. Es endet mit „Protokoll stoppen“.",
+                _message.Show(F("Das Protokoll läuft: {0} alle {1}. Es endet mit „Protokoll stoppen“.", "The log is running: {0} every {1}. It ends with “Stop log”.",
+                        Texts.Count(log.Sensors.Count, T("Sensor", "sensor"), T("Sensoren", "sensors")), Texts.Interval(log.IntervalMs)),
                     InfoSeverity.Info);
             }
         }
@@ -305,13 +309,16 @@ public sealed class SensorsPage : UserControl, ISensePage
                     break;
                 case SensorAction.Tray:
                     SensorPreferenceService.Set(sensor.Key, preference with { ShowInTray = !preference.ShowInTray });
-                    _message.Show(preference.ShowInTray ? $"„{name}“ steht nicht mehr im Infobereich." : $"„{name}“ steht jetzt im Infobereich.", InfoSeverity.Success);
+                    _message.Show(preference.ShowInTray
+                        ? F("„{0}“ steht nicht mehr im Infobereich.", "“{0}” is no longer in the notification area.", name)
+                        : F("„{0}“ steht jetzt im Infobereich.", "“{0}” is now in the notification area.", name), InfoSeverity.Success);
                     break;
                 case SensorAction.Hide:
                     SensorPreferenceService.Set(sensor.Key, preference with { IsHidden = !preference.IsHidden });
                     if (!preference.IsHidden)
                     {
-                        _message.Show($"„{name}“ ist ausgeblendet – auch in neuen Protokollen. „Ausgeblendete zeigen“ zeigt ihn wieder.", InfoSeverity.Info, "Rückgängig",
+                        _message.Show(F("„{0}“ ist ausgeblendet – auch in neuen Protokollen. „Ausgeblendete zeigen“ zeigt ihn wieder.",
+                                "“{0}” is hidden – also in new logs. “Show hidden” shows it again.", name), InfoSeverity.Info, T("Rückgängig", "Undo"),
                             () => Act(new SensorActionRequest(SensorAction.Hide, sensor)), "restore");
                     }
                     else
@@ -325,7 +332,7 @@ public sealed class SensorsPage : UserControl, ISensePage
                     break;
                 case SensorAction.Copy:
                     await Ui.CopyTextAsync(this, CopyText(sensor));
-                    _message.Show($"„{name}“ ist in der Zwischenablage.", InfoSeverity.Success);
+                    _message.Show(F("„{0}“ ist in der Zwischenablage.", "“{0}” is on the clipboard.", name), InfoSeverity.Success);
                     break;
             }
         }
@@ -346,6 +353,7 @@ public sealed class SensorsPage : UserControl, ISensePage
 
         var reference = Math.Max(Math.Abs(stats.Maximum), Math.Abs(stats.Minimum));
         string Value(double value) => SensorFormat.ValueScaled(sensor.Kind, value, reference);
-        return $"{name}: {Value(stats.Current)} (Min. {Value(stats.Minimum)}, Max. {Value(stats.Maximum)}, Ø {Value(stats.Average)})";
+        return F("{0}: {1} (Min. {2}, Max. {3}, Ø {4})", "{0}: {1} (Min {2}, Max {3}, Avg {4})", name, Value(stats.Current), Value(stats.Minimum), Value(stats.Maximum),
+            Value(stats.Average));
     }
 }

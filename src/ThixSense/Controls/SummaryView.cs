@@ -17,15 +17,15 @@ namespace ThixSense.Controls;
 /// </summary>
 public sealed class SummaryView : UserControl
 {
-    public const string OverviewTab = "Übersicht";
-    public const string CpuTab = "Prozessor";
-    public const string GraphicsTab = "Grafik";
-    public const string MemoryTab = "Speicher";
-    public const string BoardTab = "Mainboard";
-    public const string DrivesTab = "Laufwerke";
-    public const string NetworkTab = "Netzwerk";
-    public const string OsTab = "Betriebssystem";
-    public const string BatteryTab = "Akku";
+    public static string OverviewTab => T("Übersicht", "Overview");
+    public static string CpuTab => T("Prozessor", "Processor");
+    public static string GraphicsTab => T("Grafik", "Graphics");
+    public static string MemoryTab => T("Speicher", "Memory");
+    public static string BoardTab => T("Mainboard", "Motherboard");
+    public static string DrivesTab => T("Laufwerke", "Drives");
+    public static string NetworkTab => T("Netzwerk", "Network");
+    public static string OsTab => T("Betriebssystem", "Operating system");
+    public static string BatteryTab => T("Akku", "Battery");
 
     private readonly TabControl _tabs = new();
 
@@ -103,16 +103,16 @@ public sealed class SummaryView : UserControl
     {
         var facts = new List<MatFact>();
         Add(facts, "Computer", summary.Computer?.Name);
-        Add(facts, "Modell", Join(" ", summary.Computer?.Manufacturer, summary.Computer?.Model));
-        Add(facts, "Betriebssystem", summary.Os is { } os ? Join(" ", os.Name, os.Version) : null);
-        Add(facts, "Prozessor", summary.Cpu?.Name);
-        Add(facts, "Grafik", summary.Gpus.Count > 0 ? string.Join(", ", summary.Gpus.Select(gpu => gpu.Name)) : null);
-        Add(facts, "Arbeitsspeicher", summary.Memory is { TotalBytes: > 0 } memory ? Join(" ", Ui.FormatSize(memory.TotalBytes), memory.Type) : null);
-        Add(facts, "Mainboard", summary.Motherboard is { } board ? Join(" ", board.Manufacturer, board.Product) : null);
-        Add(facts, "Laufwerke", summary.Drives.Count > 0 ? string.Join(", ", summary.Drives.Select(drive => $"{drive.Model} ({Ui.FormatSize(drive.SizeBytes)})")) : null);
-        Add(facts, "Bildschirme", summary.Displays.Count > 0 ? string.Join(", ", summary.Displays.Select(DisplayText)) : null);
-        Add(facts, "Akku", summary.Battery is { HealthPercent: { } health } ? $"{health.ToString("0", Culture)} % der ursprünglichen Kapazität" : summary.Battery is not null ? "vorhanden" : null);
-        Add(facts, "Läuft seit", uptime);
+        Add(facts, T("Modell", "Model"), Join(" ", summary.Computer?.Manufacturer, summary.Computer?.Model));
+        Add(facts, T("Betriebssystem", "Operating system"), summary.Os is { } os ? Join(" ", os.Name, os.Version) : null);
+        Add(facts, T("Prozessor", "Processor"), summary.Cpu?.Name);
+        Add(facts, T("Grafik", "Graphics"), summary.Gpus.Count > 0 ? string.Join(", ", summary.Gpus.Select(gpu => gpu.Name)) : null);
+        Add(facts, T("Arbeitsspeicher", "Memory"), summary.Memory is { TotalBytes: > 0 } memory ? Join(" ", Ui.FormatSize(memory.TotalBytes), memory.Type) : null);
+        Add(facts, T("Mainboard", "Motherboard"), summary.Motherboard is { } board ? Join(" ", board.Manufacturer, board.Product) : null);
+        Add(facts, T("Laufwerke", "Drives"), summary.Drives.Count > 0 ? string.Join(", ", summary.Drives.Select(drive => $"{drive.Model} ({Ui.FormatSize(drive.SizeBytes)})")) : null);
+        Add(facts, T("Bildschirme", "Displays"), summary.Displays.Count > 0 ? string.Join(", ", summary.Displays.Select(DisplayText)) : null);
+        Add(facts, T("Akku", "Battery"), summary.Battery is { HealthPercent: { } health } ? HealthText(health) : summary.Battery is not null ? T("vorhanden", "present") : null);
+        Add(facts, T("Läuft seit", "Running for"), uptime);
         return facts;
     }
 
@@ -120,41 +120,41 @@ public sealed class SummaryView : UserControl
     {
         var facts = new List<MatFact>();
         Add(facts, "Name", cpu.Name);
-        Add(facts, "Hersteller", cpu.Vendor);
-        Add(facts, "Kerne", cpu.PerformanceCores is { } performance && cpu.EfficiencyCores is { } efficiency
-            ? $"{cpu.Cores ?? performance + efficiency} ({performance} Leistung, {efficiency} Effizienz)"
+        Add(facts, T("Hersteller", "Manufacturer"), cpu.Vendor);
+        Add(facts, T("Kerne", "Cores"), cpu.PerformanceCores is { } performance && cpu.EfficiencyCores is { } efficiency
+            ? F("{0} ({1} Leistung, {2} Effizienz)", "{0} ({1} performance, {2} efficiency)", cpu.Cores ?? performance + efficiency, performance, efficiency)
             : cpu.Cores?.ToString(Culture));
         Add(facts, "Threads", cpu.Threads?.ToString(Culture));
-        Add(facts, "Prozessoren", cpu.Packages is > 1 ? cpu.Packages.Value.ToString(Culture) : null);
-        Add(facts, "Sockel", cpu.Socket);
-        Add(facts, "Basistakt", cpu.BaseClockMhz is { } baseClock ? SensorFormat.Value(SensorKind.Clock, baseClock) : null);
-        Add(facts, "Höchster Takt", cpu.MaxClockMhz is { } maxClock ? SensorFormat.Value(SensorKind.Clock, maxClock) : null);
-        Add(facts, "L1-Cache", Cache(cpu.L1CacheKb));
-        Add(facts, "L2-Cache", Cache(cpu.L2CacheKb));
-        Add(facts, "L3-Cache", Cache(cpu.L3CacheKb));
-        Add(facts, "Befehlssätze", cpu.Features.Count > 0 ? string.Join(", ", cpu.Features) : null);
+        Add(facts, T("Prozessoren", "Processors"), cpu.Packages is > 1 ? cpu.Packages.Value.ToString(Culture) : null);
+        Add(facts, T("Sockel", "Socket"), cpu.Socket);
+        Add(facts, T("Basistakt", "Base clock"), cpu.BaseClockMhz is { } baseClock ? SensorFormat.Value(SensorKind.Clock, baseClock) : null);
+        Add(facts, T("Höchster Takt", "Maximum clock"), cpu.MaxClockMhz is { } maxClock ? SensorFormat.Value(SensorKind.Clock, maxClock) : null);
+        Add(facts, T("L1-Cache", "L1 cache"), Cache(cpu.L1CacheKb));
+        Add(facts, T("L2-Cache", "L2 cache"), Cache(cpu.L2CacheKb));
+        Add(facts, T("L3-Cache", "L3 cache"), Cache(cpu.L3CacheKb));
+        Add(facts, T("Befehlssätze", "Instruction sets"), cpu.Features.Count > 0 ? string.Join(", ", cpu.Features) : null);
         return facts;
     }
 
     private static List<MatFact> Gpu(GpuSummary gpu)
     {
         var facts = new List<MatFact>();
-        Add(facts, "Hersteller", gpu.Vendor);
-        Add(facts, "Grafikspeicher", gpu.MemoryBytes is > 0 ? Ui.FormatSize(gpu.MemoryBytes.Value) : null);
-        Add(facts, "Treiber", gpu.DriverVersion, mono: true);
-        Add(facts, "Treiberdatum", gpu.DriverDate?.ToString("dd.MM.yyyy", Culture));
+        Add(facts, T("Hersteller", "Manufacturer"), gpu.Vendor);
+        Add(facts, T("Grafikspeicher", "Graphics memory"), gpu.MemoryBytes is > 0 ? Ui.FormatSize(gpu.MemoryBytes.Value) : null);
+        Add(facts, T("Treiber", "Driver"), gpu.DriverVersion, mono: true);
+        Add(facts, T("Treiberdatum", "Driver date"), gpu.DriverDate?.ToString("d", Culture));
         return facts.Count > 0 ? facts : [new MatFact("Name", gpu.Name)];
     }
 
     private static List<Control> Displays(SystemSummary summary) =>
-        summary.Displays.Count == 0 ? [] : Card("Bildschirme", "tv", summary.Displays.Select(display => new MatFact(display.Name, DisplayDetail(display))).ToList());
+        summary.Displays.Count == 0 ? [] : Card(T("Bildschirme", "Displays"), "tv", summary.Displays.Select(display => new MatFact(display.Name, DisplayDetail(display))).ToList());
 
     private static List<MatFact> MemoryFacts(MemorySummary memory)
     {
         var facts = new List<MatFact>();
-        Add(facts, "Gesamt", memory.TotalBytes > 0 ? Ui.FormatSize(memory.TotalBytes) : null);
-        Add(facts, "Art", memory.Type);
-        Add(facts, "Module", memory.Modules.Count > 0 ? memory.Modules.Count.ToString(Culture) : null);
+        Add(facts, T("Gesamt", "Total"), memory.TotalBytes > 0 ? Ui.FormatSize(memory.TotalBytes) : null);
+        Add(facts, T("Art", "Type"), memory.Type);
+        Add(facts, T("Module", "Modules"), memory.Modules.Count > 0 ? memory.Modules.Count.ToString(Culture) : null);
         return facts;
     }
 
@@ -164,12 +164,12 @@ public sealed class SummaryView : UserControl
         foreach (var module in memory.Modules)
         {
             var moduleFacts = new List<MatFact>();
-            Add(moduleFacts, "Größe", Ui.FormatSize(module.SizeBytes));
-            Add(moduleFacts, "Geschwindigkeit", module.SpeedMts is { } speed ? $"{speed.ToString("N0", Culture)} MT/s" : null);
-            Add(moduleFacts, "Art", module.Type);
-            Add(moduleFacts, "Hersteller", module.Manufacturer);
-            Add(moduleFacts, "Teilenummer", module.PartNumber, mono: true);
-            cards.AddRange(Card(module.Slot is { Length: > 0 } slot ? $"Steckplatz {slot}" : "Modul", "layers", moduleFacts));
+            Add(moduleFacts, T("Größe", "Size"), Ui.FormatSize(module.SizeBytes));
+            Add(moduleFacts, T("Geschwindigkeit", "Speed"), module.SpeedMts is { } speed ? $"{speed.ToString("N0", Culture)} MT/s" : null);
+            Add(moduleFacts, T("Art", "Type"), module.Type);
+            Add(moduleFacts, T("Hersteller", "Manufacturer"), module.Manufacturer);
+            Add(moduleFacts, T("Teilenummer", "Part number"), module.PartNumber, mono: true);
+            cards.AddRange(Card(module.Slot is { Length: > 0 } slot ? F("Steckplatz {0}", "Slot {0}", slot) : T("Modul", "Module"), "layers", moduleFacts));
         }
 
         return cards;
@@ -178,24 +178,24 @@ public sealed class SummaryView : UserControl
     private static List<MatFact> Board(MotherboardSummary board)
     {
         var facts = new List<MatFact>();
-        Add(facts, "Hersteller", board.Manufacturer);
-        Add(facts, "Modell", board.Product);
-        Add(facts, "BIOS-Hersteller", board.BiosVendor);
-        Add(facts, "BIOS-Version", board.BiosVersion, mono: true);
-        Add(facts, "BIOS-Datum", board.BiosDate?.ToString("dd.MM.yyyy", Culture));
+        Add(facts, T("Hersteller", "Manufacturer"), board.Manufacturer);
+        Add(facts, T("Modell", "Model"), board.Product);
+        Add(facts, T("BIOS-Hersteller", "BIOS vendor"), board.BiosVendor);
+        Add(facts, T("BIOS-Version", "BIOS version"), board.BiosVersion, mono: true);
+        Add(facts, T("BIOS-Datum", "BIOS date"), board.BiosDate?.ToString("d", Culture));
         return facts;
     }
 
     private static List<MatFact> Drive(DriveSummary drive)
     {
         var facts = new List<MatFact>();
-        Add(facts, "Größe", Ui.FormatSize(drive.SizeBytes));
-        Add(facts, "Schnittstelle", drive.Interface);
-        Add(facts, "Art", drive.Kind switch
+        Add(facts, T("Größe", "Size"), Ui.FormatSize(drive.SizeBytes));
+        Add(facts, T("Schnittstelle", "Interface"), drive.Interface);
+        Add(facts, T("Art", "Type"), drive.Kind switch
         {
-            DriveKind.Nvme => "NVMe-SSD",
+            DriveKind.Nvme => T("NVMe-SSD", "NVMe SSD"),
             DriveKind.Ssd => "SSD",
-            DriveKind.Hdd => "Festplatte",
+            DriveKind.Hdd => T("Festplatte", "Hard disk"),
             _ => null,
         });
         return facts;
@@ -204,15 +204,15 @@ public sealed class SummaryView : UserControl
     private static List<MatFact> Adapter(NetworkAdapterSummary adapter)
     {
         var facts = new List<MatFact>();
-        Add(facts, "Art", adapter.Kind switch
+        Add(facts, T("Art", "Type"), adapter.Kind switch
         {
             NetworkKind.Ethernet => "Ethernet",
-            NetworkKind.WiFi => "WLAN",
+            NetworkKind.WiFi => T("WLAN", "Wi-Fi"),
             NetworkKind.Bluetooth => "Bluetooth",
-            NetworkKind.Virtual => "Virtuell",
-            _ => "Andere",
+            NetworkKind.Virtual => T("Virtuell", "Virtual"),
+            _ => T("Andere", "Other"),
         });
-        Add(facts, "Geschwindigkeit", adapter.SpeedBitsPerSecond is > 0 ? Speed(adapter.SpeedBitsPerSecond.Value) : null);
+        Add(facts, T("Geschwindigkeit", "Speed"), adapter.SpeedBitsPerSecond is > 0 ? Speed(adapter.SpeedBitsPerSecond.Value) : null);
         return facts;
     }
 
@@ -222,22 +222,26 @@ public sealed class SummaryView : UserControl
         Add(facts, "Name", os.Name);
         Add(facts, "Version", os.Version);
         Add(facts, "Build", os.Build, mono: true);
-        Add(facts, "Architektur", os.Architecture);
-        Add(facts, "Installiert am", os.InstallDate?.ToLocalTime().ToString("dd.MM.yyyy", Culture));
-        Add(facts, "Läuft seit", uptime);
+        Add(facts, T("Architektur", "Architecture"), os.Architecture);
+        Add(facts, T("Installiert am", "Installed on"), os.InstallDate?.ToLocalTime().ToString("d", Culture));
+        Add(facts, T("Läuft seit", "Running for"), uptime);
         return facts;
     }
 
     private static List<MatFact> Battery(BatterySummary battery)
     {
         var facts = new List<MatFact>();
-        Add(facts, "Zustand", battery.HealthPercent is { } health ? $"{health.ToString("0", Culture)} % der ursprünglichen Kapazität" : null);
-        Add(facts, "Ursprüngliche Kapazität", battery.DesignCapacityMwh is { } design ? $"{(design / 1000).ToString("0.0", Culture)} Wh" : null);
-        Add(facts, "Volle Ladung", battery.FullChargeCapacityMwh is { } full ? $"{(full / 1000).ToString("0.0", Culture)} Wh" : null);
-        Add(facts, "Ladezyklen", battery.Cycles?.ToString("N0", Culture));
-        Add(facts, "Zellchemie", battery.Chemistry);
+        Add(facts, T("Zustand", "Health"), battery.HealthPercent is { } health ? HealthText(health) : null);
+        Add(facts, T("Ursprüngliche Kapazität", "Design capacity"), battery.DesignCapacityMwh is { } design ? $"{(design / 1000).ToString("0.0", Culture)} Wh" : null);
+        Add(facts, T("Volle Ladung", "Full charge"), battery.FullChargeCapacityMwh is { } full ? $"{(full / 1000).ToString("0.0", Culture)} Wh" : null);
+        Add(facts, T("Ladezyklen", "Charge cycles"), battery.Cycles?.ToString("N0", Culture));
+        Add(facts, T("Zellchemie", "Cell chemistry"), battery.Chemistry);
         return facts;
     }
+
+    /// <summary>"92 % der ursprünglichen Kapazität".</summary>
+    private static string HealthText(double health) =>
+        F("{0} % der ursprünglichen Kapazität", "{0} % of the original capacity", health.ToString("0", Culture));
 
     // ---- Pieces -------------------------------------------------------------------------------------------------------------
 
@@ -297,9 +301,11 @@ public sealed class SummaryView : UserControl
         Join(" · ", display.Width is { } width && display.Height is { } height ? $"{width} × {height}" : null,
             display.RefreshHz is { } hz ? $"{hz.ToString("0", Culture)} Hz" : null) ?? "–";
 
-    /// <summary>After "Läuft seit" (dative): "1 Tag, 4 Std.", "3 Tagen, 4 Std.", "2 Std. 5 Min.".</summary>
+    /// <summary>After "Läuft seit" (dative): "1 Tag, 4 Std.", "3 Tagen, 4 Std.", "2 Std. 5 Min." (English after "Running for": "1 day, 4 h").</summary>
     public static string Uptime(TimeSpan uptime) => uptime.TotalDays >= 1
-        ? $"{(int)uptime.TotalDays} {((int)uptime.TotalDays == 1 ? "Tag" : "Tagen")}, {uptime.Hours} Std."
+        ? (int)uptime.TotalDays == 1
+            ? F("1 Tag, {0} Std.", "1 day, {0} h", uptime.Hours)
+            : F("{0} Tagen, {1} Std.", "{0} days, {1} h", (int)uptime.TotalDays, uptime.Hours)
         : SensorFormat.Duration(uptime.TotalSeconds);
 
     /// <summary>
@@ -313,6 +319,6 @@ public sealed class SummaryView : UserControl
             return null;
         }
 
-        return sharedAt is { } moment ? $"{Uptime(uptime)} (Stand {Ui.FormatTime(moment)})" : Uptime(uptime);
+        return sharedAt is { } moment ? F("{0} (Stand {1})", "{0} (as of {1})", Uptime(uptime), Ui.FormatTime(moment)) : Uptime(uptime);
     }
 }

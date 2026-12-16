@@ -65,7 +65,7 @@ public static class AlertService
 
     public static AlertRule Update(Guid id, AlertInput input)
     {
-        var existing = Get(id) ?? throw new BusinessException("Diese Warnung gibt es nicht mehr.");
+        var existing = Get(id) ?? throw new BusinessException(T("Diese Warnung gibt es nicht mehr.", "This alert no longer exists."));
         Validate(input);
         var rule = Apply(existing with { UpdateDate = AppClock.Stamp() }, input);
         Save(rule);
@@ -81,7 +81,7 @@ public static class AlertService
     {
         if (Get(id) is null)
         {
-            throw new BusinessException("Diese Warnung gibt es nicht mehr.");
+            throw new BusinessException(T("Diese Warnung gibt es nicht mehr.", "This alert no longer exists."));
         }
 
         SenseStore.Delete(EntityKind.Alert, id, AppClock.Stamp(), keepTombstone: true);
@@ -118,8 +118,8 @@ public static class AlertService
     public static string Describe(AlertRule rule)
     {
         var sensor = rule.SensorName.Length > 0 ? rule.SensorName : SensorFormat.RoleName(rule.Role);
-        var comparison = rule.Comparison == AlertComparison.Above ? "über" : "unter";
-        var duration = rule.DurationSeconds > 0 ? $" für {SensorFormat.Duration(rule.DurationSeconds)}" : "";
+        var comparison = rule.Comparison == AlertComparison.Above ? T("über", "above") : T("unter", "below");
+        var duration = rule.DurationSeconds > 0 ? F(" für {0}", " for {0}", SensorFormat.Duration(rule.DurationSeconds)) : "";
         return $"{sensor} {comparison} {SensorFormat.Value(rule.Kind, rule.Threshold)}{duration}";
     }
 
@@ -233,7 +233,7 @@ public static class AlertService
     {
         try
         {
-            LogService.Start(new LogOptions { Name = $"Warnung: {alert.Rule.Name}", Note = Describe(alert.Rule) });
+            LogService.Start(new LogOptions { Name = F("Warnung: {0}", "Alert: {0}", alert.Rule.Name), Note = Describe(alert.Rule) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -246,39 +246,39 @@ public static class AlertService
     {
         if (string.IsNullOrWhiteSpace(input.Name))
         {
-            throw new BusinessException("Bitte einen Namen angeben.", nameof(AlertInput.Name));
+            throw new BusinessException(T("Bitte einen Namen angeben.", "Please enter a name."), nameof(AlertInput.Name));
         }
 
         if (input.Name.Trim().Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(AlertInput.Name));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), nameof(AlertInput.Name));
         }
 
         var byRole = IsByRole(input);
         if (byRole && input.Role == SensorRole.None)
         {
-            throw new BusinessException("Bitte einen Sensor wählen.", nameof(AlertInput.SensorKey));
+            throw new BusinessException(T("Bitte einen Sensor wählen.", "Please choose a sensor."), nameof(AlertInput.SensorKey));
         }
 
         if (!Enum.IsDefined(input.Comparison) || !Enum.IsDefined(input.Kind) || !Enum.IsDefined(input.Role))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."));
         }
 
         var kind = byRole ? SensorFormat.KindOf(input.Role) : input.Kind;
         if (!double.IsFinite(input.Threshold) || !IsPlausible(kind, input.Threshold))
         {
-            throw new BusinessException("Dieser Schwellwert ist für diesen Sensor nicht möglich.", nameof(AlertInput.Threshold));
+            throw new BusinessException(T("Dieser Schwellwert ist für diesen Sensor nicht möglich.", "This threshold is not possible for this sensor."), nameof(AlertInput.Threshold));
         }
 
         if (input.DurationSeconds is < 0 or > MaxDurationSeconds)
         {
-            throw new BusinessException($"Die Dauer muss zwischen 0 und {MaxDurationSeconds} Sekunden liegen.", nameof(AlertInput.DurationSeconds));
+            throw new BusinessException(F("Die Dauer muss zwischen 0 und {0} Sekunden liegen.", "The duration must be between 0 and {0} seconds.", MaxDurationSeconds), nameof(AlertInput.DurationSeconds));
         }
 
         if (input.CooldownMinutes is < 0 or > MaxCooldownMinutes)
         {
-            throw new BusinessException($"Die Pause muss zwischen 0 und {MaxCooldownMinutes} Minuten liegen.", nameof(AlertInput.CooldownMinutes));
+            throw new BusinessException(F("Die Pause muss zwischen 0 und {0} Minuten liegen.", "The cooldown must be between 0 and {0} minutes.", MaxCooldownMinutes), nameof(AlertInput.CooldownMinutes));
         }
     }
 

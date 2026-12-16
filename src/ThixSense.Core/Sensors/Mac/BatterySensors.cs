@@ -31,16 +31,16 @@ internal sealed class BatterySensors : IMacSensorGroup
 
         catalog.HasBattery = true;
         const string battery = MacCatalogBuilder.BatteryKey;
-        catalog.AddSensor("battery/charge", battery, "Ladung", SensorKind.Level);
-        catalog.AddSensor("battery/wear", battery, "Verschleiß", SensorKind.Level);
-        catalog.AddSensor("battery/temperature", battery, "Temperatur", SensorKind.Temperature);
-        catalog.AddSensor("battery/power", battery, "Entladeleistung", SensorKind.Power);
-        catalog.AddSensor("battery/charging-power", battery, "Ladeleistung", SensorKind.Power);
-        catalog.AddSensor("battery/voltage", battery, "Spannung", SensorKind.Voltage);
-        catalog.AddSensor("battery/current", battery, "Strom", SensorKind.Current);
-        catalog.AddSensor("battery/remaining", battery, "Restenergie", SensorKind.Energy);
-        catalog.AddSensor("battery/cycles", battery, "Ladezyklen", SensorKind.Factor);
-        catalog.AddSensor("battery/time", battery, "Restlaufzeit", SensorKind.TimeSpan);
+        catalog.AddSensor("battery/charge", battery, T("Ladung", "Charge"), SensorKind.Level);
+        catalog.AddSensor("battery/wear", battery, T("Verschleiß", "Wear"), SensorKind.Level);
+        catalog.AddSensor("battery/temperature", battery, T("Temperatur", "Temperature"), SensorKind.Temperature);
+        catalog.AddSensor("battery/power", battery, T("Entladeleistung", "Discharge power"), SensorKind.Power);
+        catalog.AddSensor("battery/charging-power", battery, T("Ladeleistung", "Charge power"), SensorKind.Power);
+        catalog.AddSensor("battery/voltage", battery, T("Spannung", "Voltage"), SensorKind.Voltage);
+        catalog.AddSensor("battery/current", battery, T("Strom", "Current"), SensorKind.Current);
+        catalog.AddSensor("battery/remaining", battery, T("Restenergie", "Remaining energy"), SensorKind.Energy);
+        catalog.AddSensor("battery/cycles", battery, T("Ladezyklen", "Charge cycles"), SensorKind.Factor);
+        catalog.AddSensor("battery/time", battery, T("Restlaufzeit", "Time remaining"), SensorKind.TimeSpan);
     }
 
     public void Poll(MacTick tick)

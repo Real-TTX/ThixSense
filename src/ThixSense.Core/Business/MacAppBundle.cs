@@ -39,11 +39,13 @@ public static class MacAppBundle
 
     internal static string? ReplaceBlocker(string bundle, Func<string, bool> canWriteFolder)
     {
-        const string moveHint = "ThixSense in den Programme-Ordner ziehen und von dort öffnen, dann aktualisiert es sich selbst.";
+        var moveHint = T("ThixSense in den Programme-Ordner ziehen und von dort öffnen, dann aktualisiert es sich selbst.",
+            "Drag ThixSense into the Applications folder and open it from there, then it updates itself.");
         var normalized = bundle.Replace('\\', '/');
         if (normalized.Contains("/AppTranslocation/", StringComparison.Ordinal))
         {
-            return $"macOS hat ThixSense in einen schreibgeschützten Ordner verlegt (App Translocation), dort kann es sich nicht aktualisieren. {moveHint}";
+            return F("macOS hat ThixSense in einen schreibgeschützten Ordner verlegt (App Translocation), dort kann es sich nicht aktualisieren. {0}",
+                "macOS moved ThixSense to a read-only folder (App Translocation), where it cannot update itself. {0}", moveHint);
         }
 
         var folder = Path.GetDirectoryName(bundle);
@@ -53,9 +55,12 @@ public static class MacAppBundle
         }
 
         return normalized.StartsWith("/Volumes/", StringComparison.Ordinal)
-            ? $"ThixSense läuft direkt vom Disk-Image (oder einem schreibgeschützten Laufwerk) und kann sich dort nicht aktualisieren. {moveHint}"
-            : "Dieses Benutzerkonto darf ThixSense in seinem Ordner nicht ersetzen. Ein Administrator installiert das Update – oder "
-              + "ThixSense in den eigenen Programme-Ordner (im Benutzerordner) ziehen und von dort öffnen.";
+            ? F("ThixSense läuft direkt vom Disk-Image (oder einem schreibgeschützten Laufwerk) und kann sich dort nicht aktualisieren. {0}",
+                "ThixSense runs directly from the disk image (or a read-only drive) and cannot update itself there. {0}", moveHint)
+            : T("Dieses Benutzerkonto darf ThixSense in seinem Ordner nicht ersetzen. Ein Administrator installiert das Update – oder "
+                + "ThixSense in den eigenen Programme-Ordner (im Benutzerordner) ziehen und von dort öffnen.",
+                "This user account may not replace ThixSense in its folder. An administrator installs the update – or "
+                + "drag ThixSense into your own Applications folder (in your home folder) and open it from there.");
     }
 
     /// <summary>Whether a file can be made (and removed again) in <paramref name="folder"/>: what renaming the bundle there needs.</summary>
@@ -79,7 +84,7 @@ public static class MacAppBundle
     [SupportedOSPlatform("macos")]
     internal static void StartReplacement(string zipFile)
     {
-        var bundle = Current ?? throw new BusinessException("Nur die installierte ThixSense.app kann sich aktualisieren.");
+        var bundle = Current ?? throw new BusinessException(T("Nur die installierte ThixSense.app kann sich aktualisieren.", "Only the installed ThixSense.app can update itself."));
         var unpacked = Path.Combine(AppPaths.UpdateDirectory, "unpacked");
         if (Directory.Exists(unpacked))
         {
@@ -88,7 +93,7 @@ public static class MacAppBundle
 
         Run("/usr/bin/ditto", "-x", "-k", zipFile, unpacked);
         var newBundle = Directory.GetDirectories(unpacked, "*.app").FirstOrDefault()
-                        ?? throw new BusinessException("Das Update enthält keine ThixSense.app.");
+                        ?? throw new BusinessException(T("Das Update enthält keine ThixSense.app.", "The update contains no ThixSense.app."));
 
         var script = Path.Combine(AppPaths.UpdateDirectory, "replace-app.sh");
         File.WriteAllText(script, ReplacementScript(Environment.ProcessId, bundle, newBundle, Path.Combine(AppPaths.LogDirectory, "update.log")));
@@ -132,7 +137,7 @@ public static class MacAppBundle
         process.WaitForExit();
         if (process.ExitCode != 0)
         {
-            throw new BusinessException($"Das Update konnte nicht entpackt werden: {errors.Trim()}");
+            throw new BusinessException(F("Das Update konnte nicht entpackt werden: {0}", "The update could not be unpacked: {0}", errors.Trim()));
         }
     }
 }

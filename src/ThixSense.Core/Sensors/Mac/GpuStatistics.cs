@@ -14,13 +14,14 @@ internal sealed record GpuSample(int Index, string? Model, int? CoreCount, doubl
     /// <summary>The name of its hardware: "Apple M3 Pro GPU (18 Kerne)", "AMD Radeon Pro 5500 XT", "Grafik".</summary>
     public string DisplayName(string chipName, bool isAppleSilicon)
     {
-        var name = Model ?? (isAppleSilicon && chipName.Length > 0 ? chipName : "Grafik");
-        if (isAppleSilicon && name != "Grafik" && !name.Contains("GPU", StringComparison.Ordinal))
+        var graphics = T("Grafik", "Graphics");
+        var name = Model ?? (isAppleSilicon && chipName.Length > 0 ? chipName : graphics);
+        if (isAppleSilicon && name != graphics && !name.Contains("GPU", StringComparison.Ordinal))
         {
             name += " GPU";
         }
 
-        return CoreCount is { } cores ? $"{name} ({cores} Kerne)" : name;
+        return CoreCount is { } cores ? F("{0} ({1} Kerne)", "{0} ({1} cores)", name, cores) : name;
     }
 
     /// <summary>

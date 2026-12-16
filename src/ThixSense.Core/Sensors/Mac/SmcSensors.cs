@@ -157,13 +157,13 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
         _gpuSensors = [.. _sensors.Where(item => item.Quantity == SmcQuantity.Temperature && item.CoreKind == 'G').Select(item => item.Key)];
         if (_cpuCores.Count > 0)
         {
-            catalog.AddSensor("smc/cpu-max", MacCatalogBuilder.CpuKey, "CPU (heißester Kern)", SensorKind.Temperature);
-            catalog.AddSensor("smc/cpu-average", MacCatalogBuilder.CpuKey, "CPU (Durchschnitt der Kerne)", SensorKind.Temperature);
+            catalog.AddSensor("smc/cpu-max", MacCatalogBuilder.CpuKey, T("CPU (heißester Kern)", "CPU (hottest core)"), SensorKind.Temperature);
+            catalog.AddSensor("smc/cpu-average", MacCatalogBuilder.CpuKey, T("CPU (Durchschnitt der Kerne)", "CPU (average of the cores)"), SensorKind.Temperature);
         }
 
         if (_gpuSensors.Count > 0)
         {
-            catalog.AddSensor("smc/gpu-max", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, "GPU (heißester Sensor)", SensorKind.Temperature);
+            catalog.AddSensor("smc/gpu-max", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, T("GPU (heißester Sensor)", "GPU (hottest sensor)"), SensorKind.Temperature);
         }
     }
 
@@ -180,16 +180,16 @@ internal sealed class SmcSensors(MacPlatform platform) : IMacSensorGroup
             var keys = SmcKeyCatalog.FanKeys(fan);
             var name = _smc.Read(keys.Name)?.Text ?? FanName(fan, _fanCount);
             catalog.AddSensor($"smc/{keys.Actual}", MacCatalogBuilder.FansKey, name, SensorKind.Fan);
-            catalog.AddSensor($"smc/{keys.Target}", MacCatalogBuilder.FansKey, $"{name} (Soll)", SensorKind.Fan);
+            catalog.AddSensor($"smc/{keys.Target}", MacCatalogBuilder.FansKey, F("{0} (Soll)", "{0} (target)", name), SensorKind.Fan);
         }
     }
 
     /// <summary>Without a name from the SMC: "Lüfter" for one fan, "Lüfter links" / "Lüfter rechts" for two, else "Lüfter n".</summary>
     private static string FanName(int fan, int count) => count switch
     {
-        1 => "Lüfter",
-        2 => fan == 0 ? "Lüfter links" : "Lüfter rechts",
-        _ => $"Lüfter {fan + 1}",
+        1 => T("Lüfter", "Fan"),
+        2 => fan == 0 ? T("Lüfter links", "Left fan") : T("Lüfter rechts", "Right fan"),
+        _ => F("Lüfter {0}", "Fan {0}", fan + 1),
     };
 
     /// <summary>The fans: an Apple Silicon fan at rest reads 0 RPM – a real value.</summary>

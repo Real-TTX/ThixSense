@@ -56,7 +56,7 @@ internal static class UpdateCoordinator
     {
         if (_isInstalling)
         {
-            throw new Core.Models.BusinessException("Das Update wird bereits installiert.");
+            throw new Core.Models.BusinessException(T("Das Update wird bereits installiert.", "The update is already being installed."));
         }
 
         _isInstalling = true;
@@ -85,7 +85,7 @@ internal static class UpdateCoordinator
             var result = await CheckAsync();
             if (result is { IsBlocked: true, Manifest: { } blocked })
             {
-                TellOnce(blocked, "Update nicht möglich", result.Message);
+                TellOnce(blocked, T("Update nicht möglich", "Update not possible"), result.Message);
                 return;
             }
 
@@ -99,8 +99,9 @@ internal static class UpdateCoordinator
             {
                 case AutoInstallDecision.SkipFailedVersion:
                     Log.Info($"Full auto update: {manifest.Version} failed to install before, it is not installed again on its own");
-                    TellOnce(manifest, "Update fehlgeschlagen",
-                        $"ThixSense {manifest.Version} ließ sich nicht installieren und wird nicht von selbst erneut versucht. Erneut versuchen: Einstellungen › Updates.");
+                    TellOnce(manifest, T("Update fehlgeschlagen", "Update failed"),
+                        F("ThixSense {0} ließ sich nicht installieren und wird nicht von selbst erneut versucht. Erneut versuchen: Einstellungen › Updates.",
+                            "ThixSense {0} could not be installed and is not tried again on its own. To try again: Settings › Updates.", manifest.Version));
                     return;
                 case AutoInstallDecision.WaitWhileLogging:
                     Log.Info($"Full auto update: {manifest.Version} waits until the running log ends");

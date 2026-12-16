@@ -57,7 +57,8 @@ public static class AccessPolicy
     {
         if (IsConfigurationLocked)
         {
-            throw new BusinessException("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).");
+            throw new BusinessException(T("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).",
+                "The settings were locked by an administrator (policy LockConfiguration)."));
         }
     }
 
@@ -65,7 +66,8 @@ public static class AccessPolicy
     {
         if (IsCloudDisabled)
         {
-            throw new BusinessException("Die Cloud-Synchronisierung wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
+            throw new BusinessException(T("Die Cloud-Synchronisierung wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).",
+                "Cloud sync was turned off by an administrator (policy DisableCloud)."));
         }
     }
 
@@ -73,7 +75,8 @@ public static class AccessPolicy
     {
         if (AreUpdatesDisabled)
         {
-            throw new BusinessException("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).");
+            throw new BusinessException(T("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).",
+                "Updates were turned off by an administrator (policy DisableUpdates)."));
         }
     }
 
@@ -81,7 +84,8 @@ public static class AccessPolicy
     {
         if (IsLoggingDisabled)
         {
-            throw new BusinessException("Sensorprotokolle wurden von einem Administrator deaktiviert (Richtlinie DisableLogging).");
+            throw new BusinessException(T("Sensorprotokolle wurden von einem Administrator deaktiviert (Richtlinie DisableLogging).",
+                "Sensor logs were turned off by an administrator (policy DisableLogging)."));
         }
     }
 
@@ -89,7 +93,8 @@ public static class AccessPolicy
     {
         if (IsSensorServiceDisabled)
         {
-            throw new BusinessException("Der Sensordienst darf auf diesem Computer nicht eingerichtet werden (Richtlinie DisableSensorService).");
+            throw new BusinessException(T("Der Sensordienst darf auf diesem Computer nicht eingerichtet werden (Richtlinie DisableSensorService).",
+                "The sensor service may not be set up on this computer (policy DisableSensorService)."));
         }
     }
 

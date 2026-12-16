@@ -14,8 +14,8 @@ internal static class Texts
     public static string Ago(DateTimeOffset value)
     {
         var span = AppClock.UtcNow - value.ToUniversalTime();
-        return span.TotalMinutes < 1 ? "gerade eben"
-            : span.TotalMinutes < 60 ? $"vor {(int)span.TotalMinutes} Min."
+        return span.TotalMinutes < 1 ? T("gerade eben", "just now")
+            : span.TotalMinutes < 60 ? F("vor {0} Min.", "{0} min ago", (int)span.TotalMinutes)
             : Ui.FormatTime(value);
     }
 
@@ -27,9 +27,9 @@ internal static class Texts
 
     public static string CloudState(SyncState state) => state switch
     {
-        SyncState.Synced => "In der Cloud",
-        SyncState.Pending => "Wird abgeglichen",
-        _ => "Nur auf diesem Gerät",
+        SyncState.Synced => T("In der Cloud", "In the cloud"),
+        SyncState.Pending => T("Wird abgeglichen", "Syncing"),
+        _ => T("Nur auf diesem Gerät", "Only on this device"),
     };
 
     /// <summary>An interval: "250 ms", "2 s", "1 Min.".</summary>
@@ -37,7 +37,7 @@ internal static class Texts
     {
         < 1000 => $"{milliseconds} ms",
         < 60_000 => $"{(milliseconds / 1000.0).ToString("0.#", SensorFormat.Culture)} s",
-        _ => $"{(milliseconds / 60_000.0).ToString("0.#", SensorFormat.Culture)} Min.",
+        _ => $"{(milliseconds / 60_000.0).ToString("0.#", SensorFormat.Culture)} {T("Min.", "min")}",
     };
 
     /// <summary>"1 Min. 12 s".</summary>
@@ -115,16 +115,16 @@ internal static class Texts
     /// <summary>The words of the source's state ("Alle Sensoren", "Eingeschränkt", "Keine Sensoren").</summary>
     public static string SourceStateName(SourceState state) => state switch
     {
-        SourceState.Full => "Alle Sensoren",
-        SourceState.Limited => "Eingeschränkt",
-        _ => "Keine Sensoren",
+        SourceState.Full => T("Alle Sensoren", "All sensors"),
+        SourceState.Limited => T("Eingeschränkt", "Limited"),
+        _ => T("Keine Sensoren", "No sensors"),
     };
 
     /// <summary>"Aus", "Jede Minute", "Alle 5 Minuten".</summary>
     public static string ShareStatusName(int minutes) => minutes switch
     {
-        0 => "Aus",
-        1 => "Jede Minute",
-        _ => $"Alle {minutes} Minuten",
+        0 => T("Aus", "Off"),
+        1 => T("Jede Minute", "Every minute"),
+        _ => F("Alle {0} Minuten", "Every {0} minutes", minutes),
     };
 }

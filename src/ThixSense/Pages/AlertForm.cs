@@ -23,21 +23,21 @@ public sealed class AlertForm : UserControl
     private readonly TextBlock _title = new();
     private readonly TextBlock _subtitle = new();
     private readonly InfoBar _message = new();
-    private readonly TextBox _name = FormFields.TextBox("z. B. CPU zu heiß");
-    private readonly RadioButton _byRole = new() { Content = "Nach Art – auf jedem Computer", GroupName = "AlertSensor" };
-    private readonly RadioButton _bySensor = new() { Content = "Ein Sensor dieses Computers", GroupName = "AlertSensor" };
+    private readonly TextBox _name = FormFields.TextBox(T("z. B. CPU zu heiß", "e.g. CPU too hot"));
+    private readonly RadioButton _byRole = new() { Content = T("Nach Art – auf jedem Computer", "By type – on every computer"), GroupName = "AlertSensor" };
+    private readonly RadioButton _bySensor = new() { Content = T("Ein Sensor dieses Computers", "A sensor of this computer"), GroupName = "AlertSensor" };
     private readonly ComboBox _role = new() { MinWidth = 340, ItemsSource = Roles.Select(SensorFormat.RoleName).ToList() };
     private readonly ComboBox _sensor = new() { MinWidth = 340, MaxWidth = 520, MaxDropDownHeight = 420 };
-    private readonly ComboBox _comparison = new() { Width = 120, ItemsSource = new[] { "über", "unter" } };
+    private readonly ComboBox _comparison = new() { Width = 120, ItemsSource = new[] { T("über", "above"), T("unter", "below") } };
     private readonly TextBox _threshold = new() { Width = 120, HorizontalContentAlignment = HorizontalAlignment.Right };
     private readonly TextBlock _unit = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
     private readonly MatFormField _thresholdField;
     private readonly TextBox _duration = new() { Width = 120, HorizontalContentAlignment = HorizontalAlignment.Right };
     private readonly TextBox _cooldown = new() { Width = 120, HorizontalContentAlignment = HorizontalAlignment.Right };
-    private readonly CheckBox _notify = FormFields.Check("Benachrichtigen – eine Mitteilung, auch bei geschlossenem Fenster");
-    private readonly CheckBox _startLog = FormFields.Check("Protokoll starten – wenn gerade keines läuft");
-    private readonly CheckBox _enabled = FormFields.Check("Aktiv");
-    private readonly Button _saveButton = PageLayout.Primary("save", "Speichern");
+    private readonly CheckBox _notify = FormFields.Check(T("Benachrichtigen – eine Mitteilung, auch bei geschlossenem Fenster", "Notify – a notification, even with the window closed"));
+    private readonly CheckBox _startLog = FormFields.Check(T("Protokoll starten – wenn gerade keines läuft", "Start log – when none is running"));
+    private readonly CheckBox _enabled = FormFields.Check(T("Aktiv", "Active"));
+    private readonly Button _saveButton = PageLayout.Primary("save", T("Speichern", "Save"));
     private readonly Button _deleteButton = PageLayout.Delete();
     private List<SensorInfo> _sensors = [];
     private AlertRule? _rule;
@@ -47,13 +47,13 @@ public sealed class AlertForm : UserControl
     public AlertForm()
     {
         this.Use(BackgroundProperty, "Mat.Surface");
-        AutomationProperties.SetName(_name, "Name der Warnung");
-        AutomationProperties.SetName(_role, "Art des Sensors");
+        AutomationProperties.SetName(_name, T("Name der Warnung", "Alert name"));
+        AutomationProperties.SetName(_role, T("Art des Sensors", "Sensor type"));
         AutomationProperties.SetName(_sensor, "Sensor");
-        AutomationProperties.SetName(_comparison, "Vergleich");
-        AutomationProperties.SetName(_threshold, "Schwellwert");
-        AutomationProperties.SetName(_duration, "Dauer in Sekunden");
-        AutomationProperties.SetName(_cooldown, "Pause in Minuten");
+        AutomationProperties.SetName(_comparison, T("Vergleich", "Comparison"));
+        AutomationProperties.SetName(_threshold, T("Schwellwert", "Threshold"));
+        AutomationProperties.SetName(_duration, T("Dauer in Sekunden", "Duration in seconds"));
+        AutomationProperties.SetName(_cooldown, T("Pause in Minuten", "Cooldown in minutes"));
         _threshold.FontFeatures = Ui.TabularFigures;
         _byRole.IsCheckedChanged += (_, _) => UpdateSensorChoice();
         _bySensor.IsCheckedChanged += (_, _) => UpdateSensorChoice();
@@ -72,15 +72,15 @@ public sealed class AlertForm : UserControl
             },
         };
         var condition = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _comparison, _threshold, _unit } };
-        _thresholdField = FormFields.Field("Wenn der Wert", condition, nameof(AlertInput.Threshold));
+        _thresholdField = FormFields.Field(T("Wenn der Wert", "When the value is"), condition, nameof(AlertInput.Threshold));
         var column = FormFields.Column(
             FormFields.Field("Name", _name, nameof(AlertInput.Name)),
             FormFields.Field("Sensor", sensorChoice, nameof(AlertInput.SensorKey)),
             _thresholdField,
-            FormFields.Field("Mindestens so lange", WithUnit(_duration, "Sekunden"), nameof(AlertInput.DurationSeconds),
-                "0 meldet sofort; sonst erst, wenn der Wert so lange jenseits der Grenze bleibt."),
-            FormFields.Field("Pause danach", WithUnit(_cooldown, "Minuten"), nameof(AlertInput.CooldownMinutes),
-                "So lange meldet sich dieselbe Warnung nicht noch einmal."),
+            FormFields.Field(T("Mindestens so lange", "For at least"), WithUnit(_duration, T("Sekunden", "seconds")), nameof(AlertInput.DurationSeconds),
+                T("0 meldet sofort; sonst erst, wenn der Wert so lange jenseits der Grenze bleibt.", "0 alerts at once; otherwise only when the value stays past the limit for this long.")),
+            FormFields.Field(T("Pause danach", "Cooldown"), WithUnit(_cooldown, T("Minuten", "minutes")), nameof(AlertInput.CooldownMinutes),
+                T("So lange meldet sich dieselbe Warnung nicht noch einmal.", "The same alert stays quiet for this long.")),
             _notify,
             _startLog,
             _enabled);
@@ -91,7 +91,7 @@ public sealed class AlertForm : UserControl
         {
             if (Save() is { } rule)
             {
-                Closed?.Invoke(this, new FormResult($"Die Warnung „{rule.Name}“ ist gespeichert.", rule.Id));
+                Closed?.Invoke(this, new FormResult(F("Die Warnung „{0}“ ist gespeichert.", "The alert “{0}” is saved.", rule.Name), rule.Id));
             }
         };
         var back = PageLayout.Back();
@@ -149,7 +149,7 @@ public sealed class AlertForm : UserControl
             var name = SensorPreferenceService.DisplayName(sensor);
             input = input with
             {
-                Name = $"{name} zu hoch",
+                Name = F("{0} zu hoch", "{0} too high", name),
                 SensorKey = sensor.Key,
                 Role = sensor.Role,
                 SensorName = name,
@@ -161,8 +161,10 @@ public sealed class AlertForm : UserControl
 
         _rule = null;
         _computerId = input.ComputerId;
-        _title.Text = "Neue Warnung";
-        _subtitle.Text = sensor is null ? "Sie gilt sofort auf diesem Computer – mit MatCloud auch auf deinen anderen." : $"Für {Texts.SensorPath(sensor, catalog)}";
+        _title.Text = T("Neue Warnung", "New alert");
+        _subtitle.Text = sensor is null
+            ? T("Sie gilt sofort auf diesem Computer – mit MatCloud auch auf deinen anderen.", "It applies at once on this computer – with MatCloud on your others too.")
+            : F("Für {0}", "For {0}", Texts.SensorPath(sensor, catalog));
         _deleteButton.IsVisible = false;
         Fill(input, bySensor: sensor is not null);
     }
@@ -174,8 +176,8 @@ public sealed class AlertForm : UserControl
         _computerId = rule.ComputerId;
         _title.Text = rule.Name;
         _subtitle.Text = SettingsService.Get().Cloud.IsConnected
-            ? $"Gilt für {AlertsPage.ScopeSentence(rule)} · {Texts.CloudState(rule.SyncState)}"
-            : $"Gilt für {AlertsPage.ScopeSentence(rule)}";
+            ? F("Gilt für {0} · {1}", "Applies to {0} · {1}", AlertsPage.ScopeSentence(rule), Texts.CloudState(rule.SyncState))
+            : F("Gilt für {0}", "Applies to {0}", AlertsPage.ScopeSentence(rule));
         _deleteButton.IsVisible = true;
         Fill(AlertService.ToInput(rule), bySensor: rule.SensorKey.Length > 0);
     }
@@ -187,17 +189,17 @@ public sealed class AlertForm : UserControl
         FormErrors.ShowError(this, null, "");
         if (!Ui.TryParseNumber(_threshold.Text, out var shown))
         {
-            return Error(nameof(AlertInput.Threshold), "Bitte eine Zahl angeben, z. B. 85, 1,2 oder 4.500.");
+            return Error(nameof(AlertInput.Threshold), T("Bitte eine Zahl angeben, z. B. 85, 1,2 oder 4.500.", "Please enter a number, e.g. 85, 1.2 or 4,500."));
         }
 
         if (!Ui.TryParseWholeNumber(_duration.Text, out var duration))
         {
-            return Error(nameof(AlertInput.DurationSeconds), "Bitte eine ganze Zahl von Sekunden angeben.");
+            return Error(nameof(AlertInput.DurationSeconds), T("Bitte eine ganze Zahl von Sekunden angeben.", "Please enter a whole number of seconds."));
         }
 
         if (!Ui.TryParseWholeNumber(_cooldown.Text, out var cooldown))
         {
-            return Error(nameof(AlertInput.CooldownMinutes), "Bitte eine ganze Zahl von Minuten angeben.");
+            return Error(nameof(AlertInput.CooldownMinutes), T("Bitte eine ganze Zahl von Minuten angeben.", "Please enter a whole number of minutes."));
         }
 
         var input = new AlertInput
@@ -265,7 +267,7 @@ public sealed class AlertForm : UserControl
             _sensors = catalog.Sensors.Where(sensor => !SensorPreferenceService.Of(sensor.Key).IsHidden || sensor.Key == input.SensorKey).ToList();
             _sensor.ItemsSource = _sensors.Select(sensor => Texts.SensorPath(sensor, catalog)).ToList();
             _sensor.SelectedIndex = _sensors.FindIndex(sensor => sensor.Key == input.SensorKey);
-            _sensor.PlaceholderText = input.SensorKey.Length > 0 && _sensor.SelectedIndex < 0 ? $"{input.SensorName} (nicht auf diesem Computer)" : "Sensor wählen";
+            _sensor.PlaceholderText = input.SensorKey.Length > 0 && _sensor.SelectedIndex < 0 ? F("{0} (nicht auf diesem Computer)", "{0} (not on this computer)", input.SensorName) : T("Sensor wählen", "Choose a sensor");
             _role.SelectedIndex = Math.Max(0, Array.IndexOf(Roles, input.Role == SensorRole.None ? SensorRole.CpuTemperature : input.Role));
             _byRole.IsChecked = !bySensor;
             _bySensor.IsChecked = bySensor;
@@ -311,7 +313,8 @@ public sealed class AlertForm : UserControl
 
         var onlyHere = _bySensor.IsChecked == true || (_rule is { SensorKey.Length: 0 } && _computerId == ComputerService.ThisComputerId);
         _startLog.IsVisible = !onlyHere;
-        ToolTip.SetTip(_startLog, "Auf diesem Computer verbietet eine Richtlinie Protokolle – die Warnung startet eines nur auf deinen anderen Computern.");
+        ToolTip.SetTip(_startLog, T("Auf diesem Computer verbietet eine Richtlinie Protokolle – die Warnung startet eines nur auf deinen anderen Computern.",
+            "A policy forbids logs on this computer – the alert starts one only on your other computers."));
     }
 
     /// <summary>The unit beside the threshold, and the current value of the chosen sensor as the hint.</summary>
@@ -336,8 +339,8 @@ public sealed class AlertForm : UserControl
         var previous = _unit.Text;
         _unit.Text = unit;
         _thresholdField.Hint = sensor is not null && snapshot.ValueOf(sensor.Key) is { } value
-            ? $"Gerade auf diesem Computer: {SensorFormat.Value(sensor, value)}"
-            : _byRole.IsChecked == true ? "Dieser Computer hat keinen solchen Sensor – die Warnung gilt auf deinen anderen." : null;
+            ? F("Gerade auf diesem Computer: {0}", "Right now on this computer: {0}", SensorFormat.Value(sensor, value))
+            : _byRole.IsChecked == true ? T("Dieser Computer hat keinen solchen Sensor – die Warnung gilt auf deinen anderen.", "This computer has no such sensor – the alert applies on your others.") : null;
         if (!_loading && previous is { Length: > 0 } && previous != unit && sensor is not null && _rule is null)
         {
             _threshold.Text = (SensorFormat.FromBase(kind, Suggest(sensor, snapshot)) / ThresholdUnit(kind).Factor).ToString("0.##", SensorFormat.Culture);
@@ -370,8 +373,9 @@ public sealed class AlertForm : UserControl
             return;
         }
 
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Warnung löschen?",
-                $"Die Warnung „{rule.Name}“ wird gelöscht – mit MatCloud auf allen deinen Computern.", "Löschen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Warnung löschen?", "Delete alert?"),
+                F("Die Warnung „{0}“ wird gelöscht – mit MatCloud auf allen deinen Computern.", "The alert “{0}” will be deleted – with MatCloud on all your computers.", rule.Name),
+                T("Löschen", "Delete"), isDestructive: true))
         {
             return;
         }
@@ -379,7 +383,7 @@ public sealed class AlertForm : UserControl
         try
         {
             AlertService.Delete(rule.Id);
-            Closed?.Invoke(this, new FormResult($"Die Warnung „{rule.Name}“ ist gelöscht.", null));
+            Closed?.Invoke(this, new FormResult(F("Die Warnung „{0}“ ist gelöscht.", "The alert “{0}” is deleted.", rule.Name), null));
         }
         catch (BusinessException exception)
         {

@@ -101,7 +101,7 @@ internal sealed class HidSensors : IMacSensorGroup
 
             if (_cpuSensors.Count > 0)
             {
-                catalog.AddSensor("hid/cpu-max", MacCatalogBuilder.CpuKey, "CPU (heißester Sensor)", SensorKind.Temperature);
+                catalog.AddSensor("hid/cpu-max", MacCatalogBuilder.CpuKey, T("CPU (heißester Sensor)", "CPU (hottest sensor)"), SensorKind.Temperature);
             }
         }
 
@@ -110,7 +110,7 @@ internal sealed class HidSensors : IMacSensorGroup
             _gpuSensors = [.. _names.Where(name => HidSensorNames.GroupOf(name) == SmcGroup.Gpu)];
             if (_gpuSensors.Count > 0)
             {
-                catalog.AddSensor("hid/gpu-max", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, "GPU (heißester Sensor)", SensorKind.Temperature);
+                catalog.AddSensor("hid/gpu-max", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, T("GPU (heißester Sensor)", "GPU (hottest sensor)"), SensorKind.Temperature);
             }
         }
     }

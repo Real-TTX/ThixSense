@@ -42,7 +42,7 @@ internal static class WindowsDevices
                     continue;
                 }
 
-                var name = WindowsNative.DeviceProperty(set, device, 0) ?? "Grafikkarte";
+                var name = WindowsNative.DeviceProperty(set, device, 0) ?? T("Grafikkarte", "Graphics card");
                 var manufacturer = WindowsNative.DeviceProperty(set, device, 11);
                 var driver = WindowsNative.DeviceProperty(set, device, 9);
                 using var driverKey = driver is null ? null : Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\Class\{driver}");
@@ -106,8 +106,8 @@ internal static class WindowsDevices
             }
 
             var name = friendly.Length > 0 ? friendly
-                : outputTechnology == unchecked((int)0x80000000) ? "Interner Bildschirm"
-                : $"Bildschirm {index + 1}";
+                : outputTechnology == unchecked((int)0x80000000) ? T("Interner Bildschirm", "Built-in display")
+                : F("Bildschirm {0}", "Display {0}", index + 1);
             displays.Add(new DisplaySummary(name, width, height, denominator == 0 ? null : Math.Round(numerator / (double)denominator, 2)));
         }
 
@@ -176,7 +176,7 @@ internal static class WindowsDevices
         "LIP" or "LIPO" => "Li-Polymer",
         "NIMH" => "NiMH",
         "NICD" => "NiCd",
-        "PBAC" => "Blei",
+        "PBAC" => T("Blei", "Lead acid"),
         _ => code,
     };
 

@@ -82,8 +82,8 @@ internal sealed class NetworkSensors : IMacSensorGroup
             catalog.AddHardware(key, NetworkNames.DisplayName(counters.Name, services), HardwareKind.Network);
             catalog.AddSensor($"{key}/download", key, "Download", SensorKind.Throughput);
             catalog.AddSensor($"{key}/upload", key, "Upload", SensorKind.Throughput);
-            catalog.AddSensor($"{key}/received", key, "Empfangen", SensorKind.Data);
-            catalog.AddSensor($"{key}/sent", key, "Gesendet", SensorKind.Data);
+            catalog.AddSensor($"{key}/received", key, T("Empfangen", "Received"), SensorKind.Data);
+            catalog.AddSensor($"{key}/sent", key, T("Gesendet", "Sent"), SensorKind.Data);
         }
     }
 

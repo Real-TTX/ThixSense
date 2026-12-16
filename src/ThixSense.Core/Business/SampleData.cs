@@ -36,24 +36,25 @@ public static class SampleData
 
         AlertService.Create(new AlertInput
         {
-            Name = "CPU zu heiß", Role = SensorRole.CpuTemperature, SensorName = "CPU-Temperatur", Comparison = AlertComparison.Above, Threshold = 90,
+            Name = T("CPU zu heiß", "CPU too hot"), Role = SensorRole.CpuTemperature, SensorName = T("CPU-Temperatur", "CPU temperature"), Comparison = AlertComparison.Above, Threshold = 90,
             DurationSeconds = 10, CooldownMinutes = 15, StartLog = true,
         });
         AlertService.Create(new AlertInput
         {
-            Name = "Grafikkarte über 83 °C", SensorKey = "demo/gpu/temperature/hotspot", Role = SensorRole.None, SensorName = "GPU-Hotspot", Kind = SensorKind.Temperature,
+            Name = T("Grafikkarte über 83 °C", "Graphics card above 83 °C"), SensorKey = "demo/gpu/temperature/hotspot", Role = SensorRole.None,
+            SensorName = T("GPU-Hotspot", "GPU Hot Spot"), Kind = SensorKind.Temperature,
             ComputerId = DesktopId, Comparison = AlertComparison.Above, Threshold = 83, DurationSeconds = 30, CooldownMinutes = 30,
         });
         AlertService.Create(new AlertInput
         {
-            Name = "Akku fast leer", Role = SensorRole.BatteryCharge, SensorName = "Akkuladung", Comparison = AlertComparison.Below, Threshold = 15,
+            Name = T("Akku fast leer", "Battery almost empty"), Role = SensorRole.BatteryCharge, SensorName = T("Akkuladung", "Battery charge"), Comparison = AlertComparison.Below, Threshold = 15,
             DurationSeconds = 0, CooldownMinutes = 60, ComputerId = MacBookId,
         });
 
         var now = AppClock.Stamp();
-        AddLog(DemoComputer.Desktop, DesktopId, "Spiele-Abend: Cyberpunk", "RTX 4080 mit Pfadverfolgung, 1440p", now.AddDays(-2).AddHours(-3), TimeSpan.FromMinutes(42), 2000,
+        AddLog(DemoComputer.Desktop, DesktopId, T("Spiele-Abend: Cyberpunk", "Game night: Cyberpunk"), T("RTX 4080 mit Pfadverfolgung, 1440p", "RTX 4080 with path tracing, 1440p"), now.AddDays(-2).AddHours(-3), TimeSpan.FromMinutes(42), 2000,
             ["demo/cpu/temperature/package", "demo/cpu/power/package", "demo/gpu/temperature/core", "demo/gpu/temperature/hotspot", "demo/gpu/power/package", "demo/gpu/load/core"]);
-        AddLog(DemoComputer.MacBook, MacBookId, "Export im Zug", "Video-Export in Final Cut, im Akkubetrieb", now.AddDays(-5), TimeSpan.FromMinutes(18), 1000,
+        AddLog(DemoComputer.MacBook, MacBookId, T("Export im Zug", "Export on the train"), T("Video-Export in Final Cut, im Akkubetrieb", "Video export in Final Cut, on battery"), now.AddDays(-5), TimeSpan.FromMinutes(18), 1000,
             ["demo/soc/temperature/p-cluster", "demo/soc/power/cpu", "demo/soc/gpu/power/0", "demo/battery/level/charge"]);
 
         AddComputer(DemoComputer.MacBook, MacBookId, now.AddMinutes(-7), "1.0.0");

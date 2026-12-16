@@ -56,7 +56,7 @@ internal static partial class Ui
     public static Avalonia.Media.FontFeatureCollection TabularFigures { get; } = [Avalonia.Media.FontFeature.Parse("tnum")];
 
     /// <summary>Ctrl on Windows, Cmd on macOS: the modifier of the app's own shortcuts.</summary>
-    public static KeyModifiersName CommandKey => OperatingSystem.IsMacOS() ? new("⌘", Avalonia.Input.KeyModifiers.Meta) : new("Strg", Avalonia.Input.KeyModifiers.Control);
+    public static KeyModifiersName CommandKey => OperatingSystem.IsMacOS() ? new("⌘", Avalonia.Input.KeyModifiers.Meta) : new(T("Strg", "Ctrl"), Avalonia.Input.KeyModifiers.Control);
 
     /// <summary>Tests see what would be opened instead of starting the browser.</summary>
     internal static Action<string>? OpenExternalForTests { get; set; }
@@ -92,28 +92,47 @@ internal static partial class Ui
         var today = AppClock.Today;
         if (local.Date == today)
         {
-            return local.ToString("HH:mm");
+            return IsGerman ? local.ToString("HH:mm") : local.ToString("t", Culture);
         }
 
         if (local.Date == today.AddDays(-1))
         {
-            return $"Gestern, {local:HH:mm}";
+            return IsGerman ? $"Gestern, {local:HH:mm}" : "Yesterday, " + local.ToString("t", Culture);
         }
 
-        return local.Year == today.Year ? local.ToString("dd.MM., HH:mm") : local.ToString("dd.MM.yyyy");
+        if (IsGerman)
+        {
+            return local.Year == today.Year ? local.ToString("dd.MM., HH:mm") : local.ToString("dd.MM.yyyy");
+        }
+
+        return local.Year == today.Year ? local.ToString(ShortMonthDay, Culture) + ", " + local.ToString("t", Culture) : local.ToString("d", Culture);
     }
 
     /// <summary>"Heute, 13:47" or "12.11.2026, 13:47".</summary>
     public static string FormatDateTime(DateTimeOffset value)
     {
         var local = value.ToLocalTime();
-        if (local.Date == AppClock.Today)
+        if (IsGerman)
         {
-            return $"Heute, {local:HH:mm}";
+            if (local.Date == AppClock.Today)
+            {
+                return $"Heute, {local:HH:mm}";
+            }
+
+            return local.Date == AppClock.Today.AddDays(-1) ? $"Gestern, {local:HH:mm}" : local.ToString("dd.MM.yyyy, HH:mm");
         }
 
-        return local.Date == AppClock.Today.AddDays(-1) ? $"Gestern, {local:HH:mm}" : local.ToString("dd.MM.yyyy, HH:mm");
+        var time = local.ToString("t", Culture);
+        if (local.Date == AppClock.Today)
+        {
+            return "Today, " + time;
+        }
+
+        return local.Date == AppClock.Today.AddDays(-1) ? "Yesterday, " + time : local.ToString("d", Culture) + ", " + time;
     }
+
+    /// <summary>The day and month of the culture with a short month ("Nov 12", "12 Nov"): English only, German writes "12.11.".</summary>
+    private static string ShortMonthDay => Culture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM", StringComparison.Ordinal);
 
     /// <summary>"0 B", "512 B", "12,3 KB", "4,56 MB", "123 GB", "1,23 TB" (1 KB = 1024 B, as Explorer and Finder count on their drives).</summary>
     public static string FormatSize(long bytes)
@@ -198,7 +217,9 @@ internal static partial class Ui
     /// <summary>"3 Min. 12 s", "45 s".</summary>
     public static string FormatDuration(TimeSpan duration) => duration.TotalSeconds < 60
         ? $"{Math.Max(0, duration.TotalSeconds):0} s"
-        : duration.TotalMinutes < 60 ? $"{(int)duration.TotalMinutes} Min. {duration.Seconds} s" : $"{(int)duration.TotalHours} Std. {duration.Minutes} Min.";
+        : duration.TotalMinutes < 60
+            ? F("{0} Min. {1} s", "{0} min {1} s", (int)duration.TotalMinutes, duration.Seconds)
+            : F("{0} Std. {1} Min.", "{0} h {1} min", (int)duration.TotalHours, duration.Minutes);
 
     /// <summary>Copies a text to the clipboard of the window of <paramref name="control"/>.</summary>
     public static async Task CopyTextAsync(Control control, string text)

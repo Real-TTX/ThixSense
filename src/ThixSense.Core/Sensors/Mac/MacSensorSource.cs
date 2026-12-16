@@ -29,7 +29,7 @@ internal sealed class MacSensorSource : ISensorSource
     private ulong _lastTickNanoseconds;
     private bool _wasFrozen;
 
-    public SourceStatus Status { get; private set; } = new(MacSourceStatus.SourceName, SourceState.Unavailable, "Wird gestartet …");
+    public SourceStatus Status { get; private set; } = new(MacSourceStatus.SourceName, SourceState.Unavailable, T("Wird gestartet …", "Starting …"));
 
     public SensorCatalog Discover()
     {

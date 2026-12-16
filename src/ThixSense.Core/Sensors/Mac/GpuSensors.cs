@@ -28,13 +28,13 @@ internal sealed class GpuSensors(MacPlatform platform) : IMacSensorGroup
             AddIf(catalog, gpu.LoadPercent, $"{key}/load", key, "GPU", SensorKind.Load);
             AddIf(catalog, gpu.RendererPercent, $"{key}/renderer", key, "Renderer", SensorKind.Load);
             AddIf(catalog, gpu.TilerPercent, $"{key}/tiler", key, "Tiler", SensorKind.Load);
-            AddIf(catalog, gpu.MemoryLoadPercent, $"{key}/memory-load", key, "Grafikspeicher", SensorKind.Load);
-            AddIf(catalog, gpu.MemoryUsedBytes, $"{key}/memory", key, "Grafikspeicher belegt", SensorKind.Data);
+            AddIf(catalog, gpu.MemoryLoadPercent, $"{key}/memory-load", key, T("Grafikspeicher", "Graphics memory"), SensorKind.Load);
+            AddIf(catalog, gpu.MemoryUsedBytes, $"{key}/memory", key, T("Grafikspeicher belegt", "Graphics memory used"), SensorKind.Data);
             AddIf(catalog, gpu.Temperature, $"{key}/temperature", key, "GPU", SensorKind.Temperature);
-            AddIf(catalog, gpu.FanPercent, $"{key}/fan", key, "Lüfter", SensorKind.Control);
-            AddIf(catalog, gpu.CoreClockMhz, $"{key}/clock", key, "GPU-Takt", SensorKind.Clock);
-            AddIf(catalog, gpu.MemoryClockMhz, $"{key}/memory-clock", key, "Speichertakt", SensorKind.Clock);
-            AddIf(catalog, gpu.PowerWatts, $"{key}/power", key, "GPU-Leistung", SensorKind.Power);
+            AddIf(catalog, gpu.FanPercent, $"{key}/fan", key, T("Lüfter", "Fan"), SensorKind.Control);
+            AddIf(catalog, gpu.CoreClockMhz, $"{key}/clock", key, T("GPU-Takt", "GPU clock"), SensorKind.Clock);
+            AddIf(catalog, gpu.MemoryClockMhz, $"{key}/memory-clock", key, T("Speichertakt", "Memory clock"), SensorKind.Clock);
+            AddIf(catalog, gpu.PowerWatts, $"{key}/power", key, T("GPU-Leistung", "GPU power"), SensorKind.Power);
         }
     }
 

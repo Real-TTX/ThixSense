@@ -20,9 +20,9 @@ namespace ThixSense.Pages;
 /// </summary>
 public sealed class LogForm : UserControl
 {
-    public const string ChartTab = "Diagramm";
-    public const string StatisticsTab = "Statistik";
-    public const string GeneralTab = "Allgemein";
+    public static string ChartTab => T("Diagramm", "Chart");
+    public static string StatisticsTab => T("Statistik", "Statistics");
+    public static string GeneralTab => T("Allgemein", "General");
 
     /// <summary>How many sensors a chart takes at most (eight colours of the palette).</summary>
     public const int MaxChartSensors = 8;
@@ -33,17 +33,17 @@ public sealed class LogForm : UserControl
     private readonly TabControl _tabs = new();
     private readonly StackPanel _picks = new() { Spacing = 2 };
     private readonly Panel _charts = new();
-    private readonly Button _resetZoom = PageLayout.Button("zoom-out", "Zoom zurücksetzen");
-    private readonly TextBlock _chartHint = new() { Text = "Ziehe über das Diagramm, um einen Bereich zu vergrößern.", VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _resetZoom = PageLayout.Button("zoom-out", T("Zoom zurücksetzen", "Reset zoom"));
+    private readonly TextBlock _chartHint = new() { Text = T("Ziehe über das Diagramm, um einen Bereich zu vergrößern.", "Drag across the chart to zoom into a range."), VerticalAlignment = VerticalAlignment.Center };
     private readonly ContentControl _chartArea = new();
     private readonly Control _chartView;
-    private readonly ListToolbar _statisticsToolbar = new("Sensoren durchsuchen");
+    private readonly ListToolbar _statisticsToolbar = new(T("Sensoren durchsuchen", "Search sensors"));
     private readonly DataTable _statistics;
     private readonly TextBox _name = FormFields.TextBox();
-    private readonly TextBox _note = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 110, Watermark = "Wofür das Protokoll war" };
+    private readonly TextBox _note = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 110, Watermark = T("Wofür das Protokoll war", "What the log was for") };
     private readonly MatFacts _facts = new() { LabelWidth = 150 };
-    private readonly Button _saveButton = PageLayout.Primary("save", "Speichern");
-    private readonly Button _exportButton = PageLayout.Button("download", "CSV exportieren …");
+    private readonly Button _saveButton = PageLayout.Primary("save", T("Speichern", "Save"));
+    private readonly Button _exportButton = PageLayout.Button("download", T("CSV exportieren …", "Export CSV …"));
     private readonly Button _deleteButton = PageLayout.Delete();
     private readonly List<CheckBox> _pickBoxes = [];
     private readonly List<Ellipse> _pickDots = [];
@@ -59,8 +59,8 @@ public sealed class LogForm : UserControl
     public LogForm()
     {
         this.Use(BackgroundProperty, "Mat.Surface");
-        AutomationProperties.SetName(_name, "Name des Protokolls");
-        AutomationProperties.SetName(_note, "Notiz");
+        AutomationProperties.SetName(_name, T("Name des Protokolls", "Log name"));
+        AutomationProperties.SetName(_note, T("Notiz", "Note"));
         _chartHint.Themed("MatText.Faint");
         _resetZoom.IsVisible = false;
         _resetZoom.Click += (_, _) =>
@@ -71,7 +71,7 @@ public sealed class LogForm : UserControl
             }
         };
 
-        var pickHeader = new TextBlock { Text = $"Sensoren (bis zu {MaxChartSensors})", Margin = new Thickness(0, 0, 0, 8) }.Themed("MatText.FieldLabel");
+        var pickHeader = new TextBlock { Text = F("Sensoren (bis zu {0})", "Sensors (up to {0})", MaxChartSensors), Margin = new Thickness(0, 0, 0, 8) }.Themed("MatText.FieldLabel");
         var pickList = new ScrollViewer { Content = _picks, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         var pickColumn = new DockPanel { Width = 270, Margin = new Thickness(0, 0, 20, 0), Children = { Docked(pickHeader, Dock.Top), pickList } };
         var chartTop = new DockPanel { Margin = new Thickness(0, 0, 0, 6), Children = { Docked(_resetZoom, Dock.Right), _chartHint } };
@@ -83,18 +83,18 @@ public sealed class LogForm : UserControl
             new TableColumn("Sensor", new GridLength(1, GridUnitType.Star), row => DataTable.TwoLines(ShownName((LoggedSensor)row), ((LoggedSensor)row).Hardware), MinWidth: 140),
             new TableColumn("Minimum", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Minimum), HorizontalAlignment.Right),
             new TableColumn("Maximum", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Maximum), HorizontalAlignment.Right),
-            new TableColumn("Durchschnitt", new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Average), HorizontalAlignment.Right, DropOrder: 1),
-        ], "Statistik des Protokolls", pageSize: 100)
+            new TableColumn(T("Durchschnitt", "Average"), new GridLength(120), row => Number((LoggedSensor)row, sensor => sensor.Average), HorizontalAlignment.Right, DropOrder: 1),
+        ], T("Statistik des Protokolls", "Statistics of the log"), pageSize: 100)
         {
             KeyOf = row => ((LoggedSensor)row).Key,
-            EmptyText = "Kein Sensor passt zur Suche.",
+            EmptyText = T("Kein Sensor passt zur Suche.", "No sensor matches the search."),
         };
         _statisticsToolbar.Changed += (_, _) => ShowStatistics();
         var statistics = new DockPanel { Margin = new Thickness(0, 4, 0, 0), Children = { Docked(_statisticsToolbar, Dock.Top), _statistics } };
 
         var general = FormFields.Column(
             FormFields.Field("Name", _name, nameof(LogSession.Name)),
-            FormFields.Field("Notiz", _note, nameof(LogSession.Note)),
+            FormFields.Field(T("Notiz", "Note"), _note, nameof(LogSession.Note)),
             new Border { Child = _facts, Padding = new Thickness(20, 8), Margin = new Thickness(0, 6, 0, 0) }.Themed("MatCard"));
         _tabs.ItemsSource = new[]
         {
@@ -109,7 +109,7 @@ public sealed class LogForm : UserControl
         {
             if (Save() is { } log)
             {
-                Closed?.Invoke(this, new FormResult($"Das Protokoll „{log.Name}“ ist gespeichert.", log.Id));
+                Closed?.Invoke(this, new FormResult(F("Das Protokoll „{0}“ ist gespeichert.", "The log “{0}” is saved.", log.Name), log.Id));
             }
         };
         var back = PageLayout.Back();
@@ -166,8 +166,8 @@ public sealed class LogForm : UserControl
         {
             log.ComputerName,
             Ui.FormatDateTime(log.Start),
-            running ? "läuft noch" : log.End is null ? "ohne Ende" : SensorFormat.Duration(log.Duration.TotalSeconds),
-            $"{Texts.Count((int)Math.Min(int.MaxValue, log.SampleCount), "Messung", "Messungen")} alle {Texts.Interval(log.IntervalMs)}",
+            running ? T("läuft noch", "still running") : log.End is null ? T("ohne Ende", "no end") : SensorFormat.Duration(log.Duration.TotalSeconds),
+            F("{0} alle {1}", "{0} every {1}", Texts.Count((int)Math.Min(int.MaxValue, log.SampleCount), T("Messung", "sample"), T("Messungen", "samples")), Texts.Interval(log.IntervalMs)),
         });
         _name.Text = log.Name;
         _note.Text = log.Note;
@@ -177,9 +177,9 @@ public sealed class LogForm : UserControl
         _samplesError = null;
         _isReadingSamples = hasSamples;
         _exportButton.IsEnabled = hasSamples;
-        ToolTip.SetTip(_exportButton, hasSamples ? null : $"Die Werte liegen nur auf {log.ComputerName}.");
+        ToolTip.SetTip(_exportButton, hasSamples ? null : F("Die Werte liegen nur auf {0}.", "The values are only on {0}.", log.ComputerName));
         _deleteButton.IsEnabled = !running;
-        ToolTip.SetTip(_deleteButton, running ? "Das Protokoll läuft noch – erst stoppen." : null);
+        ToolTip.SetTip(_deleteButton, running ? T("Das Protokoll läuft noch – erst stoppen.", "The log is still running – stop it first.") : null);
         _twins = Texts.Twins(log.Sensors);
         BuildPicks(log);
         ShowCharts();
@@ -210,7 +210,7 @@ public sealed class LogForm : UserControl
         {
             Core.Infrastructure.Log.Warning($"The values of log {log.Id} could not be read: {exception.Message}");
             samples = LogSamples.Empty;
-            error = exception is OutOfMemoryException ? "Die Datei ist zu groß, um sie hier zu zeigen." : exception.Message;
+            error = exception is OutOfMemoryException ? T("Die Datei ist zu groß, um sie hier zu zeigen.", "The file is too large to show here.") : exception.Message;
         }
 
         if (version != _loadVersion)
@@ -260,7 +260,7 @@ public sealed class LogForm : UserControl
         try
         {
             await Task.Run(() => LogService.Export(log, path));
-            _message.Show($"Exportiert nach {path}.", InfoSeverity.Success, "Ordner öffnen", () => Ui.OpenExternal(System.IO.Path.GetDirectoryName(path) ?? path), "folder-open");
+            _message.Show(F("Exportiert nach {0}.", "Exported to {0}.", path), InfoSeverity.Success, T("Ordner öffnen", "Open folder"), () => Ui.OpenExternal(System.IO.Path.GetDirectoryName(path) ?? path), "folder-open");
             return true;
         }
         catch (BusinessException exception)
@@ -282,21 +282,25 @@ public sealed class LogForm : UserControl
         var facts = new List<MatFact>
         {
             new("Computer", log.ComputerName),
-            new("Beginn", log.Start.ToLocalTime().ToString("dd.MM.yyyy, HH:mm:ss")),
-            new("Ende", running ? "läuft noch" : log.End?.ToLocalTime().ToString("dd.MM.yyyy, HH:mm:ss") ?? "ohne Ende (ThixSense wurde beendet)"),
-            new("Intervall", Texts.Interval(log.IntervalMs)),
-            new("Messungen", Ui.FormatCount(log.SampleCount)),
-            new("Sensoren", Ui.FormatCount(log.Sensors.Count)),
+            new(T("Beginn", "Start"), FactTime(log.Start)),
+            new(T("Ende", "End"), running ? T("läuft noch", "still running") : log.End is { } end ? FactTime(end) : T("ohne Ende (ThixSense wurde beendet)", "no end (ThixSense was closed)")),
+            new(T("Intervall", "Interval"), Texts.Interval(log.IntervalMs)),
+            new(T("Messungen", "Samples"), Ui.FormatCount(log.SampleCount)),
+            new(T("Sensoren", "Sensors"), Ui.FormatCount(log.Sensors.Count)),
         };
         facts.Add(log.FileName.Length > 0
-            ? new MatFact("Datei", log.FileName, IsMono: true)
-            : new MatFact("Werte", log.Samples is not null ? "in der Cloud (gepackt)" : $"nur auf {log.ComputerName}"));
+            ? new MatFact(T("Datei", "File"), log.FileName, IsMono: true)
+            : new MatFact(T("Werte", "Values"), log.Samples is not null ? T("in der Cloud (gepackt)", "in the cloud (packed)") : F("nur auf {0}", "only on {0}", log.ComputerName)));
         if (SettingsService.Get().Cloud.IsConnected)
         {
             facts.Add(new MatFact("Cloud", Texts.CloudState(log.SyncState)));
         }
         return facts;
     }
+
+    /// <summary>A start or end of the facts: "30.11.2026, 14:32:05" in German, else the culture's date and long time.</summary>
+    private static string FactTime(DateTimeOffset value) =>
+        IsGerman ? value.ToLocalTime().ToString("dd.MM.yyyy, HH:mm:ss") : value.ToLocalTime().ToString("G", Culture);
 
     /// <summary>
     /// The choice of sensors for the chart: a box per sensor (its name with its kind when the hardware has another of the same name), the first
@@ -410,8 +414,10 @@ public sealed class LogForm : UserControl
         if (_isReadingSamples || _samplesError is not null)
         {
             _chartArea.Content = _isReadingSamples
-                ? PageLayout.EmptyState("file-text", "Werte werden geladen …", "Die Werte des Protokolls werden aus seiner Datei gelesen – bei einem langen Protokoll dauert das einen Moment.")
-                : PageLayout.EmptyState("alert", "Die Werte lassen sich nicht lesen", _samplesError ?? "");
+                ? PageLayout.EmptyState("file-text", T("Werte werden geladen …", "Loading values …"),
+                    T("Die Werte des Protokolls werden aus seiner Datei gelesen – bei einem langen Protokoll dauert das einen Moment.",
+                        "The values of the log are read from its file – for a long log this takes a moment."))
+                : PageLayout.EmptyState("alert", T("Die Werte lassen sich nicht lesen", "The values cannot be read"), _samplesError ?? "");
             _resetZoom.IsVisible = false;
             _chartHint.IsVisible = false;
             return;
@@ -421,10 +427,11 @@ public sealed class LogForm : UserControl
         {
             var computer = _log?.ComputerName ?? "";
             _chartArea.Content = PageLayout.EmptyState("file-text",
-                _log is null || LogService.HasSamples(_log) ? "Noch keine Werte" : $"Die Werte liegen nur auf {computer}",
+                _log is null || LogService.HasSamples(_log) ? T("Noch keine Werte", "No values yet") : F("Die Werte liegen nur auf {0}", "The values are only on {0}", computer),
                 _log is null || LogService.HasSamples(_log)
-                    ? "Das Protokoll hat noch keine Messung."
-                    : $"Das Protokoll war zu groß, um seine Werte mit der Cloud zu teilen. Diagramm und Export gibt es auf {computer}; die Statistik ist hier.");
+                    ? T("Das Protokoll hat noch keine Messung.", "The log has no sample yet.")
+                    : F("Das Protokoll war zu groß, um seine Werte mit der Cloud zu teilen. Diagramm und Export gibt es auf {0}; die Statistik ist hier.",
+                        "The log was too large to share its values with the cloud. The chart and export are on {0}; the statistics are here.", computer));
             _resetZoom.IsVisible = false;
             _chartHint.IsVisible = false;
             return;
@@ -433,7 +440,7 @@ public sealed class LogForm : UserControl
         var chosen = _pickBoxes.Where(box => box.IsChecked == true).Select(box => (int)box.Tag!).Where(index => index < _samples.Series.Count).ToList();
         if (chosen.Count == 0)
         {
-            _chartArea.Content = PageLayout.EmptyState("bar-chart", "Kein Sensor gewählt", "Wähle links bis zu acht Sensoren für das Diagramm.");
+            _chartArea.Content = PageLayout.EmptyState("bar-chart", T("Kein Sensor gewählt", "No sensor chosen"), T("Wähle links bis zu acht Sensoren für das Diagramm.", "Choose up to eight sensors on the left for the chart."));
             _resetZoom.IsVisible = false;
             _chartHint.IsVisible = false;
             return;
@@ -519,10 +526,10 @@ public sealed class LogForm : UserControl
 
         var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "CSV exportieren",
+            Title = T("CSV exportieren", "Export CSV"),
             SuggestedFileName = $"{string.Concat(_log.Name.Select(character => System.IO.Path.GetInvalidFileNameChars().Contains(character) ? '-' : character))}.csv",
             DefaultExtension = "csv",
-            FileTypeChoices = [new FilePickerFileType("CSV-Datei") { Patterns = ["*.csv"] }],
+            FileTypeChoices = [new FilePickerFileType(T("CSV-Datei", "CSV file")) { Patterns = ["*.csv"] }],
             ShowOverwritePrompt = true,
         });
         if (file?.TryGetLocalPath() is { } path)
@@ -538,9 +545,10 @@ public sealed class LogForm : UserControl
             return;
         }
 
-        var where = log.FileName.Length > 0 ? " und seine CSV-Datei auf diesem Computer" : "";
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Protokoll löschen?",
-                $"Das Protokoll „{log.Name}“{where} wird gelöscht – mit MatCloud auf allen deinen Computern.", "Löschen", isDestructive: true))
+        var where = log.FileName.Length > 0 ? T(" und seine CSV-Datei auf diesem Computer", " and its CSV file on this computer") : "";
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Protokoll löschen?", "Delete log?"),
+                F("Das Protokoll „{0}“{1} wird gelöscht – mit MatCloud auf allen deinen Computern.", "The log “{0}”{1} will be deleted – with MatCloud on all your computers.", log.Name, where),
+                T("Löschen", "Delete"), isDestructive: true))
         {
             return;
         }
@@ -548,7 +556,7 @@ public sealed class LogForm : UserControl
         try
         {
             LogService.Delete(log.Id);
-            Closed?.Invoke(this, new FormResult($"Das Protokoll „{log.Name}“ ist gelöscht.", null));
+            Closed?.Invoke(this, new FormResult(F("Das Protokoll „{0}“ ist gelöscht.", "The log “{0}” is deleted.", log.Name), null));
         }
         catch (Exception exception) when (exception is BusinessException or IOException or UnauthorizedAccessException)
         {

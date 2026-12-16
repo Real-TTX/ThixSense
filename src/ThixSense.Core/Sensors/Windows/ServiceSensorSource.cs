@@ -61,13 +61,17 @@ internal sealed class ServiceSensorSource : RawSensorSource
 
     public override SourceStatus Status => Hello switch
     {
-        { Error: { Length: > 0 } error } => new SourceStatus("Sensordienst", SourceState.Limited,
-            $"Der Sensordienst kann die Sensoren gerade nicht lesen ({error}) – ThixSense liest, was ohne Rechte geht.",
-            "Der Sensordienst versucht es regelmäßig erneut; hilft das nicht, Windows neu starten."),
-        { PawnIoLoaded: true } => new SourceStatus("Sensordienst", SourceState.Full, $"Alle Sensoren über den Sensordienst (Version {Hello.Version})."),
-        _ => new SourceStatus("Sensordienst", SourceState.Limited,
-            "Der Sensordienst läuft, aber der Treiber PawnIO fehlt – keine CPU-Temperaturen, Spannungen und Mainboard-Lüfter.",
-            "PawnIO einrichten (Einstellungen › Sensoren)."),
+        { Error: { Length: > 0 } error } => new SourceStatus(T("Sensordienst", "Sensor service"), SourceState.Limited,
+            F("Der Sensordienst kann die Sensoren gerade nicht lesen ({0}) – ThixSense liest, was ohne Rechte geht.",
+                "The sensor service can’t read the sensors right now ({0}) – ThixSense reads what works without rights.", error),
+            T("Der Sensordienst versucht es regelmäßig erneut; hilft das nicht, Windows neu starten.",
+                "The sensor service keeps trying; if that doesn’t help, restart Windows.")),
+        { PawnIoLoaded: true } => new SourceStatus(T("Sensordienst", "Sensor service"), SourceState.Full,
+            F("Alle Sensoren über den Sensordienst (Version {0}).", "All sensors through the sensor service (version {0}).", Hello.Version)),
+        _ => new SourceStatus(T("Sensordienst", "Sensor service"), SourceState.Limited,
+            T("Der Sensordienst läuft, aber der Treiber PawnIO fehlt – keine CPU-Temperaturen, Spannungen und Mainboard-Lüfter.",
+                "The sensor service is running, but the PawnIO driver is missing – no CPU temperatures, voltages or motherboard fans."),
+            T("PawnIO einrichten (Einstellungen › Sensoren).", "Set up PawnIO (Settings › Sensors).")),
     };
 
     /// <summary>

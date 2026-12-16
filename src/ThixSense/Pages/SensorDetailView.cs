@@ -19,27 +19,29 @@ namespace ThixSense.Pages;
 /// </summary>
 public sealed class SensorDetailView : UserControl
 {
-    public const string HistoryTab = "Verlauf";
-    public const string SettingsTab = "Einstellungen";
-    public const string AlertsTab = "Warnungen";
+    public static string HistoryTab => T("Verlauf", "History");
+    public static string SettingsTab => T("Einstellungen", "Settings");
+    public static string AlertsTab => T("Warnungen", "Alerts");
 
     private readonly TextBlock _title = new();
     private readonly TextBlock _subtitle = new();
     private readonly InfoBar _message = new();
     private readonly TextBlock _current = new() { FontSize = 44, FontWeight = FontWeight.SemiBold, FontFeatures = Ui.TabularFigures, VerticalAlignment = VerticalAlignment.Bottom };
-    private readonly TextBlock _currentCaption = new() { Text = "Aktuell" };
+    private readonly TextBlock _currentCaption = new() { Text = T("Aktuell", "Current") };
     private readonly TextBlock[] _figures = [new(), new(), new()];
     private readonly TextBlock _since = new();
     private readonly LineChart _chart = new() { Margin = new Thickness(0, 4, 0, 0) };
     private readonly TabControl _tabs = new();
     private readonly TextBox _name = FormFields.TextBox();
-    private readonly CheckBox _favorite = FormFields.Check("Favorit – in der Übersicht, der Kompaktansicht und oben im Menü des Infobereichs");
-    private readonly CheckBox _tray = FormFields.Check("Im Infobereich – als eigener Wert neben dem Symbol (höchstens vier)");
-    private readonly CheckBox _hidden = FormFields.Check("Ausblenden – nicht in der Tabelle und nicht in neuen Protokollen");
+    private readonly CheckBox _favorite = FormFields.Check(T("Favorit – in der Übersicht, der Kompaktansicht und oben im Menü des Infobereichs",
+        "Favorite – in the overview, the compact view and at the top of the notification area menu"));
+    private readonly CheckBox _tray = FormFields.Check(T("Im Infobereich – als eigener Wert neben dem Symbol (höchstens vier)",
+        "In the notification area – as a value of its own beside the icon (at most four)"));
+    private readonly CheckBox _hidden = FormFields.Check(T("Ausblenden – nicht in der Tabelle und nicht in neuen Protokollen", "Hide – not in the table and not in new logs"));
     private readonly MatFacts _facts = new() { LabelWidth = 150 };
     private readonly DataTable _rules;
-    private readonly Button _saveButton = PageLayout.Primary("save", "Speichern");
-    private readonly Button _alertButton = PageLayout.Button("bell", "Warnung anlegen");
+    private readonly Button _saveButton = PageLayout.Primary("save", T("Speichern", "Save"));
+    private readonly Button _alertButton = PageLayout.Button("bell", T("Warnung anlegen", "Create alert"));
     private readonly Button _backButton = PageLayout.Back();
     private SensorInfo? _sensor;
 
@@ -48,7 +50,7 @@ public sealed class SensorDetailView : UserControl
         this.Use(BackgroundProperty, "Mat.Surface");
         _currentCaption.Themed("MatText.Muted");
         _since.Themed("MatText.Faint");
-        AutomationProperties.SetName(_name, "Name des Sensors");
+        AutomationProperties.SetName(_name, T("Name des Sensors", "Sensor name"));
 
         var settings = FormFields.Column(
             FormFields.Field("Name", _name, nameof(SensorPreference.CustomName)),
@@ -58,12 +60,13 @@ public sealed class SensorDetailView : UserControl
             new Border { Child = _facts, Margin = new Thickness(0, 14, 0, 0), Padding = new Thickness(20, 8) }.Themed("MatCard"));
         _rules = new DataTable(
         [
-            new TableColumn("Warnung", new GridLength(1, GridUnitType.Star), row => DataTable.TwoLines(((AlertRule)row).Name, AlertService.Describe((AlertRule)row), "bell")),
-            new TableColumn("Zustand", new GridLength(150), row => AlertsPage.StateCell((AlertRule)row)),
-        ], "Warnungen dieses Sensors")
+            new TableColumn(T("Warnung", "Alert"), new GridLength(1, GridUnitType.Star), row => DataTable.TwoLines(((AlertRule)row).Name, AlertService.Describe((AlertRule)row), "bell")),
+            new TableColumn(T("Zustand", "State"), new GridLength(150), row => AlertsPage.StateCell((AlertRule)row)),
+        ], T("Warnungen dieses Sensors", "Alerts of this sensor"))
         {
             KeyOf = row => ((AlertRule)row).Id,
-            EmptyText = "Noch keine Warnung für diesen Sensor. „Warnung anlegen“ meldet sich, wenn er eine Grenze über- oder unterschreitet.",
+            EmptyText = T("Noch keine Warnung für diesen Sensor. „Warnung anlegen“ meldet sich, wenn er eine Grenze über- oder unterschreitet.",
+                "No alert for this sensor yet. “Create alert” speaks up when it goes above or below a limit."),
         };
         _rules.RowActivated += (_, row) => (Ui.WindowOf(this) as MainWindow)?.ShowAlert(((AlertRule)row).Id);
 
@@ -88,7 +91,7 @@ public sealed class SensorDetailView : UserControl
         var values = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,*"), ColumnSpacing = 36, Margin = new Thickness(0, 18, 0, 2) };
         var current = new StackPanel { Spacing = 0, Children = { _current, _currentCaption } };
         values.Children.Add(current);
-        string[] captions = ["Minimum", "Maximum", "Durchschnitt"];
+        string[] captions = ["Minimum", "Maximum", T("Durchschnitt", "Average")];
         for (var index = 0; index < 3; index++)
         {
             _figures[index].FontSize = 22;
@@ -181,11 +184,13 @@ public sealed class SensorDetailView : UserControl
         _hidden.IsChecked = preference.IsHidden;
         _facts.Facts =
         [
-            new MatFact("Name der Quelle", sensor.Name),
+            new MatFact(T("Name der Quelle", "Name in the source"), sensor.Name),
             new MatFact("Hardware", hardware?.Name ?? "–"),
-            new MatFact("Art", $"{SensorFormat.KindName(sensor.Kind)} ({SensorFormat.Unit(sensor.Kind)})"),
-            .. sensor.Role != SensorRole.None ? [new MatFact("Rolle", $"{SensorFormat.RoleName(sensor.Role)} – gilt auf jedem Computer")] : Array.Empty<MatFact>(),
-            new MatFact("Schlüssel", sensor.Key, IsMono: true),
+            new MatFact(T("Art", "Type"), $"{SensorFormat.KindName(sensor.Kind)} ({SensorFormat.Unit(sensor.Kind)})"),
+            .. sensor.Role != SensorRole.None
+                ? [new MatFact(T("Rolle", "Role"), F("{0} – gilt auf jedem Computer", "{0} – applies on every computer", SensorFormat.RoleName(sensor.Role)))]
+                : Array.Empty<MatFact>(),
+            new MatFact(T("Schlüssel", "Key"), sensor.Key, IsMono: true),
         ];
         SelectTab(tab ?? HistoryTab);
         UpdateButtons();
@@ -224,7 +229,7 @@ public sealed class SensorDetailView : UserControl
                 IsHidden = _hidden.IsChecked == true,
             });
             _title.Text = SensorPreferenceService.DisplayName(_sensor);
-            _message.Show("Gespeichert.", InfoSeverity.Success);
+            _message.Show(T("Gespeichert.", "Saved."), InfoSeverity.Success);
             return true;
         }
         catch (BusinessException exception)
@@ -249,7 +254,7 @@ public sealed class SensorDetailView : UserControl
             _figures[0].Text = SensorFormat.ValueScaled(sensor.Kind, stats.Minimum, reference);
             _figures[1].Text = SensorFormat.ValueScaled(sensor.Kind, stats.Maximum, reference);
             _figures[2].Text = SensorFormat.ValueScaled(sensor.Kind, stats.Average, reference);
-            _since.Text = $"aus {Texts.Count((int)Math.Min(int.MaxValue, stats.Count), "Messung", "Messungen")}";
+            _since.Text = F("aus {0}", "from {0}", Texts.Count((int)Math.Min(int.MaxValue, stats.Count), T("Messung", "sample"), T("Messungen", "samples")));
         }
         else
         {
@@ -269,7 +274,7 @@ public sealed class SensorDetailView : UserControl
         _chart.Ceiling = scale.Ceiling;
         var end = snapshot.Time == DateTimeOffset.MinValue ? Core.Infrastructure.AppClock.UtcNow : snapshot.Time;
         _chart.Window = (end - SensorHub.HistoryWindow, end);
-        _chart.EmptyText = "Noch kein Verlauf – die Werte kommen mit der nächsten Abfrage.";
+        _chart.EmptyText = T("Noch kein Verlauf – die Werte kommen mit der nächsten Abfrage.", "No history yet – the values come with the next poll.");
         _chart.Series =
         [
             new ChartSeries(SensorPreferenceService.DisplayName(sensor), Texts.ColorOf(sensor.Kind), history.Select(point => point.Time).ToList(),

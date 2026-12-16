@@ -18,7 +18,8 @@ namespace ThixSense.Core.Sensors.Windows.Lhm;
 [SupportedOSPlatform("windows")]
 internal sealed class LhmSensorSource : RawSensorSource
 {
-    public const string Hint = "Für CPU-Temperaturen, Spannungen und Lüfter den Sensordienst einrichten (Einstellungen › Sensoren).";
+    public static string Hint => T("Für CPU-Temperaturen, Spannungen und Lüfter den Sensordienst einrichten (Einstellungen › Sensoren).",
+        "Set up the sensor service for CPU temperatures, voltages and fans (Settings › Sensors).");
 
 
     private readonly bool _elevated = ElevationService.IsElevated;
@@ -30,7 +31,7 @@ internal sealed class LhmSensorSource : RawSensorSource
     private long _version;
     private long _nextRetry;
     private int _failedAttempts;
-    private SourceStatus _status = new("LibreHardwareMonitor", SourceState.Limited, "Sensoren werden gesucht …");
+    private SourceStatus _status = new("LibreHardwareMonitor", SourceState.Limited, T("Sensoren werden gesucht …", "Looking for sensors …"));
 
     /// <summary>The keys whose values this process measures more often than the service (the drives' activity and rates).</summary>
     public IReadOnlySet<string> FrequentKeys => _drives?.FrequentKeys ?? new HashSet<string>();
@@ -70,9 +71,11 @@ internal sealed class LhmSensorSource : RawSensorSource
             _failedAttempts = 0;
             _status = IsLimited
                 ? new SourceStatus("LibreHardwareMonitor", SourceState.Limited,
-                    "Ohne Sensordienst: Auslastung, Takt, Leistung, Grafik, Speicher, Netzwerk und Laufwerke – CPU-Temperaturen, Spannungen und Lüfter fehlen.",
+                    T("Ohne Sensordienst: Auslastung, Takt, Leistung, Grafik, Speicher, Netzwerk und Laufwerke – CPU-Temperaturen, Spannungen und Lüfter fehlen.",
+                        "Without the sensor service: load, clock, power, graphics, memory, network and drives – CPU temperatures, voltages and fans are missing."),
                     Hint)
-                : new SourceStatus("LibreHardwareMonitor", SourceState.Full, "Alle Sensoren (ThixSense läuft mit Administratorrechten und PawnIO).");
+                : new SourceStatus("LibreHardwareMonitor", SourceState.Full, T("Alle Sensoren (ThixSense läuft mit Administratorrechten und PawnIO).",
+                    "All sensors (ThixSense runs with administrator rights and PawnIO)."));
             return _catalog;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -83,8 +86,10 @@ internal sealed class LhmSensorSource : RawSensorSource
             Log.Error($"LibreHardwareMonitor could not start (attempt {_failedAttempts}, again in {delay.TotalMinutes:0} min)", exception);
             ReleaseReaders();
             _nextRetry = Environment.TickCount64 + (long)delay.TotalMilliseconds;
-            _status = new SourceStatus("LibreHardwareMonitor", SourceState.Unavailable, $"LibreHardwareMonitor konnte nicht starten: {exception.Message}",
-                $"ThixSense versucht es in {delay.TotalMinutes:0} Minute{(delay.TotalMinutes >= 2 ? "n" : "")} erneut.");
+            _status = new SourceStatus("LibreHardwareMonitor", SourceState.Unavailable, F("LibreHardwareMonitor konnte nicht starten: {0}", "LibreHardwareMonitor could not start: {0}", exception.Message),
+                delay.TotalMinutes >= 2
+                    ? F("ThixSense versucht es in {0:0} Minuten erneut.", "ThixSense will try again in {0:0} minutes.", delay.TotalMinutes)
+                    : F("ThixSense versucht es in {0:0} Minute erneut.", "ThixSense will try again in {0:0} minute.", delay.TotalMinutes));
             _catalog = new RawCatalog([], [], ++_version);
             return _catalog;
         }

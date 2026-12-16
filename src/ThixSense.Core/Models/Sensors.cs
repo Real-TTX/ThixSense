@@ -160,7 +160,7 @@ public sealed record SourceStatus(string SourceName, SourceState State, string M
 public sealed record SensorSnapshot(DateTimeOffset Time, SensorCatalog Catalog, IReadOnlyDictionary<string, SensorStats> Stats, SourceStatus Status)
 {
     public static SensorSnapshot Empty { get; } = new(DateTimeOffset.MinValue, SensorCatalog.Empty, new Dictionary<string, SensorStats>(),
-        new SourceStatus("", SourceState.Unavailable, "Keine Sensorquelle"));
+        new SourceStatus("", SourceState.Unavailable, T("Keine Sensorquelle", "No sensor source")));
 
     /// <summary>The statistics of a sensor (null: it had no value yet; its Current is NaN when it has none in this tick).</summary>
     public SensorStats? StatsOf(string key) => Stats.TryGetValue(key, out var stats) ? stats : null;

@@ -128,12 +128,12 @@ internal sealed class IOReportSensors(MacPlatform platform) : IMacSensorGroup
         var energy = channels.Where(channel => channel.Group == "Energy Model").Select(channel => channel.Name).ToList();
         if (energy.Exists(name => name.EndsWith("CPU Energy", StringComparison.Ordinal)))
         {
-            catalog.AddSensor("ioreport/cpu-power", MacCatalogBuilder.CpuKey, "CPU-Leistung", SensorKind.Power);
+            catalog.AddSensor("ioreport/cpu-power", MacCatalogBuilder.CpuKey, T("CPU-Leistung", "CPU power"), SensorKind.Power);
         }
 
         if (energy.Contains("GPU Energy"))
         {
-            catalog.AddSensor("ioreport/gpu-power", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, "GPU-Leistung", SensorKind.Power);
+            catalog.AddSensor("ioreport/gpu-power", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, T("GPU-Leistung", "GPU power"), SensorKind.Power);
         }
 
         if (energy.Exists(name => name.StartsWith("ANE", StringComparison.Ordinal)))
@@ -143,7 +143,7 @@ internal sealed class IOReportSensors(MacPlatform platform) : IMacSensorGroup
 
         if (energy.Exists(name => name.StartsWith("DRAM", StringComparison.Ordinal)))
         {
-            catalog.AddSensor("ioreport/dram-power", MacCatalogBuilder.MemoryKey, "DRAM-Leistung", SensorKind.Power);
+            catalog.AddSensor("ioreport/dram-power", MacCatalogBuilder.MemoryKey, T("DRAM-Leistung", "DRAM power"), SensorKind.Power);
         }
     }
 
@@ -166,7 +166,7 @@ internal sealed class IOReportSensors(MacPlatform platform) : IMacSensorGroup
 
         if (_tables.GpuMhz.Length > 1 && channels.Exists(channel => channel.Group == "GPU Stats" && channel.Name == "GPUPH"))
         {
-            catalog.AddSensor("ioreport/gpu-clock", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, "GPU-Takt", SensorKind.Clock);
+            catalog.AddSensor("ioreport/gpu-clock", catalog.GpuKey ?? MacCatalogBuilder.FallbackGpuKey, T("GPU-Takt", "GPU clock"), SensorKind.Clock);
         }
     }
 }

@@ -64,28 +64,36 @@ internal static class MacSourceStatus
     {
         if (sensorCount == 0)
         {
-            return new SourceStatus(SourceName, SourceState.Unavailable, "Keine Sensoren gefunden",
-                "macOS gibt diesem Mac keine Sensorwerte heraus. ThixSense versucht es beim nächsten Start erneut.");
+            return new SourceStatus(SourceName, SourceState.Unavailable, T("Keine Sensoren gefunden", "No sensors found"),
+                T("macOS gibt diesem Mac keine Sensorwerte heraus. ThixSense versucht es beim nächsten Start erneut.",
+                    "macOS doesn’t give out sensor values on this Mac. ThixSense will try again at the next start."));
         }
 
         if (isVirtualMachine)
         {
-            return new SourceStatus(SourceName, SourceState.Limited, "Virtuelle Maschine: keine Temperaturen, Lüfter und Leistungswerte");
+            return new SourceStatus(SourceName, SourceState.Limited, T("Virtuelle Maschine: keine Temperaturen, Lüfter und Leistungswerte",
+                "Virtual machine: no temperatures, fans or power values"));
         }
 
         if (isTranslated)
         {
-            return new SourceStatus(SourceName, SourceState.Limited, "ThixSense läuft unter Rosetta: manche Sensoren fehlen",
-                "Die Apple-Silicon-Version installieren");
+            return new SourceStatus(SourceName, SourceState.Limited, T("ThixSense läuft unter Rosetta: manche Sensoren fehlen", "ThixSense is running under Rosetta: some sensors are missing"),
+                T("Die Apple-Silicon-Version installieren", "Install the Apple silicon version"));
         }
 
         if (!hasSmc)
         {
-            var message = hasTemperatures ? "Kein Zugriff auf den SMC: keine Lüfter und Leistungswerte" : "Kein Zugriff auf den SMC: keine Temperaturen und Lüfter";
+            var message = hasTemperatures
+                ? T("Kein Zugriff auf den SMC: keine Lüfter und Leistungswerte", "No access to the SMC: no fans or power values")
+                : T("Kein Zugriff auf den SMC: keine Temperaturen und Lüfter", "No access to the SMC: no temperatures or fans");
             return new SourceStatus(SourceName, SourceState.Limited, message);
         }
 
-        var hint = cpuPowerFrozen ? "macOS 27 gibt die CPU-Leistung nicht mehr frei; Systemleistung und GPU bleiben verfügbar." : null;
-        return new SourceStatus(SourceName, SourceState.Full, $"{sensorCount} Sensoren", hint);
+        var hint = cpuPowerFrozen
+            ? T("macOS 27 gibt die CPU-Leistung nicht mehr frei; Systemleistung und GPU bleiben verfügbar.",
+                "macOS 27 no longer gives out the CPU power; system power and GPU stay available.")
+            : null;
+        var count = sensorCount == 1 ? T("1 Sensor", "1 sensor") : F("{0} Sensoren", "{0} sensors", sensorCount);
+        return new SourceStatus(SourceName, SourceState.Full, count, hint);
     }
 }

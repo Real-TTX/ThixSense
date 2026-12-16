@@ -74,13 +74,14 @@ public static class SensorPreferenceService
     {
         if (string.IsNullOrWhiteSpace(sensorKey))
         {
-            throw new BusinessException("Dieser Sensor ist unbekannt.");
+            throw new BusinessException(T("Dieser Sensor ist unbekannt.", "This sensor is unknown."));
         }
 
         preference = preference with { CustomName = preference.CustomName.Trim() };
         if (preference.CustomName.Length > MaxCustomNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxCustomNameLength} Zeichen).", nameof(SensorPreference.CustomName));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxCustomNameLength),
+                nameof(SensorPreference.CustomName));
         }
 
         var current = Get();
@@ -88,7 +89,8 @@ public static class SensorPreferenceService
         var present = PresentKeys();
         if (preference.ShowInTray && others.Count(pair => pair.Value.ShowInTray && IsPresent(pair.Key, present)) >= MaxTraySensors)
         {
-            throw new BusinessException($"Höchstens {MaxTraySensors} Sensoren können im Infobereich stehen.", nameof(SensorPreference.ShowInTray));
+            throw new BusinessException(F("Höchstens {0} Sensoren können im Infobereich stehen.", "At most {0} sensors can be in the notification area.", MaxTraySensors),
+                nameof(SensorPreference.ShowInTray));
         }
 
         var before = Of(sensorKey);
@@ -121,7 +123,7 @@ public static class SensorPreferenceService
         var favorites = current.Sensors.Where(pair => pair.Value.IsFavorite).OrderBy(pair => pair.Value.FavoriteOrder).Select(pair => pair.Key).ToList();
         if (!favorites.Remove(sensorKey))
         {
-            throw new BusinessException("Dieser Sensor ist kein Favorit.");
+            throw new BusinessException(T("Dieser Sensor ist kein Favorit.", "This sensor is not a favorite."));
         }
 
         var present = PresentKeys();
@@ -144,7 +146,7 @@ public static class SensorPreferenceService
     {
         if (options.Columns is < 1 or > 3)
         {
-            throw new BusinessException("Die Kompaktansicht hat 1 bis 3 Spalten.", nameof(CompactOptions.Columns));
+            throw new BusinessException(T("Die Kompaktansicht hat 1 bis 3 Spalten.", "The compact view has 1 to 3 columns."), nameof(CompactOptions.Columns));
         }
 
         Save(Get() with { Compact = options });

@@ -16,15 +16,17 @@ namespace ThixSense;
 internal static class TrayBehavior
 {
     /// <summary>The words of the option – the same in Einstellungen, the setup and MatLauncher's install dialog.</summary>
-    public const string Title = "Anwendung ins Tray minimieren";
+    public static string Title => T("Anwendung ins Tray minimieren", "Minimize to tray");
 
     /// <summary>The setting as it is stored.</summary>
     public static bool MinimizeToTray => SettingsService.Get().MinimizeToTray;
 
     /// <summary>What the option does on this system.</summary>
     public static string Description => OperatingSystem.IsMacOS()
-        ? "Beim Schließen läuft ThixSense in der Menüleiste weiter, ohne Symbol im Dock – aus: Schließen beendet ThixSense"
-        : "Beim Schließen läuft ThixSense im Infobereich der Taskleiste weiter – aus: kein Symbol dort, Schließen beendet ThixSense";
+        ? T("Beim Schließen läuft ThixSense in der Menüleiste weiter, ohne Symbol im Dock – aus: Schließen beendet ThixSense",
+            "When closed, ThixSense keeps running in the menu bar, without an icon in the Dock – off: closing quits ThixSense")
+        : T("Beim Schließen läuft ThixSense im Infobereich der Taskleiste weiter – aus: kein Symbol dort, Schließen beendet ThixSense",
+            "When closed, ThixSense keeps running in the notification area of the taskbar – off: no icon there, closing quits ThixSense");
 
     /// <summary>Shows or hides the tray icons as the setting says (at start and after every change in Einstellungen).</summary>
     public static void ApplyTrayIcon()

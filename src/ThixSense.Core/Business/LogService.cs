@@ -120,12 +120,12 @@ public static class LogService
         var note = options.Note.Trim();
         if (name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(LogSession.Name));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), nameof(LogSession.Name));
         }
 
         if (note.Length > MaxNoteLength)
         {
-            throw new BusinessException($"Die Notiz ist zu lang (höchstens {MaxNoteLength} Zeichen).", nameof(LogSession.Note));
+            throw new BusinessException(F("Die Notiz ist zu lang (höchstens {0} Zeichen).", "The note is too long (at most {0} characters).", MaxNoteLength), nameof(LogSession.Note));
         }
 
         var settings = SettingsService.Get().Logging;
@@ -136,7 +136,7 @@ public static class LogService
             .ToList();
         if (sensors.Count == 0)
         {
-            throw new BusinessException("Es gibt keine Sensoren zum Protokollieren.");
+            throw new BusinessException(T("Es gibt keine Sensoren zum Protokollieren.", "There are no sensors to log."));
         }
 
         var interval = Math.Clamp(options.IntervalMs ?? settings.IntervalMs, SettingsService.MinLogIntervalMs, SettingsService.MaxLogIntervalMs);
@@ -145,7 +145,7 @@ public static class LogService
         {
             if (_running is not null)
             {
-                throw new BusinessException("Es läuft schon ein Protokoll.");
+                throw new BusinessException(T("Es läuft schon ein Protokoll.", "A log is already running."));
             }
 
             var now = AppClock.Stamp();
@@ -156,7 +156,7 @@ public static class LogService
             {
                 CreateDate = now,
                 UpdateDate = now,
-                Name = name.Length > 0 ? name : $"Protokoll {AppClock.Now:dd.MM.yyyy HH:mm}",
+                Name = name.Length > 0 ? name : IsGerman ? $"Protokoll {AppClock.Now:dd.MM.yyyy HH:mm}" : $"Log {AppClock.Now.ToString("g", SensorFormat.Culture)}",
                 Note = note,
                 ComputerId = ComputerService.ThisComputerId,
                 ComputerName = AppInfo.MachineName,
@@ -230,20 +230,20 @@ public static class LogService
     /// <summary>Changes name and note of a log (the samples never change).</summary>
     public static LogSession Update(Guid id, string name, string note)
     {
-        var session = Get(id) ?? throw new BusinessException("Dieses Protokoll gibt es nicht mehr.");
+        var session = Get(id) ?? throw new BusinessException(T("Dieses Protokoll gibt es nicht mehr.", "This log no longer exists."));
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw new BusinessException("Bitte einen Namen angeben.", nameof(LogSession.Name));
+            throw new BusinessException(T("Bitte einen Namen angeben.", "Please enter a name."), nameof(LogSession.Name));
         }
 
         if (name.Trim().Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(LogSession.Name));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), nameof(LogSession.Name));
         }
 
         if (note.Trim().Length > MaxNoteLength)
         {
-            throw new BusinessException($"Die Notiz ist zu lang (höchstens {MaxNoteLength} Zeichen).", nameof(LogSession.Note));
+            throw new BusinessException(F("Die Notiz ist zu lang (höchstens {0} Zeichen).", "The note is too long (at most {0} characters).", MaxNoteLength), nameof(LogSession.Note));
         }
 
         var changed = session with { Name = name.Trim(), Note = note.Trim(), UpdateDate = AppClock.Stamp() };
@@ -264,10 +264,10 @@ public static class LogService
     /// <summary>Deletes a log everywhere, and its CSV file on this computer. A running log has to be stopped first.</summary>
     public static void Delete(Guid id)
     {
-        var session = Get(id) ?? throw new BusinessException("Dieses Protokoll gibt es nicht mehr.");
+        var session = Get(id) ?? throw new BusinessException(T("Dieses Protokoll gibt es nicht mehr.", "This log no longer exists."));
         if (Current?.Id == id)
         {
-            throw new BusinessException("Das Protokoll läuft noch – bitte erst stoppen.");
+            throw new BusinessException(T("Das Protokoll läuft noch – bitte erst stoppen.", "The log is still running – please stop it first."));
         }
 
         if (session.FileName.Length > 0 && File.Exists(session.FileName))
@@ -321,27 +321,27 @@ public static class LogService
     {
         if (string.IsNullOrWhiteSpace(targetPath) || !Path.IsPathFullyQualified(targetPath))
         {
-            throw new BusinessException("Bitte einen vollständigen Dateipfad angeben.", "ExportPath");
+            throw new BusinessException(T("Bitte einen vollständigen Dateipfad angeben.", "Please enter a full file path."), "ExportPath");
         }
 
         if (session.FileName.Length > 0 && string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(session.FileName), StringComparison.OrdinalIgnoreCase))
         {
-            throw new BusinessException("Das ist die Datei des Protokolls selbst – bitte einen anderen Namen wählen.", "ExportPath");
+            throw new BusinessException(T("Das ist die Datei des Protokolls selbst – bitte einen anderen Namen wählen.", "That is the log’s own file – please choose another name."), "ExportPath");
         }
 
         try
         {
-            using var source = OpenCsv(session) ?? throw new BusinessException($"Die Werte dieses Protokolls liegen nur auf {session.ComputerName}.");
+            using var source = OpenCsv(session) ?? throw new BusinessException(F("Die Werte dieses Protokolls liegen nur auf {0}.", "The values of this log are only on {0}.", session.ComputerName));
             using var target = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None);
             CopyWithByteOrderMark(source, target);
         }
         catch (Exception exception) when (exception is FormatException or InvalidDataException)
         {
-            throw new BusinessException($"Die Werte dieses Protokolls lassen sich nicht lesen: {exception.Message}", "ExportPath");
+            throw new BusinessException(F("Die Werte dieses Protokolls lassen sich nicht lesen: {0}", "The values of this log cannot be read: {0}", exception.Message), "ExportPath");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new BusinessException($"Die Datei konnte nicht geschrieben werden: {exception.Message}", "ExportPath");
+            throw new BusinessException(F("Die Datei konnte nicht geschrieben werden: {0}", "The file could not be written: {0}", exception.Message), "ExportPath");
         }
     }
 
@@ -502,14 +502,17 @@ public static class LogService
                 DeleteQuietly(path!);
             }
 
-            throw new BusinessException($"Der Protokollordner {folder} ist nicht beschreibbar: {exception.Message}", "LogFolder");
+            throw new BusinessException(F("Der Protokollordner {0} ist nicht beschreibbar: {1}", "The log folder {0} is not writable: {1}", folder, exception.Message), "LogFolder");
         }
     }
 
     private static string Header(IReadOnlyList<LoggedSensor> sensors) =>
         string.Join(';', new[] { TimeColumn }
-            .Concat(sensors.Select(sensor => Escape($"{sensor.Hardware} – {sensor.Name} [{SensorFormat.Unit(sensor.Kind, TemperatureUnit.Celsius)}]")))
+            .Concat(sensors.Select(sensor => Escape($"{sensor.Hardware} – {sensor.Name} [{CsvUnit(sensor.Kind)}]")))
             .Append(UtcTimeColumn));
+
+    /// <summary>The unit in the header of the CSV (a file: the same words whatever the program speaks).</summary>
+    private static string CsvUnit(SensorKind kind) => kind == SensorKind.Fan ? "U/min" : SensorFormat.Unit(kind, TemperatureUnit.Celsius);
 
     /// <summary>One sample: the local time with milliseconds, the values (an empty cell where a sensor gave none), the same moment in UTC.</summary>
     private static string Line(DateTimeOffset time, IReadOnlyList<double?> values, bool decimalComma)

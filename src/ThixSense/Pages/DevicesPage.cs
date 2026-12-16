@@ -19,15 +19,15 @@ namespace ThixSense.Pages;
 /// </summary>
 public sealed class DevicesPage : UserControl, ISensePage
 {
-    private static readonly string[] Filters = ["Alle Computer", "Windows", "macOS"];
-    private static readonly string[] Sorts = ["Nach Name", "Zuletzt gesehen"];
+    private static string[] Filters => [T("Alle Computer", "All computers"), "Windows", "macOS"];
+    private static string[] Sorts => [T("Nach Name", "By name"), T("Zuletzt gesehen", "Last seen")];
 
-    private readonly ListToolbar _toolbar = new("Computer durchsuchen", Filters, Sorts);
+    private readonly ListToolbar _toolbar = new(T("Computer durchsuchen", "Search computers"), Filters, Sorts);
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
-    private readonly Button _shareButton = PageLayout.Primary("upload", "Jetzt teilen");
-    private readonly Button _openButton = PageLayout.Button("arrow-right", "Öffnen");
+    private readonly Button _shareButton = PageLayout.Primary("upload", T("Jetzt teilen", "Share now"));
+    private readonly Button _openButton = PageLayout.Button("arrow-right", T("Öffnen", "Open"));
     private readonly Control _listView;
     private readonly Control _connectView;
     private readonly DeviceDetail _detail = new();
@@ -39,15 +39,15 @@ public sealed class DevicesPage : UserControl, ISensePage
         _table = new DataTable(
         [
             new TableColumn("Computer", new GridLength(2.8, GridUnitType.Star), row => NameCell((ComputerEntry)row)),
-            new TableColumn("Zuletzt", new GridLength(110), row => DataTable.Text(LastSeen((ComputerEntry)row), muted: true)),
-            new TableColumn("Prozessor", new GridLength(1, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.CpuTemperature, SensorRole.CpuLoad)),
-            new TableColumn("Grafik", new GridLength(1, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.GpuTemperature, SensorRole.GpuLoad)),
-            new TableColumn("Speicher", new GridLength(0.8, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.MemoryLoad, SensorRole.MemoryUsed)),
-            new TableColumn("Akku", new GridLength(0.7, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.BatteryCharge, SensorRole.BatteryPower)),
+            new TableColumn(T("Zuletzt", "Last seen"), new GridLength(110), row => DataTable.Text(LastSeen((ComputerEntry)row), muted: true)),
+            new TableColumn(T("Prozessor", "Processor"), new GridLength(1, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.CpuTemperature, SensorRole.CpuLoad)),
+            new TableColumn(T("Grafik", "GPU"), new GridLength(1, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.GpuTemperature, SensorRole.GpuLoad)),
+            new TableColumn(T("Speicher", "Memory"), new GridLength(0.8, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.MemoryLoad, SensorRole.MemoryUsed)),
+            new TableColumn(T("Akku", "Battery"), new GridLength(0.7, GridUnitType.Star), row => Values((ComputerEntry)row, SensorRole.BatteryCharge, SensorRole.BatteryPower)),
         ], "Computer")
         {
             KeyOf = row => ((ComputerEntry)row).Id,
-            EmptyText = "Kein Computer passt zur Suche.",
+            EmptyText = T("Kein Computer passt zur Suche.", "No computer matches the search."),
         };
         _table.SelectionChanged += (_, _) => _openButton.IsEnabled = _table.SelectedItems.Count == 1;
         _table.RowActivated += (_, row) => ShowDetail((ComputerEntry)row);
@@ -68,18 +68,20 @@ public sealed class DevicesPage : UserControl, ISensePage
             }
         };
         _toolbar.Changed += (_, _) => Show();
-        _listView = PageLayout.List("Geräte",
-            "Jeder Computer deines Kontos mit seinen wichtigsten Werten – so, wie er sie zuletzt geteilt hat. Ein Doppelklick zeigt, woraus er besteht.",
+        _listView = PageLayout.List(T("Geräte", "Devices"),
+            T("Jeder Computer deines Kontos mit seinen wichtigsten Werten – so, wie er sie zuletzt geteilt hat. Ein Doppelklick zeigt, woraus er besteht.",
+                "Every computer of your account with its main values – as it last shared them. A double-click shows what it is made of."),
             _toolbar, _message, _table, new ActionBar { Children = { _shareButton, _openButton } }, _count);
 
-        var connect = PageLayout.Primary("cloud", "Mit MatCloud verbinden");
+        var connect = PageLayout.Primary("cloud", T("Mit MatCloud verbinden", "Connect to MatCloud"));
         connect.Click += (_, _) => (Ui.WindowOf(this) as MainWindow)?.ShowSettings(SettingsPage.CloudTab);
         ConnectButton = connect;
-        var empty = PageLayout.EmptyState("monitor", "Alle deine Computer an einem Ort",
-            "Mit MatCloud siehst du hier jeden PC und Mac deines Kontos – wann er zuletzt da war, seine Temperaturen und Auslastung und woraus er besteht.",
+        var empty = PageLayout.EmptyState("monitor", T("Alle deine Computer an einem Ort", "All your computers in one place"),
+            T("Mit MatCloud siehst du hier jeden PC und Mac deines Kontos – wann er zuletzt da war, seine Temperaturen und Auslastung und woraus er besteht.",
+                "With MatCloud you see every PC and Mac of your account here – when it was last online, its temperatures and load, and what it is made of."),
             connect);
         empty.Margin = new Thickness(0, 8, 0, 0);
-        _connectView = PageLayout.Page("Geräte", "Die Computer deines Kontos.", new InfoBar(), empty);
+        _connectView = PageLayout.Page(T("Geräte", "Devices"), T("Die Computer deines Kontos.", "The computers of your account."), new InfoBar(), empty);
 
         DataEvents.Changed += (_, change) =>
         {
@@ -176,7 +178,9 @@ public sealed class DevicesPage : UserControl, ISensePage
         _table.SetColumnVisible(3, _computers.Any(entry => entry.Values.ContainsKey(SensorRole.GpuTemperature) || entry.Values.ContainsKey(SensorRole.GpuLoad)));
         _table.SetColumnVisible(5, _computers.Any(entry => entry.Values.ContainsKey(SensorRole.BatteryCharge)));
         _table.Items = list.Cast<object>().ToList();
-        _count.Text = list.Count == _computers.Count ? Texts.Count(_computers.Count, "Computer", "Computer") : $"{list.Count} von {_computers.Count} Computern";
+        _count.Text = list.Count == _computers.Count
+            ? Texts.Count(_computers.Count, T("Computer", "computer"), T("Computer", "computers"))
+            : F("{0} von {1} Computern", "{0} of {1} computers", list.Count, _computers.Count);
         _openButton.IsEnabled = _table.SelectedItems.Count == 1;
     }
 
@@ -186,12 +190,14 @@ public sealed class DevicesPage : UserControl, ISensePage
         {
             if (ComputerService.ShareNow())
             {
-                _message.Show("Der Status dieses Computers ist geteilt – deine anderen Computer sehen ihn mit dem nächsten Abgleich.", InfoSeverity.Success);
+                _message.Show(T("Der Status dieses Computers ist geteilt – deine anderen Computer sehen ihn mit dem nächsten Abgleich.",
+                    "The status of this computer is shared – your other computers see it with the next sync."), InfoSeverity.Success);
             }
             else
             {
-                _message.Show("Dieser Computer teilt seinen Status nicht (Einstellungen › Cloud › Status teilen, oder eine Richtlinie).", InfoSeverity.Warning,
-                    "Einstellungen", () => (Ui.WindowOf(this) as MainWindow)?.ShowSettings(SettingsPage.CloudTab), "settings");
+                _message.Show(T("Dieser Computer teilt seinen Status nicht (Einstellungen › Cloud › Status teilen, oder eine Richtlinie).",
+                        "This computer does not share its status (Settings › Cloud › Share status, or a policy)."), InfoSeverity.Warning,
+                    T("Einstellungen", "Settings"), () => (Ui.WindowOf(this) as MainWindow)?.ShowSettings(SettingsPage.CloudTab), "settings");
             }
         }
         catch (BusinessException exception)
@@ -205,7 +211,7 @@ public sealed class DevicesPage : UserControl, ISensePage
     internal static bool IsThisComputer(ComputerEntry entry) => entry.Id == ComputerService.ThisComputerId;
 
     /// <summary>"jetzt" for this computer, else "vor 7 Min." / "Gestern, 17:56".</summary>
-    internal static string LastSeen(ComputerEntry entry) => IsThisComputer(entry) ? "jetzt" : Texts.Ago(entry.LastSeen);
+    internal static string LastSeen(ComputerEntry entry) => IsThisComputer(entry) ? T("jetzt", "now") : Texts.Ago(entry.LastSeen);
 
     private static Control NameCell(ComputerEntry entry)
     {
@@ -215,7 +221,7 @@ public sealed class DevicesPage : UserControl, ISensePage
         if (IsThisComputer(entry) && cell.Children[0] is Grid top)
         {
             top.ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*");
-            var badge = DataTable.Badge("Dieser Computer");
+            var badge = DataTable.Badge(T("Dieser Computer", "This computer"));
             badge.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(badge, 2);
             top.Children.Add(badge);
@@ -259,13 +265,13 @@ public sealed class DevicesPage : UserControl, ISensePage
 public sealed class DeviceDetail : UserControl
 {
     /// <summary>The tiles of a computer: its hardware groups with two values each (the same groups as the overview).</summary>
-    private static readonly (string Icon, string Label, (SensorRole Role, string Caption)[] Figures)[] TileSpecs =
+    private static (string Icon, string Label, (SensorRole Role, string Caption)[] Figures)[] TileSpecs =>
     [
-        ("activity", "Prozessor", [(SensorRole.CpuTemperature, "Temperatur"), (SensorRole.CpuLoad, "Auslastung")]),
-        ("monitor", "Grafik", [(SensorRole.GpuTemperature, "Temperatur"), (SensorRole.GpuLoad, "Auslastung")]),
-        ("layers", "Arbeitsspeicher", [(SensorRole.MemoryLoad, "Belegt"), (SensorRole.MemoryUsed, "In Gebrauch")]),
-        ("power", "Akku", [(SensorRole.BatteryCharge, "Ladung"), (SensorRole.BatteryPower, "Leistung")]),
-        ("hard-drive", "Laufwerk", [(SensorRole.DriveTemperature, "Temperatur"), (SensorRole.DriveActivity, "Aktivität")]),
+        ("activity", T("Prozessor", "Processor"), [(SensorRole.CpuTemperature, T("Temperatur", "Temperature")), (SensorRole.CpuLoad, T("Auslastung", "Load"))]),
+        ("monitor", T("Grafik", "GPU"), [(SensorRole.GpuTemperature, T("Temperatur", "Temperature")), (SensorRole.GpuLoad, T("Auslastung", "Load"))]),
+        ("layers", T("Arbeitsspeicher", "Memory"), [(SensorRole.MemoryLoad, T("Belegt", "Used")), (SensorRole.MemoryUsed, T("In Gebrauch", "In use"))]),
+        ("power", T("Akku", "Battery"), [(SensorRole.BatteryCharge, T("Ladung", "Charge")), (SensorRole.BatteryPower, T("Leistung", "Power"))]),
+        ("hard-drive", T("Laufwerk", "Drive"), [(SensorRole.DriveTemperature, T("Temperatur", "Temperature")), (SensorRole.DriveActivity, T("Aktivität", "Activity"))]),
     ];
 
     private readonly TextBlock _title = new();
@@ -273,7 +279,7 @@ public sealed class DeviceDetail : UserControl
     private readonly InfoBar _message = new();
     private readonly TilePanel _tiles = new() { MinTileWidth = 190, Spacing = 12, Margin = new Thickness(0, 16, 0, 4) };
     private readonly SummaryView _summary = new();
-    private readonly Button _removeButton = PageLayout.Delete("Entfernen");
+    private readonly Button _removeButton = PageLayout.Delete(T("Entfernen", "Remove"));
     private ComputerEntry? _entry;
 
     public DeviceDetail()
@@ -306,7 +312,7 @@ public sealed class DeviceDetail : UserControl
         _title.Text = entry.Name;
         _subtitle.Text = string.Join(" · ", new[]
         {
-            entry.Model, entry.Os, DevicesPage.IsThisComputer(entry) ? "dieser Computer" : $"zuletzt {DevicesPage.LastSeen(entry)}",
+            entry.Model, entry.Os, DevicesPage.IsThisComputer(entry) ? T("dieser Computer", "this computer") : F("zuletzt {0}", "last seen {0}", DevicesPage.LastSeen(entry)),
             entry.AppVersion.Length > 0 ? $"ThixSense {entry.AppVersion}" : null,
         }.Where(part => !string.IsNullOrWhiteSpace(part)));
         _tiles.Children.Clear();
@@ -336,8 +342,9 @@ public sealed class DeviceDetail : UserControl
             return;
         }
 
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Computer entfernen?",
-                $"„{entry.Name}“ verschwindet aus der Liste deines Kontos. Wenn ThixSense dort wieder seinen Status teilt, erscheint er wieder.", "Entfernen",
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Computer entfernen?", "Remove computer?"),
+                F("„{0}“ verschwindet aus der Liste deines Kontos. Wenn ThixSense dort wieder seinen Status teilt, erscheint er wieder.",
+                    "“{0}” disappears from the list of your account. When ThixSense shares its status there again, it comes back.", entry.Name), T("Entfernen", "Remove"),
                 isDestructive: true))
         {
             return;
@@ -346,7 +353,7 @@ public sealed class DeviceDetail : UserControl
         try
         {
             ComputerService.Delete(entry.Id);
-            Closed?.Invoke(this, new FormResult($"„{entry.Name}“ ist entfernt.", null));
+            Closed?.Invoke(this, new FormResult(F("„{0}“ ist entfernt.", "“{0}” is removed.", entry.Name), null));
         }
         catch (BusinessException exception)
         {

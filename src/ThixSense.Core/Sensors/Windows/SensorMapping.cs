@@ -148,6 +148,17 @@ internal static partial class SensorMapping
         ["Virtual Memory"] = "Virtueller Speicher",
     };
 
+    /// <summary>
+    /// The English names that differ from LHM's own: the battery's power and current, which LHM renames at every update – one name for all, as in German.
+    /// </summary>
+    private static readonly Dictionary<string, string> EnglishNames = new(StringComparer.Ordinal)
+    {
+        ["Charge Rate"] = "Charge/Discharge Rate",
+        ["Discharge Rate"] = "Charge/Discharge Rate",
+        ["Charge Current"] = "Charge/Discharge Current",
+        ["Discharge Current"] = "Charge/Discharge Current",
+    };
+
     /// <summary>The kind of a hardware type of LibreHardwareMonitor ("Cpu", "GpuNvidia", "SuperIO" …).</summary>
     public static HardwareKind HardwareKindOf(string hardwareType) => hardwareType switch
     {
@@ -235,12 +246,17 @@ internal static partial class SensorMapping
     /// </summary>
     public static string GermanName(string name)
     {
-        if (GermanNames.TryGetValue(name, out var german))
+        if (IsGerman && GermanNames.TryGetValue(name, out var german))
         {
             return german;
         }
 
-        if (NumberedTemperature().Match(name) is { Success: true } numbered)
+        if (!IsGerman && EnglishNames.TryGetValue(name, out var english))
+        {
+            return english;
+        }
+
+        if (IsGerman && NumberedTemperature().Match(name) is { Success: true } numbered)
         {
             return $"Temperatur #{numbered.Groups[1].Value}";
         }
@@ -254,10 +270,10 @@ internal static partial class SensorMapping
         {
             var prefix = core.Groups[1].Success ? $"{core.Groups[1].Value}-" : "";
             var suffix = core.Groups[3].Success ? $" {CoreSuffix(core.Groups[3].Value)}" : "";
-            return $"{prefix}Kern {core.Groups[2].Value}{suffix}";
+            return $"{prefix}{T("Kern", "Core")} {core.Groups[2].Value}{suffix}";
         }
 
-        return CoreDetailName().Match(name) is { Success: true } detail ? $"Kern ({detail.Groups[1].Value})" : name;
+        return CoreDetailName().Match(name) is { Success: true } detail ? $"{T("Kern", "Core")} ({detail.Groups[1].Value})" : name;
     }
 
     /// <summary>
@@ -433,7 +449,7 @@ internal static partial class SensorMapping
             foreach (var load in loads)
             {
                 names[load.Key] = processors is not null && processors.TryGetValue(load.Index - 2, out var processor)
-                    ? processor.ThreadsOfCore > 1 ? ThreadName(processor.Core, processor.Thread) : $"Kern {processor.Core}"
+                    ? processor.ThreadsOfCore > 1 ? ThreadName(processor.Core, processor.Thread) : $"{T("Kern", "Core")} {processor.Core}"
                     : $"Thread {SingleCoreLoadName().Match(load.Name).Groups[1].Value}";
             }
         }
@@ -441,18 +457,18 @@ internal static partial class SensorMapping
         var gpuTemperature = roles.FirstOrDefault(role => role.Value == SensorRole.GpuTemperature).Key;
         if (gpuTemperature is not null && raw.Sensors.FirstOrDefault(sensor => sensor.Key == gpuTemperature) is { Name: "GPU VR SoC" or "GPU SoC" })
         {
-            names[gpuTemperature] = "GPU-SoC";
+            names[gpuTemperature] = T("GPU-SoC", "GPU SoC");
         }
 
         return names;
     }
 
-    private static string ThreadName(int core, int thread) => $"Kern {core} · Thread {thread}";
+    private static string ThreadName(int core, int thread) => $"{T("Kern", "Core")} {core} · Thread {thread}";
 
     private static string CoreSuffix(string suffix) => suffix switch
     {
-        "(Effective)" => "(effektiv)",
-        "Distance to TjMax" => "(Abstand zu TjMax)",
+        "(Effective)" => T("(effektiv)", "(effective)"),
+        "Distance to TjMax" => T("(Abstand zu TjMax)", "(distance to TjMax)"),
         _ => suffix,
     };
 

@@ -34,7 +34,7 @@ internal static partial class MacSummaryBuilder
             Os = Os(facts, now),
             Computer = new ComputerSummary(computerName, ModelText(profile.Hardware?.ModelName, Identifier(facts, profile)), "Apple"),
             Cpu = Cpu(facts, profile),
-            Gpus = [.. profile.Gpus.Select(gpu => new GpuSummary(gpu.Cores is { } cores ? $"{gpu.Name} ({cores} Kerne)" : gpu.Name, gpu.Vendor, gpu.VramBytes))],
+            Gpus = [.. profile.Gpus.Select(gpu => new GpuSummary(gpu.Cores is { } cores ? F("{0} ({1} Kerne)", "{0} ({1} cores)", gpu.Name, cores) : gpu.Name, gpu.Vendor, gpu.VramBytes))],
             Memory = Memory(facts, profile),
             Motherboard = Motherboard(facts, profile),
             Drives = [.. profile.Drives.Select(drive => new DriveSummary(drive.Model, drive.SizeBytes ?? 0, drive.Protocol, drive.Kind))],

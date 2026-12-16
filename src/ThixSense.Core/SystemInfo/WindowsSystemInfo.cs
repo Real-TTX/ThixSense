@@ -59,7 +59,7 @@ public static class WindowsSystemInfo
     private static CpuSummary ReadCpu(CpuTopologyInfo? topology, SmbiosFacts? smbios)
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-        var name = Clean(key?.GetValue("ProcessorNameString") as string) ?? "Prozessor";
+        var name = Clean(key?.GetValue("ProcessorNameString") as string) ?? T("Prozessor", "Processor");
         var baseClock = key?.GetValue("~MHz") is int megahertz && megahertz > 0 ? megahertz : (double?)null;
         return new CpuSummary
         {
@@ -109,7 +109,7 @@ public static class WindowsSystemInfo
         Add(System.Runtime.Intrinsics.X86.Aes.IsSupported, "AES");
         Add(AdvSimd.IsSupported, "NEON");
         Add(System.Runtime.Intrinsics.Arm.Aes.IsSupported, "AES");
-        Add(WindowsNative.IsProcessorFeaturePresent(VirtualizationFeature), "Virtualisierung");
+        Add(WindowsNative.IsProcessorFeaturePresent(VirtualizationFeature), T("Virtualisierung", "Virtualization"));
         return features.Distinct().ToList();
     }
 
@@ -122,7 +122,7 @@ public static class WindowsSystemInfo
     {
         (int Feature, string[] Names)[] table =
         [
-            (29, ["NEON"]), (30, ["AES", "SHA"]), (31, ["CRC32"]), (34, ["LSE"]), (43, ["DotProd"]), (46, ["SVE"]), (VirtualizationFeature, ["Virtualisierung"]),
+            (29, ["NEON"]), (30, ["AES", "SHA"]), (31, ["CRC32"]), (34, ["LSE"]), (43, ["DotProd"]), (46, ["SVE"]), (VirtualizationFeature, [T("Virtualisierung", "Virtualization")]),
         ];
         return table.Where(entry => isPresent(entry.Feature)).SelectMany(entry => entry.Names).ToList();
     }

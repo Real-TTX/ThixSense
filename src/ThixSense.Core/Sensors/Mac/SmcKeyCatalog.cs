@@ -39,95 +39,95 @@ internal static class SmcKeyCatalog
     /// <summary>Keys that hold a constant (calibration) value and are never shown. TR0Z = HID "PMU tcal".</summary>
     public static readonly HashSet<string> ConstantKeys = new(StringComparer.Ordinal) { "TR0Z" };
 
-    private static readonly Dictionary<string, (string Name, SmcGroup Group)> Shared = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, (string Name, string English, SmcGroup Group)> Shared = new(StringComparer.Ordinal)
     {
         // power (PSTR reads 0 on a Mac Studio: then PDTR / PD0R – MacSensorRoles.SystemPowerKey)
-        ["PSTR"] = ("System gesamt", SmcGroup.PowerSupply),
-        ["PDTR"] = ("Netzteil (DC-Eingang)", SmcGroup.PowerSupply),
-        ["PD0R"] = ("Mainboard-Schiene S0", SmcGroup.PowerSupply),
-        ["PPBR"] = ("Akku", SmcGroup.Battery),
-        ["PMTR"] = ("Speicher gesamt", SmcGroup.Memory),
-        ["PDBR"] = ("Display-Hintergrundbeleuchtung", SmcGroup.PowerSupply),
-        ["PBwo"] = ("Display-Hintergrundbeleuchtung", SmcGroup.PowerSupply),
-        ["PU1R"] = ("Thunderbolt links", SmcGroup.PowerSupply),
-        ["PU2R"] = ("Thunderbolt rechts", SmcGroup.PowerSupply),
-        ["PZD1"] = ("DRAM (Die 1)", SmcGroup.Memory),
-        ["PZD2"] = ("DRAM (Die 2)", SmcGroup.Memory),
+        ["PSTR"] = ("System gesamt", "System total", SmcGroup.PowerSupply),
+        ["PDTR"] = ("Netzteil (DC-Eingang)", "Power supply (DC in)", SmcGroup.PowerSupply),
+        ["PD0R"] = ("Mainboard-Schiene S0", "Motherboard rail S0", SmcGroup.PowerSupply),
+        ["PPBR"] = ("Akku", "Battery", SmcGroup.Battery),
+        ["PMTR"] = ("Speicher gesamt", "Memory total", SmcGroup.Memory),
+        ["PDBR"] = ("Display-Hintergrundbeleuchtung", "Display backlight", SmcGroup.PowerSupply),
+        ["PBwo"] = ("Display-Hintergrundbeleuchtung", "Display backlight", SmcGroup.PowerSupply),
+        ["PU1R"] = ("Thunderbolt links", "Thunderbolt left", SmcGroup.PowerSupply),
+        ["PU2R"] = ("Thunderbolt rechts", "Thunderbolt right", SmcGroup.PowerSupply),
+        ["PZD1"] = ("DRAM (Die 1)", "DRAM (die 1)", SmcGroup.Memory),
+        ["PZD2"] = ("DRAM (Die 2)", "DRAM (die 2)", SmcGroup.Memory),
 
         // voltage and current
-        ["VD0R"] = ("DC-Eingang", SmcGroup.PowerSupply),
-        ["VP0R"] = ("12-V-Schiene", SmcGroup.PowerSupply),
-        ["VBAT"] = ("Akku", SmcGroup.Battery),
-        ["ID0R"] = ("DC-Eingang", SmcGroup.PowerSupply),
-        ["IBAC"] = ("Akku", SmcGroup.Battery),
-        ["IPBR"] = ("Akku", SmcGroup.Battery),
-        ["IU1R"] = ("Thunderbolt links", SmcGroup.PowerSupply),
-        ["IU2R"] = ("Thunderbolt rechts", SmcGroup.PowerSupply),
+        ["VD0R"] = ("DC-Eingang", "DC in", SmcGroup.PowerSupply),
+        ["VP0R"] = ("12-V-Schiene", "12 V rail", SmcGroup.PowerSupply),
+        ["VBAT"] = ("Akku", "Battery", SmcGroup.Battery),
+        ["ID0R"] = ("DC-Eingang", "DC in", SmcGroup.PowerSupply),
+        ["IBAC"] = ("Akku", "Battery", SmcGroup.Battery),
+        ["IPBR"] = ("Akku", "Battery", SmcGroup.Battery),
+        ["IU1R"] = ("Thunderbolt links", "Thunderbolt left", SmcGroup.PowerSupply),
+        ["IU2R"] = ("Thunderbolt rechts", "Thunderbolt right", SmcGroup.PowerSupply),
 
         // temperatures of both platforms
-        ["TB0T"] = ("Akku", SmcGroup.Battery),
-        ["TB1T"] = ("Akku 1", SmcGroup.Battery),
-        ["TB2T"] = ("Akku 2", SmcGroup.Battery),
-        ["TW0P"] = ("WLAN-Modul", SmcGroup.Wireless),
+        ["TB0T"] = ("Akku", "Battery", SmcGroup.Battery),
+        ["TB1T"] = ("Akku 1", "Battery 1", SmcGroup.Battery),
+        ["TB2T"] = ("Akku 2", "Battery 2", SmcGroup.Battery),
+        ["TW0P"] = ("WLAN-Modul", "Wi-Fi module", SmcGroup.Wireless),
     };
 
-    private static readonly Dictionary<string, (string Name, SmcGroup Group)> Intel = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, (string Name, string English, SmcGroup Group)> Intel = new(StringComparer.Ordinal)
     {
-        ["TC0P"] = ("CPU (Nähe)", SmcGroup.Cpu),
-        ["TC0D"] = ("CPU-Diode", SmcGroup.Cpu),
-        ["TC0E"] = ("CPU-Diode (virtuell)", SmcGroup.Cpu),
-        ["TC0F"] = ("CPU-Diode (gefiltert)", SmcGroup.Cpu),
-        ["TC0H"] = ("CPU-Kühlkörper", SmcGroup.Cpu),
-        ["TCAD"] = ("CPU-Package", SmcGroup.Cpu),
-        ["TCXC"] = ("CPU-Kerne (Maximum, PECI)", SmcGroup.Cpu),
-        ["TCXc"] = ("CPU-Kerne (Maximum)", SmcGroup.Cpu),
-        ["TCSA"] = ("System Agent", SmcGroup.Cpu),
-        ["TCGC"] = ("Intel-Grafik (PECI)", SmcGroup.Gpu),
-        ["TG0P"] = ("GPU (Nähe)", SmcGroup.Gpu),
-        ["TG0D"] = ("GPU-Diode", SmcGroup.Gpu),
-        ["TG0H"] = ("GPU-Kühlkörper", SmcGroup.Gpu),
-        ["TGDD"] = ("GPU AMD Radeon", SmcGroup.Gpu),
-        ["TM0P"] = ("Speicher (Nähe)", SmcGroup.Memory),
-        ["Tm0P"] = ("Mainboard", SmcGroup.Mainboard),
-        ["TA0P"] = ("Umgebung", SmcGroup.Ambient),
-        ["TA0V"] = ("Umgebungsluft", SmcGroup.Ambient),
-        ["TL0P"] = ("Display (Nähe)", SmcGroup.Mainboard),
-        ["TPCD"] = ("PCH-Die", SmcGroup.Mainboard),
-        ["TH0P"] = ("Laufwerk (Nähe)", SmcGroup.Storage),
-        ["TH0a"] = ("SSD A", SmcGroup.Storage),
-        ["TH0b"] = ("SSD B", SmcGroup.Storage),
-        ["TH0x"] = ("SSD", SmcGroup.Storage),
-        ["Ts0P"] = ("Handballenauflage", SmcGroup.Mainboard),
-        ["Ts1P"] = ("Handballenauflage 2", SmcGroup.Mainboard),
-        ["Th1H"] = ("Heatpipe 1", SmcGroup.Cpu),
-        ["Th2H"] = ("Heatpipe 2", SmcGroup.Cpu),
-        ["PCPC"] = ("CPU-Package", SmcGroup.Cpu),
-        ["PCPT"] = ("CPU-Package gesamt", SmcGroup.Cpu),
-        ["PCTR"] = ("CPU gesamt", SmcGroup.Cpu),
-        ["PC0C"] = ("CPU-Kerne", SmcGroup.Cpu),
-        ["PC0R"] = ("CPU (High Side)", SmcGroup.Cpu),
-        ["PCPG"] = ("Intel-Grafik", SmcGroup.Gpu),
-        ["PCGC"] = ("Intel-Grafik", SmcGroup.Gpu),
-        ["PG0R"] = ("GPU", SmcGroup.Gpu),
-        ["PC3C"] = ("RAM", SmcGroup.Memory),
-        ["VC0C"] = ("CPU-Kern", SmcGroup.Cpu),
-        ["VCAC"] = ("CPU IA", SmcGroup.Cpu),
-        ["VCSC"] = ("CPU System Agent", SmcGroup.Cpu),
-        ["VG0C"] = ("GPU", SmcGroup.Gpu),
-        ["VM0R"] = ("Speicher", SmcGroup.Memory),
-        ["Vb0R"] = ("CMOS-Batterie", SmcGroup.Mainboard),
-        ["IC0R"] = ("CPU (High Side)", SmcGroup.Cpu),
-        ["IG0R"] = ("GPU (High Side)", SmcGroup.Gpu),
+        ["TC0P"] = ("CPU (Nähe)", "CPU (proximity)", SmcGroup.Cpu),
+        ["TC0D"] = ("CPU-Diode", "CPU diode", SmcGroup.Cpu),
+        ["TC0E"] = ("CPU-Diode (virtuell)", "CPU diode (virtual)", SmcGroup.Cpu),
+        ["TC0F"] = ("CPU-Diode (gefiltert)", "CPU diode (filtered)", SmcGroup.Cpu),
+        ["TC0H"] = ("CPU-Kühlkörper", "CPU heatsink", SmcGroup.Cpu),
+        ["TCAD"] = ("CPU-Package", "CPU package", SmcGroup.Cpu),
+        ["TCXC"] = ("CPU-Kerne (Maximum, PECI)", "CPU cores (maximum, PECI)", SmcGroup.Cpu),
+        ["TCXc"] = ("CPU-Kerne (Maximum)", "CPU cores (maximum)", SmcGroup.Cpu),
+        ["TCSA"] = ("System Agent", "System Agent", SmcGroup.Cpu),
+        ["TCGC"] = ("Intel-Grafik (PECI)", "Intel graphics (PECI)", SmcGroup.Gpu),
+        ["TG0P"] = ("GPU (Nähe)", "GPU (proximity)", SmcGroup.Gpu),
+        ["TG0D"] = ("GPU-Diode", "GPU diode", SmcGroup.Gpu),
+        ["TG0H"] = ("GPU-Kühlkörper", "GPU heatsink", SmcGroup.Gpu),
+        ["TGDD"] = ("GPU AMD Radeon", "GPU AMD Radeon", SmcGroup.Gpu),
+        ["TM0P"] = ("Speicher (Nähe)", "Memory (proximity)", SmcGroup.Memory),
+        ["Tm0P"] = ("Mainboard", "Motherboard", SmcGroup.Mainboard),
+        ["TA0P"] = ("Umgebung", "Ambient", SmcGroup.Ambient),
+        ["TA0V"] = ("Umgebungsluft", "Ambient air", SmcGroup.Ambient),
+        ["TL0P"] = ("Display (Nähe)", "Display (proximity)", SmcGroup.Mainboard),
+        ["TPCD"] = ("PCH-Die", "PCH die", SmcGroup.Mainboard),
+        ["TH0P"] = ("Laufwerk (Nähe)", "Drive (proximity)", SmcGroup.Storage),
+        ["TH0a"] = ("SSD A", "SSD A", SmcGroup.Storage),
+        ["TH0b"] = ("SSD B", "SSD B", SmcGroup.Storage),
+        ["TH0x"] = ("SSD", "SSD", SmcGroup.Storage),
+        ["Ts0P"] = ("Handballenauflage", "Palm rest", SmcGroup.Mainboard),
+        ["Ts1P"] = ("Handballenauflage 2", "Palm rest 2", SmcGroup.Mainboard),
+        ["Th1H"] = ("Heatpipe 1", "Heat pipe 1", SmcGroup.Cpu),
+        ["Th2H"] = ("Heatpipe 2", "Heat pipe 2", SmcGroup.Cpu),
+        ["PCPC"] = ("CPU-Package", "CPU package", SmcGroup.Cpu),
+        ["PCPT"] = ("CPU-Package gesamt", "CPU package total", SmcGroup.Cpu),
+        ["PCTR"] = ("CPU gesamt", "CPU total", SmcGroup.Cpu),
+        ["PC0C"] = ("CPU-Kerne", "CPU cores", SmcGroup.Cpu),
+        ["PC0R"] = ("CPU (High Side)", "CPU (high side)", SmcGroup.Cpu),
+        ["PCPG"] = ("Intel-Grafik", "Intel graphics", SmcGroup.Gpu),
+        ["PCGC"] = ("Intel-Grafik", "Intel graphics", SmcGroup.Gpu),
+        ["PG0R"] = ("GPU", "GPU", SmcGroup.Gpu),
+        ["PC3C"] = ("RAM", "RAM", SmcGroup.Memory),
+        ["VC0C"] = ("CPU-Kern", "CPU core", SmcGroup.Cpu),
+        ["VCAC"] = ("CPU IA", "CPU IA", SmcGroup.Cpu),
+        ["VCSC"] = ("CPU System Agent", "CPU System Agent", SmcGroup.Cpu),
+        ["VG0C"] = ("GPU", "GPU", SmcGroup.Gpu),
+        ["VM0R"] = ("Speicher", "Memory", SmcGroup.Memory),
+        ["Vb0R"] = ("CMOS-Batterie", "CMOS battery", SmcGroup.Mainboard),
+        ["IC0R"] = ("CPU (High Side)", "CPU (high side)", SmcGroup.Cpu),
+        ["IG0R"] = ("GPU (High Side)", "GPU (high side)", SmcGroup.Gpu),
     };
 
-    private static readonly Dictionary<string, (string Name, SmcGroup Group)> AppleSiliconCommon = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, (string Name, string English, SmcGroup Group)> AppleSiliconCommon = new(StringComparer.Ordinal)
     {
-        ["TaLP"] = ("Luftstrom links", SmcGroup.Ambient),
-        ["TaRF"] = ("Luftstrom rechts", SmcGroup.Ambient),
-        ["TH0x"] = ("SSD (NAND)", SmcGroup.Storage),
+        ["TaLP"] = ("Luftstrom links", "Airflow left", SmcGroup.Ambient),
+        ["TaRF"] = ("Luftstrom rechts", "Airflow right", SmcGroup.Ambient),
+        ["TH0x"] = ("SSD (NAND)", "SSD (NAND)", SmcGroup.Storage),
     };
 
-    private static readonly Dictionary<MacChipFamily, Dictionary<string, (string Name, SmcGroup Group, char Core)>> Chips = new()
+    private static readonly Dictionary<MacChipFamily, Dictionary<string, (string Name, string English, SmcGroup Group, char Core)>> Chips = new()
     {
         [MacChipFamily.M1] = Table(
             efficiency: ["Tp09", "Tp0T"],
@@ -189,27 +189,27 @@ internal static class SmcKeyCatalog
         var isIntel = family == MacChipFamily.Intel;
         if (!isIntel && Chips.TryGetValue(family, out var chip) && chip.TryGetValue(key, out var core))
         {
-            return new SmcKeyDescription(key, core.Name, core.Group, quantity, true, core.Core == 'M' ? null : core.Core);
+            return new SmcKeyDescription(key, T(core.Name, core.English), core.Group, quantity, true, core.Core == 'M' ? null : core.Core);
         }
 
         if (!isIntel && AppleSiliconCommon.TryGetValue(key, out var common))
         {
-            return new SmcKeyDescription(key, common.Name, common.Group, quantity, true);
+            return new SmcKeyDescription(key, T(common.Name, common.English), common.Group, quantity, true);
         }
 
         if (isIntel && Intel.TryGetValue(key, out var intel))
         {
-            return new SmcKeyDescription(key, intel.Name, intel.Group, quantity, true);
+            return new SmcKeyDescription(key, T(intel.Name, intel.English), intel.Group, quantity, true);
         }
 
         if (Shared.TryGetValue(key, out var shared))
         {
-            return new SmcKeyDescription(key, shared.Name, shared.Group, quantity, true);
+            return new SmcKeyDescription(key, T(shared.Name, shared.English), shared.Group, quantity, true);
         }
 
         if (isIntel && IntelCoreIndex(key) is { } coreIndex)
         {
-            var name = key[3] == 'c' ? $"CPU-Kern {coreIndex} (roh)" : $"CPU-Kern {coreIndex}";
+            var name = key[3] == 'c' ? F("CPU-Kern {0} (roh)", "CPU core {0} (raw)", coreIndex) : F("CPU-Kern {0}", "CPU core {0}", coreIndex);
             return new SmcKeyDescription(key, name, SmcGroup.Cpu, quantity, true, 'P');
         }
 
@@ -291,33 +291,33 @@ internal static class SmcKeyCatalog
         return description.IsKnown || description.Quantity == SmcQuantity.Temperature || number != 0;
     }
 
-    private static Dictionary<string, (string Name, SmcGroup Group, char Core)> Table(string[] efficiency, string[] performance, string[] gpu,
+    private static Dictionary<string, (string Name, string English, SmcGroup Group, char Core)> Table(string[] efficiency, string[] performance, string[] gpu,
         string[] memory, string[]? gpuAliases = null)
     {
-        var table = new Dictionary<string, (string, SmcGroup, char)>(StringComparer.Ordinal);
+        var table = new Dictionary<string, (string, string, SmcGroup, char)>(StringComparer.Ordinal);
         for (var index = 0; index < efficiency.Length; index++)
         {
-            table[efficiency[index]] = ($"E-Kern {index + 1}", SmcGroup.Cpu, 'E');
+            table[efficiency[index]] = ($"E-Kern {index + 1}", $"E-core {index + 1}", SmcGroup.Cpu, 'E');
         }
 
         for (var index = 0; index < performance.Length; index++)
         {
-            table[performance[index]] = ($"P-Kern {index + 1}", SmcGroup.Cpu, 'P');
+            table[performance[index]] = ($"P-Kern {index + 1}", $"P-core {index + 1}", SmcGroup.Cpu, 'P');
         }
 
         for (var index = 0; index < gpu.Length; index++)
         {
-            table[gpu[index]] = ($"GPU {index + 1}", SmcGroup.Gpu, 'G');
+            table[gpu[index]] = ($"GPU {index + 1}", $"GPU {index + 1}", SmcGroup.Gpu, 'G');
         }
 
         for (var index = 0; index < (gpuAliases?.Length ?? 0); index++)
         {
-            table[gpuAliases![index]] = ($"GPU {index + 1}", SmcGroup.Gpu, 'G');
+            table[gpuAliases![index]] = ($"GPU {index + 1}", $"GPU {index + 1}", SmcGroup.Gpu, 'G');
         }
 
         for (var index = 0; index < memory.Length; index++)
         {
-            table[memory[index]] = ($"Speicher {index + 1}", SmcGroup.Memory, 'M');
+            table[memory[index]] = ($"Speicher {index + 1}", $"Memory {index + 1}", SmcGroup.Memory, 'M');
         }
 
         return table;

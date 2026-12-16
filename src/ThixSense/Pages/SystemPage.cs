@@ -20,11 +20,12 @@ public sealed class SystemPage : UserControl, ISensePage
     private readonly TextBlock _subtitle = new();
     private readonly InfoBar _message = new();
     private readonly SummaryView _summary = new();
-    private readonly Border _loading = PageLayout.EmptyState("info", "Systemdaten werden eingelesen …",
-        "ThixSense fragt das System, woraus dieser Computer besteht. Das dauert einen Moment – die Sensoren laufen schon.");
-    private readonly Button _copyButton = PageLayout.Primary("copy", "Bericht kopieren");
-    private readonly Button _saveButton = PageLayout.Button("save", "Bericht speichern …");
-    private readonly Button _refreshButton = PageLayout.Button("refresh", "Neu einlesen");
+    private readonly Border _loading = PageLayout.EmptyState("info", T("Systemdaten werden eingelesen …", "Reading system data …"),
+        T("ThixSense fragt das System, woraus dieser Computer besteht. Das dauert einen Moment – die Sensoren laufen schon.",
+            "ThixSense asks the system what this computer is made of. This takes a moment – the sensors are already running."));
+    private readonly Button _copyButton = PageLayout.Primary("copy", T("Bericht kopieren", "Copy report"));
+    private readonly Button _saveButton = PageLayout.Button("save", T("Bericht speichern …", "Save report …"));
+    private readonly Button _refreshButton = PageLayout.Button("refresh", T("Neu einlesen", "Read again"));
     private SystemSummary? _shown;
 
     public SystemPage()
@@ -64,14 +65,14 @@ public sealed class SystemPage : UserControl, ISensePage
     {
         if (_shown is not { } summary)
         {
-            _message.Show("Die Systemdaten werden noch eingelesen – gleich noch einmal versuchen.", InfoSeverity.Info);
+            _message.Show(T("Die Systemdaten werden noch eingelesen – gleich noch einmal versuchen.", "The system data is still being read – try again in a moment."), InfoSeverity.Info);
             return false;
         }
 
         try
         {
             ReportService.SaveSystemReport(summary, path);
-            _message.Show($"Der Bericht ist gespeichert: {path}", InfoSeverity.Success);
+            _message.Show(F("Der Bericht ist gespeichert: {0}", "The report is saved: {0}", path), InfoSeverity.Success);
             return true;
         }
         catch (BusinessException exception)
@@ -109,7 +110,7 @@ public sealed class SystemPage : UserControl, ISensePage
         }
 
         await Ui.CopyTextAsync(this, SystemInfoService.Report(summary));
-        _message.Show("Der Bericht ist in der Zwischenablage.", InfoSeverity.Success);
+        _message.Show(T("Der Bericht ist in der Zwischenablage.", "The report is on the clipboard."), InfoSeverity.Success);
     }
 
     private async Task SaveAsync()
@@ -121,10 +122,10 @@ public sealed class SystemPage : UserControl, ISensePage
 
         var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Bericht speichern",
-            SuggestedFileName = $"ThixSense-Bericht {AppInfo.MachineName} {AppClock.Now:yyyy-MM-dd}.txt",
+            Title = T("Bericht speichern", "Save report"),
+            SuggestedFileName = $"{T("ThixSense-Bericht", "ThixSense report")} {AppInfo.MachineName} {AppClock.Now:yyyy-MM-dd}.txt",
             DefaultExtension = "txt",
-            FileTypeChoices = [new FilePickerFileType("Textdatei") { Patterns = ["*.txt"] }],
+            FileTypeChoices = [new FilePickerFileType(T("Textdatei", "Text file")) { Patterns = ["*.txt"] }],
             ShowOverwritePrompt = true,
         });
         if (file?.TryGetLocalPath() is { } path)
@@ -140,7 +141,7 @@ public sealed class SystemPage : UserControl, ISensePage
         {
             await Task.Run(SystemInfoService.Refresh);
             Show();
-            _message.Show("Neu eingelesen.", InfoSeverity.Success);
+            _message.Show(T("Neu eingelesen.", "Read again."), InfoSeverity.Success);
         }
         finally
         {

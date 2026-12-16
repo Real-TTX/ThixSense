@@ -7,7 +7,7 @@
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="28,22" MaxWidth="640" HorizontalAlignment="Left" Spacing="18">
-        <TextBlock Text="Über ThixSense" Theme="{StaticResource MatText.PageTitle}" />
+        <TextBlock Text="{mat:T Über ThixSense, About ThixSense}" Theme="{StaticResource MatText.PageTitle}" />
         <Border Theme="{StaticResource MatCard}" Padding="24">
           <StackPanel Spacing="18">
             <StackPanel Orientation="Horizontal" Spacing="18">
@@ -16,7 +16,7 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Thix" /><Run Text="Sense" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="Hardware-Monitor für Windows und macOS" Theme="{StaticResource MatText.Muted}" />
+                <TextBlock Text="{mat:T Hardware-Monitor für Windows und macOS, Hardware monitor for Windows and macOS}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
             </StackPanel>
@@ -29,29 +29,29 @@
                   <TextBlock x:Name="UpdateText" Theme="{StaticResource MatText.Muted}" />
                 </StackPanel>
                 <Button Grid.Column="2" x:Name="UpdateButton" Click="OnUpdateClick" Margin="12,0,0,0" VerticalAlignment="Center">
-                  <controls:IconLabel x:Name="UpdateLabel" Icon="download" Text="Nach Updates suchen …" />
+                  <controls:IconLabel x:Name="UpdateLabel" Icon="download" Text="{mat:T Nach Updates suchen …, Check for updates …}" />
                 </Button>
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="ThixSense zeigt jeden Sensor deines Computers – Temperaturen, Takt, Last, Leistung, Spannungen, Lüfter, Laufwerke, Netzwerk und Akku – mit Minimum, Maximum und Durchschnitt, eine Systemübersicht, eine Kompaktansicht und Werte im Infobereich, Protokolle als CSV mit Diagrammen und Warnungen. Mit MatCloud siehst du alle deine Computer an einem Ort – eine Alternative zu HWiNFO." />
+                       Text="{mat:T 'ThixSense zeigt jeden Sensor deines Computers – Temperaturen, Takt, Last, Leistung, Spannungen, Lüfter, Laufwerke, Netzwerk und Akku – mit Minimum, Maximum und Durchschnitt, eine Systemübersicht, eine Kompaktansicht und Werte im Infobereich, Protokolle als CSV mit Diagrammen und Warnungen. Mit MatCloud siehst du alle deine Computer an einem Ort – eine Alternative zu HWiNFO.', 'ThixSense shows every sensor of your computer – temperatures, clocks, load, power, voltages, fans, drives, network and battery – with minimum, maximum and average, a system overview, a compact view and values in the notification area, logs as CSV with charts, and alerts. With MatCloud you see all your computers in one place – an alternative to HWiNFO.'}" />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
               <TextBlock Text="Build" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="BuildText" Margin="0,3" />
               <TextBlock Grid.Row="1" Text="System" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SystemText" Margin="0,3" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="2" Text="Daten" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Grid.Row="2" Text="{mat:T Daten, Data}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="DataText" Margin="0,3" TextWrapping="Wrap" />
             </Grid>
-            <TextBlock TextWrapping="Wrap" Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Sensoren unter Windows: LibreHardwareMonitor (MPL-2.0, github.com/LibreHardwareMonitor/LibreHardwareMonitor); der Treiber PawnIO (GPL-2.0, github.com/namazso/PawnIO) wird nur auf Wunsch vom Projekt selbst geladen." Theme="{StaticResource MatText.Faint}" />
+            <TextBlock TextWrapping="Wrap" Text="{mat:T '© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Sensoren unter Windows: LibreHardwareMonitor (MPL-2.0, github.com/LibreHardwareMonitor/LibreHardwareMonitor); der Treiber PawnIO (GPL-2.0, github.com/namazso/PawnIO) wird nur auf Wunsch vom Projekt selbst geladen.', '© Matthias Schmoldt. Design and icons: MatDesign (icons: Lucide, ISC license). Sensors on Windows: LibreHardwareMonitor (MPL-2.0, github.com/LibreHardwareMonitor/LibreHardwareMonitor); the PawnIO driver (GPL-2.0, github.com/namazso/PawnIO) is loaded from its own project only when you ask for it.'}" Theme="{StaticResource MatText.Faint}" />
           </StackPanel>
         </Border>
         <controls:ActionBar>
           <Button Click="OnGitHubClick">
-            <controls:IconLabel Icon="external" Text="Projekt auf GitHub" />
+            <controls:IconLabel Icon="external" Text="{mat:T Projekt auf GitHub, Project on GitHub}" />
           </Button>
           <Button Click="OnBackClick">
-            <controls:IconLabel Icon="back" Text="Zur Übersicht" />
+            <controls:IconLabel Icon="back" Text="{mat:T Zur Übersicht, Back to overview}" />
           </Button>
         </controls:ActionBar>
       </StackPanel>

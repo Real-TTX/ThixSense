@@ -22,7 +22,7 @@ internal static class LogActions
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new BusinessException($"Der Protokollordner {SettingsService.SensorLogFolder()} ist nicht beschreibbar: {exception.Message}", "LogFolder");
+            throw new BusinessException(F("Der Protokollordner {0} ist nicht beschreibbar: {1}", "The log folder {0} is not writable: {1}", SettingsService.SensorLogFolder(), exception.Message), "LogFolder");
         }
     }
 

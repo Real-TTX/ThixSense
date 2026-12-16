@@ -199,10 +199,11 @@ internal static class Snapshot
                 return;
             }
 
-            run.Progress.Report(new MatSetupReport($"Installiere ThixSense nach {ProgramFolder}", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Programmdatei kopiert", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Startmenü-Eintrag angelegt", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Autostart bei der Windows-Anmeldung eingerichtet", MatSetupStepState.Running, 65));
+            // the words of InstallService's steps
+            run.Progress.Report(new MatSetupReport(F("Installiere ThixSense nach {0}", "Installing ThixSense to {0}", ProgramFolder), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Programmdatei kopiert", "Program file copied"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Startmenü-Eintrag angelegt", "Start menu entry created"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Autostart bei der Windows-Anmeldung eingerichtet", "Start at Windows sign-in set up"), MatSetupStepState.Running, 65));
             await hold.Task;
         });
         window.Show();
@@ -380,7 +381,9 @@ internal static class Snapshot
     /// <summary>The notification of an alert that fired (TRAY-04).</summary>
     private static void RenderToast(string folder, string theme, SnapshotReport report)
     {
-        var toast = MatNotification.Show("Warnung: Grafikkarte über 83 °C", "GPU-Hotspot: 86 °C – GPU-Hotspot über 83 °C für 30 s", isWarning: true);
+        // as App shows an alert of the samples (SampleData: "Grafikkarte über 83 °C")
+        var toast = MatNotification.Show(F("Warnung: {0}", "Alert: {0}", T("Grafikkarte über 83 °C", "Graphics card above 83 °C")),
+            T("GPU-Hotspot: 86 °C – GPU-Hotspot über 83 °C für 30 s", "GPU Hot Spot: 86 °C – GPU Hot Spot above 83 °C for 30 s"), isWarning: true);
         Settle(toast);
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();

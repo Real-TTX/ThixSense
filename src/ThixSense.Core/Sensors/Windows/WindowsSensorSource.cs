@@ -67,7 +67,7 @@ internal sealed class WindowsSensorSource : RawSensorSource
                 return service.Status;
             }
 
-            var local = _local?.Status ?? new SourceStatus("LibreHardwareMonitor", SourceState.Limited, "Sensoren werden gesucht …");
+            var local = _local?.Status ?? new SourceStatus("LibreHardwareMonitor", SourceState.Limited, T("Sensoren werden gesucht …", "Looking for sensors …"));
             if (local.State == SourceState.Unavailable)
             {
                 return local;
@@ -78,14 +78,16 @@ internal sealed class WindowsSensorSource : RawSensorSource
                 ServiceAvailability.Outdated => local with
                 {
                     State = SourceState.Limited,
-                    Message = "Der Sensordienst ist veraltet und wird nicht genutzt – ohne ihn fehlen CPU-Temperaturen, Spannungen und Lüfter.",
-                    Hint = "Sensordienst aktualisieren (Einstellungen › Sensoren).",
+                    Message = T("Der Sensordienst ist veraltet und wird nicht genutzt – ohne ihn fehlen CPU-Temperaturen, Spannungen und Lüfter.",
+                        "The sensor service is outdated and isn’t used – without it, CPU temperatures, voltages and fans are missing."),
+                    Hint = T("Sensordienst aktualisieren (Einstellungen › Sensoren).", "Update the sensor service (Settings › Sensors)."),
                 },
                 ServiceAvailability.Newer => local with
                 {
                     State = SourceState.Limited,
-                    Message = "Der Sensordienst ist neuer als dieses ThixSense und wird nicht genutzt – ohne ihn fehlen CPU-Temperaturen, Spannungen und Lüfter.",
-                    Hint = "ThixSense aktualisieren (Einstellungen › Updates).",
+                    Message = T("Der Sensordienst ist neuer als dieses ThixSense und wird nicht genutzt – ohne ihn fehlen CPU-Temperaturen, Spannungen und Lüfter.",
+                        "The sensor service is newer than this ThixSense and isn’t used – without it, CPU temperatures, voltages and fans are missing."),
+                    Hint = T("ThixSense aktualisieren (Einstellungen › Updates).", "Update ThixSense (Settings › Updates)."),
                 },
                 _ => local,
             };

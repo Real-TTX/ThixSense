@@ -42,7 +42,7 @@ public sealed class DemoSensorSource : ISensorSource
             BuildDesktop();
         }
 
-        Status = new SourceStatus("Demo", SourceState.Full, $"Beispielrechner {ComputerName} (simuliert)");
+        Status = new SourceStatus("Demo", SourceState.Full, F("Beispielrechner {0} (simuliert)", "Sample computer {0} (simulated)", ComputerName));
     }
 
     public DemoComputer Computer { get; }
@@ -91,62 +91,62 @@ public sealed class DemoSensorSource : ISensorSource
     {
         const string cpu = "demo/cpu";
         Hardware(cpu, "AMD Ryzen 9 7950X", HardwareKind.Cpu);
-        Sensor(cpu, "temperature/package", "Kern (Tctl/Tdie)", SensorKind.Temperature, t => CpuTemperature(t) + Noise(t, 1) * 0.8, SensorRole.CpuTemperature);
+        Sensor(cpu, "temperature/package", T("Kern (Tctl/Tdie)", "Core (Tctl/Tdie)"), SensorKind.Temperature, t => CpuTemperature(t) + Noise(t, 1) * 0.8, SensorRole.CpuTemperature);
         Sensor(cpu, "temperature/ccd1", "CCD1 (Tdie)", SensorKind.Temperature, t => CpuTemperature(t) - 3.2 + Noise(t, 2) * 1.1);
         Sensor(cpu, "temperature/ccd2", "CCD2 (Tdie)", SensorKind.Temperature, t => CpuTemperature(t) - 6.4 + Noise(t, 3) * 1.1);
-        Sensor(cpu, "voltage/core", "Kern (SVI3 TFN)", SensorKind.Voltage, t => 1.02 + 0.26 * CpuWork(t) + Noise(t, 4) * 0.012);
-        Sensor(cpu, "power/package", "Paket", SensorKind.Power, t => 38 + 182 * CpuWork(t) + Noise(t, 5) * 3, SensorRole.CpuPower);
-        Sensor(cpu, "clock/average", "Kerne (Durchschnitt)", SensorKind.Clock, t => Enumerable.Range(0, 16).Average(core => CoreClock(t, core)), SensorRole.CpuClock);
+        Sensor(cpu, "voltage/core", T("Kern (SVI3 TFN)", "Core (SVI3 TFN)"), SensorKind.Voltage, t => 1.02 + 0.26 * CpuWork(t) + Noise(t, 4) * 0.012);
+        Sensor(cpu, "power/package", T("Paket", "Package"), SensorKind.Power, t => 38 + 182 * CpuWork(t) + Noise(t, 5) * 3, SensorRole.CpuPower);
+        Sensor(cpu, "clock/average", T("Kerne (Durchschnitt)", "Cores (Average)"), SensorKind.Clock, t => Enumerable.Range(0, 16).Average(core => CoreClock(t, core)), SensorRole.CpuClock);
         for (var core = 0; core < 16; core++)
         {
             var index = core;
-            Sensor(cpu, $"clock/core{index}", $"Kern {index + 1}", SensorKind.Clock, t => CoreClock(t, index));
+            Sensor(cpu, $"clock/core{index}", F("Kern {0}", "Core {0}", index + 1), SensorKind.Clock, t => CoreClock(t, index));
         }
 
-        Sensor(cpu, "load/total", "CPU gesamt", SensorKind.Load, t => Enumerable.Range(0, 16).Average(core => CoreLoad(t, core)), SensorRole.CpuLoad);
+        Sensor(cpu, "load/total", T("CPU gesamt", "CPU Total"), SensorKind.Load, t => Enumerable.Range(0, 16).Average(core => CoreLoad(t, core)), SensorRole.CpuLoad);
         for (var core = 0; core < 16; core++)
         {
             var index = core;
-            Sensor(cpu, $"load/core{index}", $"Kern {index + 1}", SensorKind.Load, t => CoreLoad(t, index));
+            Sensor(cpu, $"load/core{index}", F("Kern {0}", "Core {0}", index + 1), SensorKind.Load, t => CoreLoad(t, index));
         }
 
         const string gpu = "demo/gpu";
         Hardware(gpu, "NVIDIA GeForce RTX 4080", HardwareKind.Gpu);
-        Sensor(gpu, "temperature/core", "GPU-Kern", SensorKind.Temperature, t => GpuTemperature(t), SensorRole.GpuTemperature);
-        Sensor(gpu, "temperature/hotspot", "GPU-Hotspot", SensorKind.Temperature, t => GpuTemperature(t) + 8.5 + 5 * GpuWork(t) + Noise(t, 20) * 0.6);
-        Sensor(gpu, "temperature/memory", "GPU-Speicher", SensorKind.Temperature, t => GpuTemperature(t) + 5.5 + Noise(t, 21) * 0.5);
-        Sensor(gpu, "clock/core", "GPU-Kern", SensorKind.Clock, t => GpuWork(t) < 0.08 ? 210 + Noise(t, 22) * 15 : 2205 + 600 * GpuWork(t) + Noise(t, 23) * 25);
-        Sensor(gpu, "clock/memory", "GPU-Speicher", SensorKind.Clock, t => GpuWork(t) < 0.08 ? 405 : 11201);
-        Sensor(gpu, "load/core", "GPU-Kern", SensorKind.Load, t => Percent(GpuWork(t) * 100 + Noise(t, 24) * 3), SensorRole.GpuLoad);
-        Sensor(gpu, "load/memory", "GPU-Speicher belegt", SensorKind.Load, t => GpuMemoryUsed(t) / 16376 * 100, SensorRole.GpuMemoryLoad);
-        Sensor(gpu, "power/package", "GPU-Paket", SensorKind.Power, t => 17 + 283 * GpuWork(t) + Noise(t, 25) * 4, SensorRole.GpuPower);
-        Sensor(gpu, "fan/0", "GPU-Lüfter", SensorKind.Fan, t => GpuFan(t));
-        Sensor(gpu, "control/0", "GPU-Lüfter", SensorKind.Control, t => GpuFan(t) / 3000 * 100);
-        Sensor(gpu, "smalldata/used", "GPU-Speicher belegt", SensorKind.SmallData, t => GpuMemoryUsed(t));
-        Sensor(gpu, "smalldata/total", "GPU-Speicher gesamt", SensorKind.SmallData, _ => 16376);
+        Sensor(gpu, "temperature/core", T("GPU-Kern", "GPU Core"), SensorKind.Temperature, t => GpuTemperature(t), SensorRole.GpuTemperature);
+        Sensor(gpu, "temperature/hotspot", T("GPU-Hotspot", "GPU Hot Spot"), SensorKind.Temperature, t => GpuTemperature(t) + 8.5 + 5 * GpuWork(t) + Noise(t, 20) * 0.6);
+        Sensor(gpu, "temperature/memory", T("GPU-Speicher", "GPU Memory"), SensorKind.Temperature, t => GpuTemperature(t) + 5.5 + Noise(t, 21) * 0.5);
+        Sensor(gpu, "clock/core", T("GPU-Kern", "GPU Core"), SensorKind.Clock, t => GpuWork(t) < 0.08 ? 210 + Noise(t, 22) * 15 : 2205 + 600 * GpuWork(t) + Noise(t, 23) * 25);
+        Sensor(gpu, "clock/memory", T("GPU-Speicher", "GPU Memory"), SensorKind.Clock, t => GpuWork(t) < 0.08 ? 405 : 11201);
+        Sensor(gpu, "load/core", T("GPU-Kern", "GPU Core"), SensorKind.Load, t => Percent(GpuWork(t) * 100 + Noise(t, 24) * 3), SensorRole.GpuLoad);
+        Sensor(gpu, "load/memory", T("GPU-Speicher belegt", "GPU Memory Used"), SensorKind.Load, t => GpuMemoryUsed(t) / 16376 * 100, SensorRole.GpuMemoryLoad);
+        Sensor(gpu, "power/package", T("GPU-Paket", "GPU Package"), SensorKind.Power, t => 17 + 283 * GpuWork(t) + Noise(t, 25) * 4, SensorRole.GpuPower);
+        Sensor(gpu, "fan/0", T("GPU-Lüfter", "GPU Fan"), SensorKind.Fan, t => GpuFan(t));
+        Sensor(gpu, "control/0", T("GPU-Lüfter", "GPU Fan"), SensorKind.Control, t => GpuFan(t) / 3000 * 100);
+        Sensor(gpu, "smalldata/used", T("GPU-Speicher belegt", "GPU Memory Used"), SensorKind.SmallData, t => GpuMemoryUsed(t));
+        Sensor(gpu, "smalldata/total", T("GPU-Speicher gesamt", "GPU Memory Total"), SensorKind.SmallData, _ => 16376);
 
         const string board = "demo/mainboard";
         const string superIo = "demo/mainboard/superio";
         Hardware(board, "ASUS ROG STRIX X670E-E GAMING WIFI", HardwareKind.Motherboard);
         Hardware(superIo, "Nuvoton NCT6799D", HardwareKind.Controller, board);
-        Sensor(superIo, "temperature/motherboard", "Mainboard", SensorKind.Temperature, t => 32.5 + 6 * CpuWork(t) + Noise(t, 30) * 0.4, SensorRole.MotherboardTemperature);
-        Sensor(superIo, "temperature/cpu", "CPU (Sockel)", SensorKind.Temperature, t => 39 + 28 * CpuWork(t) + Noise(t, 31) * 0.6);
-        Sensor(superIo, "temperature/chipset", "Chipsatz", SensorKind.Temperature, t => 49 + 4 * GpuWork(t) + Noise(t, 32) * 0.4);
+        Sensor(superIo, "temperature/motherboard", T("Mainboard", "Motherboard"), SensorKind.Temperature, t => 32.5 + 6 * CpuWork(t) + Noise(t, 30) * 0.4, SensorRole.MotherboardTemperature);
+        Sensor(superIo, "temperature/cpu", T("CPU (Sockel)", "CPU Socket"), SensorKind.Temperature, t => 39 + 28 * CpuWork(t) + Noise(t, 31) * 0.6);
+        Sensor(superIo, "temperature/chipset", T("Chipsatz", "Chipset"), SensorKind.Temperature, t => 49 + 4 * GpuWork(t) + Noise(t, 32) * 0.4);
         Sensor(superIo, "temperature/vrm", "VRM", SensorKind.Temperature, t => 41 + 24 * CpuWork(t) + Noise(t, 33) * 0.5);
         Sensor(superIo, "voltage/vcore", "Vcore", SensorKind.Voltage, t => 1.06 + 0.24 * CpuWork(t) + Noise(t, 34) * 0.01);
         Sensor(superIo, "voltage/12v", "+12V", SensorKind.Voltage, t => 12.096 - 0.06 * GpuWork(t) + Noise(t, 35) * 0.012);
         Sensor(superIo, "voltage/5v", "+5V", SensorKind.Voltage, t => 5.04 + Noise(t, 36) * 0.01);
-        Sensor(superIo, "voltage/3v3", "+3,3V", SensorKind.Voltage, t => 3.328 + Noise(t, 37) * 0.008);
-        Sensor(superIo, "fan/cpu", "CPU-Lüfter", SensorKind.Fan, t => CpuFan(t), SensorRole.FanSpeed);
-        Sensor(superIo, "fan/chassis1", "Gehäuselüfter 1", SensorKind.Fan, t => 690 + 320 * Math.Max(CpuWork(t), GpuWork(t)) + Noise(t, 38) * 8);
-        Sensor(superIo, "fan/chassis2", "Gehäuselüfter 2", SensorKind.Fan, t => 705 + 330 * Math.Max(CpuWork(t), GpuWork(t)) + Noise(t, 39) * 8);
-        Sensor(superIo, "control/cpu", "CPU-Lüfter", SensorKind.Control, t => CpuFan(t) / 1900 * 100);
+        Sensor(superIo, "voltage/3v3", T("+3,3V", "+3.3V"), SensorKind.Voltage, t => 3.328 + Noise(t, 37) * 0.008);
+        Sensor(superIo, "fan/cpu", T("CPU-Lüfter", "CPU Fan"), SensorKind.Fan, t => CpuFan(t), SensorRole.FanSpeed);
+        Sensor(superIo, "fan/chassis1", T("Gehäuselüfter 1", "Chassis Fan 1"), SensorKind.Fan, t => 690 + 320 * Math.Max(CpuWork(t), GpuWork(t)) + Noise(t, 38) * 8);
+        Sensor(superIo, "fan/chassis2", T("Gehäuselüfter 2", "Chassis Fan 2"), SensorKind.Fan, t => 705 + 330 * Math.Max(CpuWork(t), GpuWork(t)) + Noise(t, 39) * 8);
+        Sensor(superIo, "control/cpu", T("CPU-Lüfter", "CPU Fan"), SensorKind.Control, t => CpuFan(t) / 1900 * 100);
 
         const string memory = "demo/memory";
-        Hardware(memory, "Arbeitsspeicher", HardwareKind.Memory);
-        Sensor(memory, "load/0", "Speicher", SensorKind.Load, t => DesktopMemoryUsed(t) / 63.2 * 100, SensorRole.MemoryLoad);
-        Sensor(memory, "data/used", "Belegt", SensorKind.Data, t => DesktopMemoryUsed(t), SensorRole.MemoryUsed);
-        Sensor(memory, "data/available", "Verfügbar", SensorKind.Data, t => 63.2 - DesktopMemoryUsed(t));
+        Hardware(memory, T("Arbeitsspeicher", "Total Memory"), HardwareKind.Memory);
+        Sensor(memory, "load/0", T("Speicher", "Memory"), SensorKind.Load, t => DesktopMemoryUsed(t) / 63.2 * 100, SensorRole.MemoryLoad);
+        Sensor(memory, "data/used", T("Belegt", "Memory Used"), SensorKind.Data, t => DesktopMemoryUsed(t), SensorRole.MemoryUsed);
+        Sensor(memory, "data/available", T("Verfügbar", "Memory Available"), SensorKind.Data, t => 63.2 - DesktopMemoryUsed(t));
 
         Drive("demo/nvme0", "Samsung SSD 990 PRO 2TB", 61.4, 40, seed: 50, withRoles: true);
         Drive("demo/nvme1", "WD_BLACK SN850X 1TB", 83.7, 36, seed: 60, withRoles: false);
@@ -155,20 +155,22 @@ public sealed class DemoSensorSource : ISensorSource
         Hardware(network, "Intel(R) Ethernet Controller I226-V", HardwareKind.Network);
         Sensor(network, "throughput/download", "Download", SensorKind.Throughput, t => Download(t, 70, 280e6), SensorRole.NetworkDownload);
         Sensor(network, "throughput/upload", "Upload", SensorKind.Throughput, t => Download(t, 71, 24e6) * 0.4, SensorRole.NetworkUpload);
-        Sensor(network, "load/utilization", "Auslastung", SensorKind.Load, t => Percent(Download(t, 70, 280e6) / 312.5e6 * 100));
-        Sensor(network, "data/downloaded", "Empfangen", SensorKind.Data, t => 3.2 + DayFraction(t) * 41.6);
-        Sensor(network, "data/uploaded", "Gesendet", SensorKind.Data, t => 0.4 + DayFraction(t) * 5.9);
+        Sensor(network, "load/utilization", T("Auslastung", "Network Utilization"), SensorKind.Load, t => Percent(Download(t, 70, 280e6) / 312.5e6 * 100));
+        Sensor(network, "data/downloaded", T("Empfangen", "Data Downloaded"), SensorKind.Data, t => 3.2 + DayFraction(t) * 41.6);
+        Sensor(network, "data/uploaded", T("Gesendet", "Data Uploaded"), SensorKind.Data, t => 0.4 + DayFraction(t) * 5.9);
     }
 
     private void Drive(string key, string name, double usedPercent, double idleTemperature, int seed, bool withRoles)
     {
+        // English: LHM's names on the desktop, the macOS source's on the MacBook
+        var mac = Computer == DemoComputer.MacBook;
         Hardware(key, name, HardwareKind.Storage);
-        Sensor(key, "temperature/0", "Temperatur", SensorKind.Temperature, t => idleTemperature + 9 * DriveActivity(t, seed) / 100 + Noise(t, seed, 8) * 0.8,
+        Sensor(key, "temperature/0", T("Temperatur", "Temperature"), SensorKind.Temperature, t => idleTemperature + 9 * DriveActivity(t, seed) / 100 + Noise(t, seed, 8) * 0.8,
             withRoles ? SensorRole.DriveTemperature : SensorRole.None);
-        Sensor(key, "load/used", "Belegter Speicherplatz", SensorKind.Load, t => usedPercent + DayFraction(t) * 0.3);
-        Sensor(key, "load/activity", "Aktivität", SensorKind.Load, t => DriveActivity(t, seed), withRoles ? SensorRole.DriveActivity : SensorRole.None);
-        Sensor(key, "throughput/read", "Lesen", SensorKind.Throughput, t => DriveActivity(t, seed) / 100 * 2.4e9 * (0.6 + 0.4 * Noise(t, seed + 1)));
-        Sensor(key, "throughput/write", "Schreiben", SensorKind.Throughput, t => DriveActivity(t, seed + 2) / 100 * 0.9e9 * (0.5 + 0.5 * Noise(t, seed + 3)));
+        Sensor(key, "load/used", T("Belegter Speicherplatz", "Used Space"), SensorKind.Load, t => usedPercent + DayFraction(t) * 0.3);
+        Sensor(key, "load/activity", T("Aktivität", mac ? "Activity" : "Total Activity"), SensorKind.Load, t => DriveActivity(t, seed), withRoles ? SensorRole.DriveActivity : SensorRole.None);
+        Sensor(key, "throughput/read", T("Lesen", mac ? "Read" : "Read Rate"), SensorKind.Throughput, t => DriveActivity(t, seed) / 100 * 2.4e9 * (0.6 + 0.4 * Noise(t, seed + 1)));
+        Sensor(key, "throughput/write", T("Schreiben", mac ? "Write" : "Write Rate"), SensorKind.Throughput, t => DriveActivity(t, seed + 2) / 100 * 0.9e9 * (0.5 + 0.5 * Noise(t, seed + 3)));
     }
 
     // ---- The MacBook --------------------------------------------------------------------------------------------------------
@@ -177,51 +179,51 @@ public sealed class DemoSensorSource : ISensorSource
     {
         const string system = "demo/system";
         Hardware(system, "MacBook Pro", HardwareKind.System);
-        Sensor(system, "power/total", "Gesamtleistung", SensorKind.Power, t => 6 + 22 * CpuWork(t) + 14 * GpuWork(t) + Noise(t, 80) * 0.6, SensorRole.SystemPower);
-        Sensor(system, "fan/left", "Lüfter links", SensorKind.Fan, t => MacFan(t, 81), SensorRole.FanSpeed);
-        Sensor(system, "fan/right", "Lüfter rechts", SensorKind.Fan, t => MacFan(t, 82));
+        Sensor(system, "power/total", T("Gesamtleistung", "Total power"), SensorKind.Power, t => 6 + 22 * CpuWork(t) + 14 * GpuWork(t) + Noise(t, 80) * 0.6, SensorRole.SystemPower);
+        Sensor(system, "fan/left", T("Lüfter links", "Left fan"), SensorKind.Fan, t => MacFan(t, 81), SensorRole.FanSpeed);
+        Sensor(system, "fan/right", T("Lüfter rechts", "Right fan"), SensorKind.Fan, t => MacFan(t, 82));
 
         const string soc = "demo/soc";
         Hardware(soc, "Apple M3 Pro", HardwareKind.Cpu);
         Sensor(soc, "temperature/p-cluster", "P-Cluster", SensorKind.Temperature, t => 41 + 52 * CpuWork(t) + Noise(t, 83) * 1.2, SensorRole.CpuTemperature);
         Sensor(soc, "temperature/e-cluster", "E-Cluster", SensorKind.Temperature, t => 38 + 30 * CpuWork(t) + Noise(t, 84) * 0.9);
-        Sensor(soc, "power/cpu", "CPU-Leistung", SensorKind.Power, t => 0.4 + 26 * Math.Pow(CpuWork(t), 1.4) + Noise(t, 85) * 0.3 + 0.3, SensorRole.CpuPower);
+        Sensor(soc, "power/cpu", T("CPU-Leistung", "CPU power"), SensorKind.Power, t => 0.4 + 26 * Math.Pow(CpuWork(t), 1.4) + Noise(t, 85) * 0.3 + 0.3, SensorRole.CpuPower);
         Sensor(soc, "clock/p-cluster", "P-Cluster", SensorKind.Clock, t => CpuWork(t) < 0.1 ? 702 + Noise(t, 86) * 40 + 40 : 2400 + 1656 * CpuWork(t), SensorRole.CpuClock);
         Sensor(soc, "clock/e-cluster", "E-Cluster", SensorKind.Clock, t => 1020 + 1728 * Math.Min(1, CpuWork(t) * 1.6) + Noise(t, 87) * 30);
-        Sensor(soc, "load/total", "CPU gesamt", SensorKind.Load, t => Percent(CpuWork(t) * 100 * 0.9 + Noise(t, 88) * 4 + 2), SensorRole.CpuLoad);
-        Sensor(soc, "load/p-cores", "P-Kerne", SensorKind.Load, t => Percent(CpuWork(t) * 100 + Noise(t, 89) * 5));
-        Sensor(soc, "load/e-cores", "E-Kerne", SensorKind.Load, t => Percent(18 + CpuWork(t) * 60 + Noise(t, 90) * 6));
+        Sensor(soc, "load/total", T("CPU gesamt", "CPU total"), SensorKind.Load, t => Percent(CpuWork(t) * 100 * 0.9 + Noise(t, 88) * 4 + 2), SensorRole.CpuLoad);
+        Sensor(soc, "load/p-cores", T("P-Kerne", "P-cores"), SensorKind.Load, t => Percent(CpuWork(t) * 100 + Noise(t, 89) * 5));
+        Sensor(soc, "load/e-cores", T("E-Kerne", "E-cores"), SensorKind.Load, t => Percent(18 + CpuWork(t) * 60 + Noise(t, 90) * 6));
 
         const string gpu = "demo/soc/gpu";
-        Hardware(gpu, "Apple M3 Pro GPU (18 Kerne)", HardwareKind.Gpu);
+        Hardware(gpu, T("Apple M3 Pro GPU (18 Kerne)", "Apple M3 Pro GPU (18 cores)"), HardwareKind.Gpu);
         Sensor(gpu, "temperature/0", "GPU", SensorKind.Temperature, t => 39 + 40 * GpuWork(t) + Noise(t, 91) * 0.8, SensorRole.GpuTemperature);
-        Sensor(gpu, "power/0", "GPU-Leistung", SensorKind.Power, t => 0.05 + 18 * GpuWork(t) + Noise(t, 92) * 0.2 + 0.2, SensorRole.GpuPower);
+        Sensor(gpu, "power/0", T("GPU-Leistung", "GPU power"), SensorKind.Power, t => 0.05 + 18 * GpuWork(t) + Noise(t, 92) * 0.2 + 0.2, SensorRole.GpuPower);
         Sensor(gpu, "load/0", "GPU", SensorKind.Load, t => Percent(GpuWork(t) * 100 + Noise(t, 93) * 2), SensorRole.GpuLoad);
         Sensor(gpu, "clock/0", "GPU", SensorKind.Clock, t => GpuWork(t) < 0.06 ? 338 : 600 + 780 * GpuWork(t));
 
         const string memory = "demo/memory";
-        Hardware(memory, "Arbeitsspeicher", HardwareKind.Memory);
-        Sensor(memory, "load/0", "Speicher", SensorKind.Load, t => MacMemoryUsed(t) / 18 * 100, SensorRole.MemoryLoad);
-        Sensor(memory, "data/used", "Belegt", SensorKind.Data, t => MacMemoryUsed(t), SensorRole.MemoryUsed);
-        Sensor(memory, "data/available", "Verfügbar", SensorKind.Data, t => 18 - MacMemoryUsed(t));
+        Hardware(memory, T("Arbeitsspeicher", "Memory"), HardwareKind.Memory);
+        Sensor(memory, "load/0", T("Speicher", "Memory"), SensorKind.Load, t => MacMemoryUsed(t) / 18 * 100, SensorRole.MemoryLoad);
+        Sensor(memory, "data/used", T("Belegt", "Used"), SensorKind.Data, t => MacMemoryUsed(t), SensorRole.MemoryUsed);
+        Sensor(memory, "data/available", T("Verfügbar", "Available"), SensorKind.Data, t => 18 - MacMemoryUsed(t));
 
         Drive("demo/ssd", "APPLE SSD AP0512Z", 72.8, 34, seed: 100, withRoles: true);
 
         const string wifi = "demo/wifi";
-        Hardware(wifi, "WLAN (en0)", HardwareKind.Network);
+        Hardware(wifi, T("WLAN (en0)", "Wi-Fi (en0)"), HardwareKind.Network);
         Sensor(wifi, "throughput/download", "Download", SensorKind.Throughput, t => Download(t, 110, 62e6), SensorRole.NetworkDownload);
         Sensor(wifi, "throughput/upload", "Upload", SensorKind.Throughput, t => Download(t, 111, 9e6) * 0.5, SensorRole.NetworkUpload);
-        Sensor(wifi, "data/downloaded", "Empfangen", SensorKind.Data, t => 0.9 + DayFraction(t) * 11.4);
-        Sensor(wifi, "data/uploaded", "Gesendet", SensorKind.Data, t => 0.1 + DayFraction(t) * 1.6);
+        Sensor(wifi, "data/downloaded", T("Empfangen", "Received"), SensorKind.Data, t => 0.9 + DayFraction(t) * 11.4);
+        Sensor(wifi, "data/uploaded", T("Gesendet", "Sent"), SensorKind.Data, t => 0.1 + DayFraction(t) * 1.6);
 
         const string battery = "demo/battery";
-        Hardware(battery, "Akku", HardwareKind.Battery);
-        Sensor(battery, "level/charge", "Ladung", SensorKind.Level, t => BatteryCharge(t), SensorRole.BatteryCharge);
-        Sensor(battery, "power/discharge", "Entladeleistung", SensorKind.Power, t => 6 + 22 * CpuWork(t) + 14 * GpuWork(t) + Noise(t, 112) * 0.5, SensorRole.BatteryPower);
-        Sensor(battery, "voltage/0", "Spannung", SensorKind.Voltage, t => 11.1 + 1.9 * BatteryCharge(t) / 100 + Noise(t, 113) * 0.01);
-        Sensor(battery, "temperature/0", "Temperatur", SensorKind.Temperature, t => 30 + 6 * CpuWork(t) + Noise(t, 114, 10) * 0.3);
-        Sensor(battery, "level/wear", "Verschleiß", SensorKind.Level, _ => 7.4);
-        Sensor(battery, "factor/cycles", "Ladezyklen", SensorKind.Factor, _ => 212);
+        Hardware(battery, T("Akku", "Battery"), HardwareKind.Battery);
+        Sensor(battery, "level/charge", T("Ladung", "Charge"), SensorKind.Level, t => BatteryCharge(t), SensorRole.BatteryCharge);
+        Sensor(battery, "power/discharge", T("Entladeleistung", "Discharge power"), SensorKind.Power, t => 6 + 22 * CpuWork(t) + 14 * GpuWork(t) + Noise(t, 112) * 0.5, SensorRole.BatteryPower);
+        Sensor(battery, "voltage/0", T("Spannung", "Voltage"), SensorKind.Voltage, t => 11.1 + 1.9 * BatteryCharge(t) / 100 + Noise(t, 113) * 0.01);
+        Sensor(battery, "temperature/0", T("Temperatur", "Temperature"), SensorKind.Temperature, t => 30 + 6 * CpuWork(t) + Noise(t, 114, 10) * 0.3);
+        Sensor(battery, "level/wear", T("Verschleiß", "Wear"), SensorKind.Level, _ => 7.4);
+        Sensor(battery, "factor/cycles", T("Ladezyklen", "Charge cycles"), SensorKind.Factor, _ => 212);
     }
 
     // ---- The simulation -----------------------------------------------------------------------------------------------------
@@ -345,7 +347,7 @@ public sealed class DemoSensorSource : ISensorSource
 
     private static SystemSummary SummaryOf(DemoComputer computer) => computer == DemoComputer.MacBook ? MacBookSummary : DesktopSummary;
 
-    private static readonly SystemSummary DesktopSummary = new()
+    private static SystemSummary DesktopSummary => new()
     {
         Os = new OsSummary("Windows 11 Pro", "24H2", "26100.2605", "x64", new DateTimeOffset(2025, 3, 14, 18, 2, 0, TimeSpan.FromHours(1)), TimeSpan.FromHours(51.4)),
         Computer = new ComputerSummary("ANNA-PC", "ROG STRIX X670E-E GAMING WIFI", "ASUS"),
@@ -380,20 +382,20 @@ public sealed class DemoSensorSource : ISensorSource
         ],
     };
 
-    private static readonly SystemSummary MacBookSummary = new()
+    private static SystemSummary MacBookSummary => new()
     {
         Os = new OsSummary("macOS Sequoia", "15.5", "24F74", "arm64", null, TimeSpan.FromHours(126.2)),
-        Computer = new ComputerSummary("ANNAS-MACBOOK", "MacBook Pro (14 Zoll, Nov. 2023)", "Apple"),
+        Computer = new ComputerSummary("ANNAS-MACBOOK", T("MacBook Pro (14 Zoll, Nov. 2023)", "MacBook Pro (14-inch, Nov 2023)"), "Apple"),
         Cpu = new CpuSummary
         {
             Name = "Apple M3 Pro", Vendor = "Apple", Cores = 12, Threads = 12, PerformanceCores = 6, EfficiencyCores = 6, Packages = 1, MaxClockMhz = 4056,
             L1CacheKb = 192, L2CacheKb = 16384, Features = ["NEON", "AES", "SHA3", "SME"],
         },
-        Gpus = [new GpuSummary("Apple M3 Pro (18 Kerne)", "Apple")],
+        Gpus = [new GpuSummary(T("Apple M3 Pro (18 Kerne)", "Apple M3 Pro (18 cores)"), "Apple")],
         Memory = new MemorySummary { TotalBytes = 18L * 1024 * 1024 * 1024, Type = "LPDDR5" },
         Drives = [new DriveSummary("APPLE SSD AP0512Z", 500_277_792_768, "Apple Fabric", DriveKind.Nvme)],
         Displays = [new DisplaySummary("Liquid Retina XDR", 3024, 1964, 120)],
-        NetworkAdapters = [new NetworkAdapterSummary("WLAN (en0)", NetworkKind.WiFi)],
+        NetworkAdapters = [new NetworkAdapterSummary(T("WLAN (en0)", "Wi-Fi (en0)"), NetworkKind.WiFi)],
         Battery = new BatterySummary(72_600, 67_200, 212, "Li-ion"),
     };
 }

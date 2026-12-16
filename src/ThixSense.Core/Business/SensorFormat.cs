@@ -104,7 +104,7 @@ public static class SensorFormat
     public static string Unit(SensorKind kind, TemperatureUnit unit) => kind switch
     {
         SensorKind.Temperature => TemperatureSymbol(unit),
-        SensorKind.Fan => "U/min",
+        SensorKind.Fan => T("U/min", "RPM"),
         _ => SensorUnits.BaseUnit(kind),
     };
 
@@ -148,72 +148,72 @@ public static class SensorFormat
 
         var span = System.TimeSpan.FromSeconds(Math.Clamp(seconds, 0, MaxDurationSeconds));
         return span.TotalSeconds < 60 ? $"{span.TotalSeconds:0} s"
-            : span.TotalMinutes < 60 ? $"{(int)span.TotalMinutes} Min."
-            : span.TotalHours < LongDurationHours ? $"{(int)span.TotalHours} Std. {span.Minutes} Min."
-            : Number(Math.Floor(span.TotalHours), "#,##0") + " Std.";
+            : span.TotalMinutes < 60 ? F("{0} Min.", "{0} min", (int)span.TotalMinutes)
+            : span.TotalHours < LongDurationHours ? F("{0} Std. {1} Min.", "{0} h {1} min", (int)span.TotalHours, span.Minutes)
+            : Number(Math.Floor(span.TotalHours), "#,##0") + T(" Std.", " h");
     }
 
     /// <summary>"Temperatur", "Auslastung", "Takt" …</summary>
     public static string KindName(SensorKind kind) => kind switch
     {
-        SensorKind.Temperature => "Temperatur",
-        SensorKind.Load => "Auslastung",
-        SensorKind.Clock => "Takt",
-        SensorKind.Power => "Leistung",
-        SensorKind.Voltage => "Spannung",
-        SensorKind.Current => "Strom",
-        SensorKind.Fan => "Lüfter",
-        SensorKind.Flow => "Durchfluss",
-        SensorKind.Control => "Steuerung",
-        SensorKind.Level => "Füllstand",
-        SensorKind.Data or SensorKind.SmallData => "Datenmenge",
-        SensorKind.Throughput => "Datenrate",
-        SensorKind.Energy => "Energie",
-        SensorKind.Frequency => "Frequenz",
-        SensorKind.Factor => "Faktor",
-        SensorKind.TimeSpan => "Zeit",
-        SensorKind.Humidity => "Luftfeuchtigkeit",
-        _ => "Lautstärke",
+        SensorKind.Temperature => T("Temperatur", "Temperature"),
+        SensorKind.Load => T("Auslastung", "Load"),
+        SensorKind.Clock => T("Takt", "Clock"),
+        SensorKind.Power => T("Leistung", "Power"),
+        SensorKind.Voltage => T("Spannung", "Voltage"),
+        SensorKind.Current => T("Strom", "Current"),
+        SensorKind.Fan => T("Lüfter", "Fan"),
+        SensorKind.Flow => T("Durchfluss", "Flow"),
+        SensorKind.Control => T("Steuerung", "Control"),
+        SensorKind.Level => T("Füllstand", "Level"),
+        SensorKind.Data or SensorKind.SmallData => T("Datenmenge", "Data"),
+        SensorKind.Throughput => T("Datenrate", "Data rate"),
+        SensorKind.Energy => T("Energie", "Energy"),
+        SensorKind.Frequency => T("Frequenz", "Frequency"),
+        SensorKind.Factor => T("Faktor", "Factor"),
+        SensorKind.TimeSpan => T("Zeit", "Time"),
+        SensorKind.Humidity => T("Luftfeuchtigkeit", "Humidity"),
+        _ => T("Lautstärke", "Noise"),
     };
 
     /// <summary>"Prozessor", "Grafikkarte", "Arbeitsspeicher" …</summary>
     public static string HardwareKindName(HardwareKind kind) => kind switch
     {
         HardwareKind.System => "System",
-        HardwareKind.Cpu => "Prozessor",
-        HardwareKind.Gpu => "Grafikkarte",
-        HardwareKind.Memory => "Arbeitsspeicher",
-        HardwareKind.Motherboard => "Mainboard",
+        HardwareKind.Cpu => T("Prozessor", "Processor"),
+        HardwareKind.Gpu => T("Grafikkarte", "Graphics card"),
+        HardwareKind.Memory => T("Arbeitsspeicher", "Memory"),
+        HardwareKind.Motherboard => T("Mainboard", "Motherboard"),
         HardwareKind.Controller => "Controller",
-        HardwareKind.Storage => "Laufwerk",
-        HardwareKind.Network => "Netzwerk",
-        HardwareKind.Battery => "Akku",
-        HardwareKind.Cooler => "Kühlung",
-        _ => "Netzteil",
+        HardwareKind.Storage => T("Laufwerk", "Drive"),
+        HardwareKind.Network => T("Netzwerk", "Network"),
+        HardwareKind.Battery => T("Akku", "Battery"),
+        HardwareKind.Cooler => T("Kühlung", "Cooling"),
+        _ => T("Netzteil", "Power supply"),
     };
 
     /// <summary>"CPU-Temperatur", "GPU-Last" … (empty for <see cref="SensorRole.None"/>).</summary>
     public static string RoleName(SensorRole role) => role switch
     {
-        SensorRole.CpuTemperature => "CPU-Temperatur",
-        SensorRole.CpuLoad => "CPU-Last",
-        SensorRole.CpuPower => "CPU-Leistung",
-        SensorRole.CpuClock => "CPU-Takt",
-        SensorRole.GpuTemperature => "GPU-Temperatur",
-        SensorRole.GpuLoad => "GPU-Last",
-        SensorRole.GpuPower => "GPU-Leistung",
-        SensorRole.GpuMemoryLoad => "Grafikspeicher belegt",
-        SensorRole.MemoryLoad => "Arbeitsspeicher-Last",
-        SensorRole.MemoryUsed => "Arbeitsspeicher belegt",
-        SensorRole.DriveTemperature => "Laufwerkstemperatur",
-        SensorRole.DriveActivity => "Laufwerksaktivität",
+        SensorRole.CpuTemperature => T("CPU-Temperatur", "CPU temperature"),
+        SensorRole.CpuLoad => T("CPU-Last", "CPU load"),
+        SensorRole.CpuPower => T("CPU-Leistung", "CPU power"),
+        SensorRole.CpuClock => T("CPU-Takt", "CPU clock"),
+        SensorRole.GpuTemperature => T("GPU-Temperatur", "GPU temperature"),
+        SensorRole.GpuLoad => T("GPU-Last", "GPU load"),
+        SensorRole.GpuPower => T("GPU-Leistung", "GPU power"),
+        SensorRole.GpuMemoryLoad => T("Grafikspeicher belegt", "GPU memory used"),
+        SensorRole.MemoryLoad => T("Arbeitsspeicher-Last", "Memory load"),
+        SensorRole.MemoryUsed => T("Arbeitsspeicher belegt", "Memory used"),
+        SensorRole.DriveTemperature => T("Laufwerkstemperatur", "Drive temperature"),
+        SensorRole.DriveActivity => T("Laufwerksaktivität", "Drive activity"),
         SensorRole.NetworkDownload => "Download",
         SensorRole.NetworkUpload => "Upload",
-        SensorRole.BatteryCharge => "Akkuladung",
-        SensorRole.BatteryPower => "Akkuleistung",
-        SensorRole.FanSpeed => "Lüfterdrehzahl",
-        SensorRole.SystemPower => "Systemleistung",
-        SensorRole.MotherboardTemperature => "Mainboard-Temperatur",
+        SensorRole.BatteryCharge => T("Akkuladung", "Battery charge"),
+        SensorRole.BatteryPower => T("Akkuleistung", "Battery power"),
+        SensorRole.FanSpeed => T("Lüfterdrehzahl", "Fan speed"),
+        SensorRole.SystemPower => T("Systemleistung", "System power"),
+        SensorRole.MotherboardTemperature => T("Mainboard-Temperatur", "Motherboard temperature"),
         _ => "",
     };
 
@@ -252,6 +252,6 @@ public static class SensorFormat
     private static string Number(double value, string format)
     {
         var text = value.ToString(format, Culture);
-        return text is "-0" or "-0,0" or "-0,00" or "-0,000" ? text[1..] : text;
+        return text is "-0" or "-0,0" or "-0,00" or "-0,000" or "-0.0" or "-0.00" or "-0.000" ? text[1..] : text;
     }
 }

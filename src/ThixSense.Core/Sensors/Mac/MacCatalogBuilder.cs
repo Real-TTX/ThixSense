@@ -44,14 +44,14 @@ internal sealed class MacCatalogBuilder
     {
         IsIntel = !isAppleSilicon;
         IsAppleSilicon = isAppleSilicon;
-        var chip = chipName.Trim().Length > 0 ? chipName.Trim() : "Prozessor";
-        _gpuFallbackName = isAppleSilicon && chipName.Trim().Length > 0 ? $"{chip} GPU" : "Grafik";
+        var chip = chipName.Trim().Length > 0 ? chipName.Trim() : T("Prozessor", "Processor");
+        _gpuFallbackName = isAppleSilicon && chipName.Trim().Length > 0 ? $"{chip} GPU" : T("Grafik", "Graphics");
         AddHardware(CpuKey, chip, HardwareKind.Cpu);
-        AddHardware(MemoryKey, "Arbeitsspeicher", HardwareKind.Memory);
-        AddHardware(BatteryKey, "Akku", HardwareKind.Battery);
-        AddHardware(FansKey, "Lüfter", HardwareKind.Cooler);
-        AddHardware(PowerKey, "Stromversorgung", HardwareKind.PowerSupply);
-        AddHardware(BoardKey, "Mainboard", HardwareKind.Motherboard);
+        AddHardware(MemoryKey, T("Arbeitsspeicher", "Memory"), HardwareKind.Memory);
+        AddHardware(BatteryKey, T("Akku", "Battery"), HardwareKind.Battery);
+        AddHardware(FansKey, T("Lüfter", "Fans"), HardwareKind.Cooler);
+        AddHardware(PowerKey, T("Stromversorgung", "Power supply"), HardwareKind.PowerSupply);
+        AddHardware(BoardKey, T("Mainboard", "Motherboard"), HardwareKind.Motherboard);
     }
 
     public bool IsIntel { get; }
@@ -212,9 +212,9 @@ internal sealed class MacCatalogBuilder
 
     private string PlaceholderName(string key) => key switch
     {
-        FallbackDiskKey => "Interne SSD",
+        FallbackDiskKey => T("Interne SSD", "Internal SSD"),
         _ when key.StartsWith("gpu/", StringComparison.Ordinal) => _gpuFallbackName,
-        _ when key.StartsWith("disk/", StringComparison.Ordinal) => "Laufwerk",
+        _ when key.StartsWith("disk/", StringComparison.Ordinal) => T("Laufwerk", "Drive"),
         _ when key.StartsWith("net/", StringComparison.Ordinal) => key[4..],
         _ => key,
     };

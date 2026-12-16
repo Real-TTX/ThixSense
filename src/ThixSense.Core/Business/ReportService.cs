@@ -23,7 +23,7 @@ public static class ReportService
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new BusinessException($"Der Log-Ordner lässt sich nicht anlegen: {exception.Message}");
+            throw new BusinessException(F("Der Log-Ordner lässt sich nicht anlegen: {0}", "The log folder cannot be created: {0}", exception.Message));
         }
     }
 
@@ -35,7 +35,7 @@ public static class ReportService
     {
         if (string.IsNullOrWhiteSpace(targetPath) || !Path.IsPathFullyQualified(targetPath))
         {
-            throw new BusinessException("Bitte einen vollständigen Dateipfad angeben.", "ReportPath");
+            throw new BusinessException(T("Bitte einen vollständigen Dateipfad angeben.", "Please enter a full file path."), "ReportPath");
         }
 
         try
@@ -44,7 +44,7 @@ public static class ReportService
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new BusinessException($"Der Bericht konnte nicht gespeichert werden: {exception.Message}", "ReportPath");
+            throw new BusinessException(F("Der Bericht konnte nicht gespeichert werden: {0}", "The report could not be saved: {0}", exception.Message), "ReportPath");
         }
     }
 }

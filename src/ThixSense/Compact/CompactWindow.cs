@@ -37,7 +37,7 @@ public sealed class CompactWindow : MatWindow
 
     private CompactWindow()
     {
-        Title = "ThixSense – Kompaktansicht";
+        Title = T("ThixSense – Kompaktansicht", "ThixSense – Compact view");
         SystemDecorations = SystemDecorations.None;
         CanResize = false;
         ShowInTaskbar = false;
@@ -48,8 +48,8 @@ public sealed class CompactWindow : MatWindow
 
         _close = new Button { Width = 22, Height = 22, Padding = new Thickness(0), Content = new MatIcon { Icon = "x", Size = 13 }, IsVisible = false,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 6, 0) }.Themed("MatButton.Icon");
-        AutomationProperties.SetName(_close, "Kompaktansicht schließen");
-        ToolTip.SetTip(_close, "Schließen");
+        AutomationProperties.SetName(_close, T("Kompaktansicht schließen", "Close compact view"));
+        ToolTip.SetTip(_close, T("Schließen", "Close"));
         _close.Click += (_, _) => Close();
 
         _frame = new Border
@@ -181,11 +181,11 @@ public sealed class CompactWindow : MatWindow
             return item;
         }
 
-        var size = new MenuItem { Header = "Größe" };
-        size.Items.Add(Choice("Klein", settings.Size == CompactSize.Small, () => SetSize(CompactSize.Small)));
-        size.Items.Add(Choice("Mittel", settings.Size == CompactSize.Medium, () => SetSize(CompactSize.Medium)));
-        size.Items.Add(Choice("Groß", settings.Size == CompactSize.Large, () => SetSize(CompactSize.Large)));
-        var columns = new MenuItem { Header = "Spalten" };
+        var size = new MenuItem { Header = T("Größe", "Size") };
+        size.Items.Add(Choice(T("Klein", "Small"), settings.Size == CompactSize.Small, () => SetSize(CompactSize.Small)));
+        size.Items.Add(Choice(T("Mittel", "Medium"), settings.Size == CompactSize.Medium, () => SetSize(CompactSize.Medium)));
+        size.Items.Add(Choice(T("Groß", "Large"), settings.Size == CompactSize.Large, () => SetSize(CompactSize.Large)));
+        var columns = new MenuItem { Header = T("Spalten", "Columns") };
         for (var count = 1; count <= 3; count++)
         {
             var value = count;
@@ -194,23 +194,23 @@ public sealed class CompactWindow : MatWindow
         }
 
         menu.Items.Clear();
-        menu.Items.Add(Item("Hauptfenster öffnen", () => OpenMainWindow(), "external"));
+        menu.Items.Add(Item(T("Hauptfenster öffnen", "Open main window"), () => OpenMainWindow(), "external"));
         menu.Items.Add(new Separator());
         menu.Items.Add(size);
         menu.Items.Add(columns);
-        menu.Items.Add(Item("Grafiken", () => SettingsService.Update(current => current with { Compact = current.Compact with { ShowGraphs = !current.Compact.ShowGraphs } }),
+        menu.Items.Add(Item(T("Grafiken", "Graphs"), () => SettingsService.Update(current => current with { Compact = current.Compact with { ShowGraphs = !current.Compact.ShowGraphs } }),
             isChecked: settings.ShowGraphs));
-        menu.Items.Add(Item("Minimum und Maximum",
+        menu.Items.Add(Item(T("Minimum und Maximum", "Minimum and maximum"),
             () => SensorPreferenceService.SetCompact(SensorPreferenceService.Get().Compact with { ShowMinMax = !SensorPreferenceService.Get().Compact.ShowMinMax }),
             isChecked: options.ShowMinMax));
-        menu.Items.Add(Item("Hardware zeigen",
+        menu.Items.Add(Item(T("Hardware zeigen", "Show hardware"),
             () => SensorPreferenceService.SetCompact(SensorPreferenceService.Get().Compact with { ShowHardwareName = !SensorPreferenceService.Get().Compact.ShowHardwareName }),
             isChecked: options.ShowHardwareName));
-        menu.Items.Add(Item("Immer im Vordergrund",
+        menu.Items.Add(Item(T("Immer im Vordergrund", "Always on top"),
             () => SettingsService.Update(current => current with { Compact = current.Compact with { AlwaysOnTop = !current.Compact.AlwaysOnTop } }),
             isChecked: settings.AlwaysOnTop));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Schließen", Close, "x"));
+        menu.Items.Add(Item(T("Schließen", "Close"), Close, "x"));
     }
 
     /// <summary>Builds the cells anew (favourites, columns, size or options changed) and fills them.</summary>
@@ -275,7 +275,7 @@ public sealed class CompactWindow : MatWindow
 
     private Control Empty(CompactLook size)
     {
-        var choose = new Button { Content = new IconLabel { Icon = "star", Text = "Favoriten wählen" }, HorizontalAlignment = HorizontalAlignment.Left };
+        var choose = new Button { Content = new IconLabel { Icon = "star", Text = T("Favoriten wählen", "Choose favorites") }, HorizontalAlignment = HorizontalAlignment.Left };
         choose.Click += (_, _) => App.Instance.ShowMainWindow(window => window.ShowSensors());
         return new StackPanel
         {
@@ -284,8 +284,8 @@ public sealed class CompactWindow : MatWindow
             Margin = new Thickness(0, 4, 18, 2),
             Children =
             {
-                new TextBlock { Text = "Noch keine Favoriten", FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = "Markiere Sensoren im Hauptfenster mit dem Stern – sie erscheinen hier.", TextWrapping = TextWrapping.Wrap }.Themed("MatText.Muted"),
+                new TextBlock { Text = T("Noch keine Favoriten", "No favorites yet"), FontWeight = FontWeight.SemiBold },
+                new TextBlock { Text = T("Markiere Sensoren im Hauptfenster mit dem Stern – sie erscheinen hier.", "Mark sensors with the star in the main window – they appear here."), TextWrapping = TextWrapping.Wrap }.Themed("MatText.Muted"),
                 choose,
             },
         };

@@ -50,7 +50,7 @@ public sealed class SensorTree : UserControl
     private const double CardPaddingX = 8;
 
     /// <summary>The headers of the columns (after the star).</summary>
-    private static readonly string[] Titles = ["Sensor", "Aktuell", "Minimum", "Maximum", "Durchschnitt", "Verlauf"];
+    private static string[] Titles => ["Sensor", T("Aktuell", "Current"), "Minimum", "Maximum", T("Durchschnitt", "Average"), T("Verlauf", "History")];
 
     /// <summary>The grid columns that make room for the names in a narrow window, in this order: Verlauf, Durchschnitt, Minimum.</summary>
     private static readonly int[] DroppableColumns = [6, 5, 3];
@@ -277,15 +277,15 @@ public sealed class SensorTree : UserControl
         {
             Items =
             {
-                Item("Details öffnen", "arrow-right", SensorAction.Open),
-                Item("Umbenennen …", "edit", SensorAction.Rename),
+                Item(T("Details öffnen", "Open details"), "arrow-right", SensorAction.Open),
+                Item(T("Umbenennen …", "Rename …"), "edit", SensorAction.Rename),
                 new Separator(),
-                Item(preference.IsFavorite ? "Aus den Favoriten nehmen" : "Zu den Favoriten", "star", SensorAction.Favorite),
-                Item(preference.ShowInTray ? "Nicht mehr im Infobereich" : "Im Infobereich zeigen", "pin", SensorAction.Tray),
-                Item(preference.IsHidden ? "Wieder einblenden" : "Ausblenden", preference.IsHidden ? "eye" : "eye-off", SensorAction.Hide),
+                Item(preference.IsFavorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites"), "star", SensorAction.Favorite),
+                Item(preference.ShowInTray ? T("Nicht mehr im Infobereich", "Remove from the tray") : T("Im Infobereich zeigen", "Show in the tray"), "pin", SensorAction.Tray),
+                Item(preference.IsHidden ? T("Wieder einblenden", "Show again") : T("Ausblenden", "Hide"), preference.IsHidden ? "eye" : "eye-off", SensorAction.Hide),
                 new Separator(),
-                Item("Warnung anlegen …", "bell", SensorAction.Alert),
-                Item("Kopieren", "copy", SensorAction.Copy),
+                Item(T("Warnung anlegen …", "Create alert …"), "bell", SensorAction.Alert),
+                Item(T("Kopieren", "Copy"), "copy", SensorAction.Copy),
             },
         };
     }
@@ -605,7 +605,7 @@ public sealed class GroupHeader : Button
         };
         var detail = new TextBlock
         {
-            Text = $"{SensorFormat.HardwareKindName(hardware.Kind)} · {Texts.Count(count, "Sensor", "Sensoren")}",
+            Text = $"{SensorFormat.HardwareKindName(hardware.Kind)} · {Texts.Count(count, T("Sensor", "sensor"), T("Sensoren", "sensors"))}",
             VerticalAlignment = VerticalAlignment.Center,
         }.Themed("MatText.Muted");
         detail.TextWrapping = TextWrapping.NoWrap;
@@ -647,7 +647,7 @@ public sealed class GroupHeader : Button
     private void Update()
     {
         _chevron.Icon = _collapsed ? "chevron-right" : "chevron-down";
-        AutomationProperties.SetName(this, $"{Hardware.Name} ({(_collapsed ? "eingeklappt" : "ausgeklappt")})");
+        AutomationProperties.SetName(this, $"{Hardware.Name} ({(_collapsed ? T("eingeklappt", "collapsed") : T("ausgeklappt", "expanded"))})");
     }
 }
 
@@ -691,8 +691,8 @@ public sealed class SensorRow : Border
         _name = new TextBlock { FontSize = fontSize, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         _trayMark.Use(MatIcon.ForegroundProperty, "Mat.TextFaint");
         _hiddenMark.Use(MatIcon.ForegroundProperty, "Mat.TextFaint");
-        ToolTip.SetTip(_trayMark, "Im Infobereich");
-        ToolTip.SetTip(_hiddenMark, "Ausgeblendet");
+        ToolTip.SetTip(_trayMark, T("Im Infobereich", "In the tray"));
+        ToolTip.SetTip(_hiddenMark, T("Ausgeblendet", "Hidden"));
         var name = new DockPanel { Margin = new Thickness(4 + depth * 22, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         // the name first (shortened when it must), its quiet marks right after it
         DockPanel.SetDock(_name, Dock.Left);
@@ -858,10 +858,10 @@ public sealed class SensorRow : Border
         _hiddenMark.IsVisible = preference.IsHidden;
         _starIcon.IsFilled = _favorite;
         _starIcon.Use(MatIcon.ForegroundProperty, _favorite ? "Mat.AccentText" : "Mat.TextFaint");
-        var starName = _favorite ? "Aus den Favoriten nehmen" : "Zu den Favoriten";
+        var starName = _favorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites");
         AutomationProperties.SetName(_star, starName);
         ToolTip.SetTip(_star, starName);
-        ToolTip.SetTip(_name, Sensor.Name != _name.Text ? $"{_name.Text} (Quelle: {Sensor.Name})" : null);
+        ToolTip.SetTip(_name, Sensor.Name != _name.Text ? F("{0} (Quelle: {1})", "{0} (source: {1})", _name.Text, Sensor.Name) : null);
     }
 
     /// <summary>The row's background: the card, a step darker under the pointer, the tint of the accent with the keyboard focus.</summary>
