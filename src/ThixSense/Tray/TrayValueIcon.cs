@@ -20,8 +20,6 @@ internal static class TrayValueIcon
     /// <summary>The size the icons are drawn in (the system scales them down to 16 or 20 px).</summary>
     public const int Size = 32;
 
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
     /// <summary>
     /// The number of a value in at most four characters: "54" (°C or °F), "45" (%), "4,8" (GHz), "1,2k" (U/min), "12M" (MB/s), "2h" / "45m" / "30s"
     /// (a time), "512G" / "35T" (GB of a drive), "980M" / "15G" (MB of graphics memory).
@@ -36,16 +34,16 @@ internal static class TrayValueIcon
         var shown = SensorFormat.FromBase(kind, value);
         return kind switch
         {
-            SensorKind.Clock when shown >= 1000 => (shown / 1000).ToString("0.0", German),
+            SensorKind.Clock when shown >= 1000 => (shown / 1000).ToString("0.0", Culture),
             SensorKind.Throughput => Rate(shown),
             SensorKind.TimeSpan => Time(shown),
             SensorKind.Data => DataSize(shown, ["G", "T", "P"]),
             SensorKind.SmallData => DataSize(shown, ["M", "G", "T"]),
-            SensorKind.Voltage => shown.ToString(Math.Abs(shown) < 10 ? "0.00" : "0", German),
-            SensorKind.Power or SensorKind.Current when Math.Abs(shown) < 10 => shown.ToString("0.0", German),
-            _ when Math.Abs(shown) >= 10_000 => (shown / 1000).ToString("0", German) + "k",
-            _ when Math.Abs(shown) >= 1000 => (shown / 1000).ToString("0.0", German) + "k",
-            _ => Math.Round(shown).ToString("0", German),
+            SensorKind.Voltage => shown.ToString(Math.Abs(shown) < 10 ? "0.00" : "0", Culture),
+            SensorKind.Power or SensorKind.Current when Math.Abs(shown) < 10 => shown.ToString("0.0", Culture),
+            _ when Math.Abs(shown) >= 10_000 => (shown / 1000).ToString("0", Culture) + "k",
+            _ when Math.Abs(shown) >= 1000 => (shown / 1000).ToString("0.0", Culture) + "k",
+            _ => Math.Round(shown).ToString("0", Culture),
         };
     }
 
@@ -57,7 +55,7 @@ internal static class TrayValueIcon
         {
             < 60 => $"{value:0}s",
             < 3600 => $"{Math.Floor(value / 60):0}m",
-            < 36_000 => (Math.Floor(value / 360) / 10).ToString("0.#", German) + "h",
+            < 36_000 => (Math.Floor(value / 360) / 10).ToString("0.#", Culture) + "h",
             < 360_000 => $"{Math.Floor(value / 3600):0}h",
             _ => $"{Math.Floor(value / 86_400):0}d",
         };
@@ -74,7 +72,7 @@ internal static class TrayValueIcon
             unit++;
         }
 
-        return (value < 10 ? value.ToString("0.#", German) : value.ToString("0", German)) + units[unit];
+        return (value < 10 ? value.ToString("0.#", Culture) : value.ToString("0", Culture)) + units[unit];
     }
 
     /// <summary>The icon of a value: the square in the colour of the palette index, the number in white.</summary>
@@ -127,7 +125,7 @@ internal static class TrayValueIcon
         FormattedText formatted;
         do
         {
-            formatted = new FormattedText(text, German, FlowDirection.LeftToRight, typeface, fontSize, white);
+            formatted = new FormattedText(text, Culture, FlowDirection.LeftToRight, typeface, fontSize, white);
             fontSize -= 0.5;
         }
         while (formatted.Width > box.Width * 0.9 && fontSize > 6);
@@ -146,7 +144,7 @@ internal static class TrayValueIcon
             unit++;
         }
 
-        return (value < 10 && unit > 0 ? value.ToString("0.0", German) : value.ToString("0", German)) + units[unit];
+        return (value < 10 && unit > 0 ? value.ToString("0.0", Culture) : value.ToString("0", Culture)) + units[unit];
     }
 }
 

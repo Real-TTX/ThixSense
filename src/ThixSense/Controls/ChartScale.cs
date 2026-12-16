@@ -41,7 +41,7 @@ internal sealed record ChartScale(SensorKind Kind, string Unit, double Divisor)
 
     /// <summary>A drawn value in words ("54 °C", "12,4 MB/s").</summary>
     public string Format(double value) => double.IsFinite(value)
-        ? value.ToString(Decimals(Math.Abs(value)), SensorFormat.German) + " " + Unit
+        ? value.ToString(Decimals(Math.Abs(value)), SensorFormat.Culture) + " " + Unit
         : "–";
 
     /// <summary>The fixed bottom of the axis (null: the lowest value).</summary>

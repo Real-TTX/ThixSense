@@ -115,8 +115,6 @@ internal static partial class Ui
         return local.Date == AppClock.Today.AddDays(-1) ? $"Gestern, {local:HH:mm}" : local.ToString("dd.MM.yyyy, HH:mm");
     }
 
-    private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
-
     /// <summary>"0 B", "512 B", "12,3 KB", "4,56 MB", "123 GB", "1,23 TB" (1 KB = 1024 B, as Explorer and Finder count on their drives).</summary>
     public static string FormatSize(long bytes)
     {
@@ -136,7 +134,7 @@ internal static partial class Ui
         }
 
         var format = value >= 100 ? "0" : value >= 10 ? "0.0" : "0.00";
-        return sign + value.ToString(format, German) + " " + units[unit];
+        return sign + value.ToString(format, Culture) + " " + units[unit];
     }
 
     /// <summary>"+1,20 GB", "−340 MB", "±0 B".</summary>
@@ -148,16 +146,17 @@ internal static partial class Ui
     };
 
     /// <summary>"1.234.567" (German thousands).</summary>
-    public static string FormatCount(long count) => count.ToString("N0", German);
+    public static string FormatCount(long count) => count.ToString("N0", Culture);
 
     /// <summary>"12,5 %".</summary>
     public static string FormatShare(long part, long whole) =>
-        whole <= 0 ? "–" : (100.0 * part / whole).ToString(part * 1000 < whole ? "0.0" : "0.#", German) + " %";
+        whole <= 0 ? "–" : (100.0 * part / whole).ToString(part * 1000 < whole ? "0.0" : "0.#", Culture) + " %";
 
     /// <summary>
     /// A number as a person types it in German (the way ThixSense writes numbers: "4.812 MHz", "1.250 U/min"): the thousands dot ("4.500",
     /// "1.250,5"), the decimal comma ("1,25") – and a decimal point ("1.25", "0.500"), which many type out of habit: a dot is the thousands dot
-    /// only where it groups three digits ("1.250" is 1250). Spaces and the real minus are fine.
+    /// only where it groups three digits ("1.250" is 1250). Spaces and the real minus are fine. In a culture with a decimal point (English
+    /// formats: "1,250.5") the comma and the point swap their roles (<see cref="CleanNumber"/>).
     /// </summary>
     public static bool TryParseNumber(string? text, out double value)
     {
@@ -167,7 +166,7 @@ internal static partial class Ui
             cleaned = cleaned.Replace('.', ',');
         }
 
-        return double.TryParse(cleaned, System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands, German, out value)
+        return double.TryParse(cleaned, System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands, Core.Business.SensorFormat.German, out value)
                && double.IsFinite(value);
     }
 
@@ -181,12 +180,16 @@ internal static partial class Ui
             return false;
         }
 
-        return int.TryParse(cleaned, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands, German, out value);
+        return int.TryParse(cleaned, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands, Core.Business.SensorFormat.German, out value);
     }
 
-    private static string CleanNumber(string? text) =>
-        (text ?? "").Trim().Replace(" ", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)
-        .Replace('−', '-');
+    /// <summary>The text without spaces, with the ASCII minus and the German roles of comma and point (swapped where the culture writes a decimal point).</summary>
+    private static string CleanNumber(string? text) => SwapForCulture((text ?? "").Trim().Replace(" ", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)
+        .Replace('−', '-'));
+
+    private static string SwapForCulture(string text) => Culture.NumberFormat.NumberDecimalSeparator == "."
+        ? string.Concat(text.Select(c => c switch { '.' => ',', ',' => '.', _ => c }))
+        : text;
 
     /// <summary>"4.500", "-1.250.000": digits in groups of three after the first (which is not 0).</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"^-?[1-9]\d{0,2}(\.\d{3})+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]

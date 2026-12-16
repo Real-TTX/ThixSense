@@ -273,9 +273,9 @@ public sealed class AlertForm : UserControl
             _comparison.SelectedIndex = input.Comparison == AlertComparison.Below ? 1 : 0;
             var kind = bySensor ? input.Kind : SensorFormat.KindOf(input.Role == SensorRole.None ? SensorRole.CpuTemperature : input.Role);
             var (_, factor) = ThresholdUnit(kind);
-            _threshold.Text = (SensorFormat.FromBase(kind, input.Threshold) / factor).ToString("0.##", SensorFormat.German);
-            _duration.Text = input.DurationSeconds.ToString(SensorFormat.German);
-            _cooldown.Text = input.CooldownMinutes.ToString(SensorFormat.German);
+            _threshold.Text = (SensorFormat.FromBase(kind, input.Threshold) / factor).ToString("0.##", SensorFormat.Culture);
+            _duration.Text = input.DurationSeconds.ToString(SensorFormat.Culture);
+            _cooldown.Text = input.CooldownMinutes.ToString(SensorFormat.Culture);
             _notify.IsChecked = input.Notify;
             _startLog.IsChecked = input.StartLog;
             _enabled.IsChecked = input.IsEnabled;
@@ -340,7 +340,7 @@ public sealed class AlertForm : UserControl
             : _byRole.IsChecked == true ? "Dieser Computer hat keinen solchen Sensor – die Warnung gilt auf deinen anderen." : null;
         if (!_loading && previous is { Length: > 0 } && previous != unit && sensor is not null && _rule is null)
         {
-            _threshold.Text = (SensorFormat.FromBase(kind, Suggest(sensor, snapshot)) / ThresholdUnit(kind).Factor).ToString("0.##", SensorFormat.German);
+            _threshold.Text = (SensorFormat.FromBase(kind, Suggest(sensor, snapshot)) / ThresholdUnit(kind).Factor).ToString("0.##", SensorFormat.Culture);
         }
     }
 

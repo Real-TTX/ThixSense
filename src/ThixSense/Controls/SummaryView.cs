@@ -27,8 +27,6 @@ public sealed class SummaryView : UserControl
     public const string OsTab = "Betriebssystem";
     public const string BatteryTab = "Akku";
 
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
     private readonly TabControl _tabs = new();
 
     public SummaryView()
@@ -113,7 +111,7 @@ public sealed class SummaryView : UserControl
         Add(facts, "Mainboard", summary.Motherboard is { } board ? Join(" ", board.Manufacturer, board.Product) : null);
         Add(facts, "Laufwerke", summary.Drives.Count > 0 ? string.Join(", ", summary.Drives.Select(drive => $"{drive.Model} ({Ui.FormatSize(drive.SizeBytes)})")) : null);
         Add(facts, "Bildschirme", summary.Displays.Count > 0 ? string.Join(", ", summary.Displays.Select(DisplayText)) : null);
-        Add(facts, "Akku", summary.Battery is { HealthPercent: { } health } ? $"{health.ToString("0", German)} % der ursprünglichen Kapazität" : summary.Battery is not null ? "vorhanden" : null);
+        Add(facts, "Akku", summary.Battery is { HealthPercent: { } health } ? $"{health.ToString("0", Culture)} % der ursprünglichen Kapazität" : summary.Battery is not null ? "vorhanden" : null);
         Add(facts, "Läuft seit", uptime);
         return facts;
     }
@@ -125,9 +123,9 @@ public sealed class SummaryView : UserControl
         Add(facts, "Hersteller", cpu.Vendor);
         Add(facts, "Kerne", cpu.PerformanceCores is { } performance && cpu.EfficiencyCores is { } efficiency
             ? $"{cpu.Cores ?? performance + efficiency} ({performance} Leistung, {efficiency} Effizienz)"
-            : cpu.Cores?.ToString(German));
-        Add(facts, "Threads", cpu.Threads?.ToString(German));
-        Add(facts, "Prozessoren", cpu.Packages is > 1 ? cpu.Packages.Value.ToString(German) : null);
+            : cpu.Cores?.ToString(Culture));
+        Add(facts, "Threads", cpu.Threads?.ToString(Culture));
+        Add(facts, "Prozessoren", cpu.Packages is > 1 ? cpu.Packages.Value.ToString(Culture) : null);
         Add(facts, "Sockel", cpu.Socket);
         Add(facts, "Basistakt", cpu.BaseClockMhz is { } baseClock ? SensorFormat.Value(SensorKind.Clock, baseClock) : null);
         Add(facts, "Höchster Takt", cpu.MaxClockMhz is { } maxClock ? SensorFormat.Value(SensorKind.Clock, maxClock) : null);
@@ -144,7 +142,7 @@ public sealed class SummaryView : UserControl
         Add(facts, "Hersteller", gpu.Vendor);
         Add(facts, "Grafikspeicher", gpu.MemoryBytes is > 0 ? Ui.FormatSize(gpu.MemoryBytes.Value) : null);
         Add(facts, "Treiber", gpu.DriverVersion, mono: true);
-        Add(facts, "Treiberdatum", gpu.DriverDate?.ToString("dd.MM.yyyy", German));
+        Add(facts, "Treiberdatum", gpu.DriverDate?.ToString("dd.MM.yyyy", Culture));
         return facts.Count > 0 ? facts : [new MatFact("Name", gpu.Name)];
     }
 
@@ -156,7 +154,7 @@ public sealed class SummaryView : UserControl
         var facts = new List<MatFact>();
         Add(facts, "Gesamt", memory.TotalBytes > 0 ? Ui.FormatSize(memory.TotalBytes) : null);
         Add(facts, "Art", memory.Type);
-        Add(facts, "Module", memory.Modules.Count > 0 ? memory.Modules.Count.ToString(German) : null);
+        Add(facts, "Module", memory.Modules.Count > 0 ? memory.Modules.Count.ToString(Culture) : null);
         return facts;
     }
 
@@ -167,7 +165,7 @@ public sealed class SummaryView : UserControl
         {
             var moduleFacts = new List<MatFact>();
             Add(moduleFacts, "Größe", Ui.FormatSize(module.SizeBytes));
-            Add(moduleFacts, "Geschwindigkeit", module.SpeedMts is { } speed ? $"{speed.ToString("N0", German)} MT/s" : null);
+            Add(moduleFacts, "Geschwindigkeit", module.SpeedMts is { } speed ? $"{speed.ToString("N0", Culture)} MT/s" : null);
             Add(moduleFacts, "Art", module.Type);
             Add(moduleFacts, "Hersteller", module.Manufacturer);
             Add(moduleFacts, "Teilenummer", module.PartNumber, mono: true);
@@ -184,7 +182,7 @@ public sealed class SummaryView : UserControl
         Add(facts, "Modell", board.Product);
         Add(facts, "BIOS-Hersteller", board.BiosVendor);
         Add(facts, "BIOS-Version", board.BiosVersion, mono: true);
-        Add(facts, "BIOS-Datum", board.BiosDate?.ToString("dd.MM.yyyy", German));
+        Add(facts, "BIOS-Datum", board.BiosDate?.ToString("dd.MM.yyyy", Culture));
         return facts;
     }
 
@@ -225,7 +223,7 @@ public sealed class SummaryView : UserControl
         Add(facts, "Version", os.Version);
         Add(facts, "Build", os.Build, mono: true);
         Add(facts, "Architektur", os.Architecture);
-        Add(facts, "Installiert am", os.InstallDate?.ToLocalTime().ToString("dd.MM.yyyy", German));
+        Add(facts, "Installiert am", os.InstallDate?.ToLocalTime().ToString("dd.MM.yyyy", Culture));
         Add(facts, "Läuft seit", uptime);
         return facts;
     }
@@ -233,10 +231,10 @@ public sealed class SummaryView : UserControl
     private static List<MatFact> Battery(BatterySummary battery)
     {
         var facts = new List<MatFact>();
-        Add(facts, "Zustand", battery.HealthPercent is { } health ? $"{health.ToString("0", German)} % der ursprünglichen Kapazität" : null);
-        Add(facts, "Ursprüngliche Kapazität", battery.DesignCapacityMwh is { } design ? $"{(design / 1000).ToString("0.0", German)} Wh" : null);
-        Add(facts, "Volle Ladung", battery.FullChargeCapacityMwh is { } full ? $"{(full / 1000).ToString("0.0", German)} Wh" : null);
-        Add(facts, "Ladezyklen", battery.Cycles?.ToString("N0", German));
+        Add(facts, "Zustand", battery.HealthPercent is { } health ? $"{health.ToString("0", Culture)} % der ursprünglichen Kapazität" : null);
+        Add(facts, "Ursprüngliche Kapazität", battery.DesignCapacityMwh is { } design ? $"{(design / 1000).ToString("0.0", Culture)} Wh" : null);
+        Add(facts, "Volle Ladung", battery.FullChargeCapacityMwh is { } full ? $"{(full / 1000).ToString("0.0", Culture)} Wh" : null);
+        Add(facts, "Ladezyklen", battery.Cycles?.ToString("N0", Culture));
         Add(facts, "Zellchemie", battery.Chemistry);
         return facts;
     }
@@ -286,18 +284,18 @@ public sealed class SummaryView : UserControl
     {
         null or <= 0 => null,
         < 1024 => $"{kilobytes} KB",
-        _ => $"{(kilobytes.Value / 1024.0).ToString("0.#", German)} MB",
+        _ => $"{(kilobytes.Value / 1024.0).ToString("0.#", Culture)} MB",
     };
 
     private static string Speed(long bitsPerSecond) => bitsPerSecond >= 1_000_000_000
-        ? $"{(bitsPerSecond / 1e9).ToString("0.#", German)} Gbit/s"
-        : $"{(bitsPerSecond / 1e6).ToString("0", German)} Mbit/s";
+        ? $"{(bitsPerSecond / 1e9).ToString("0.#", Culture)} Gbit/s"
+        : $"{(bitsPerSecond / 1e6).ToString("0", Culture)} Mbit/s";
 
     private static string DisplayText(DisplaySummary display) => display.Width is { } && display.Height is { } ? $"{display.Name} ({DisplayDetail(display)})" : display.Name;
 
     private static string DisplayDetail(DisplaySummary display) =>
         Join(" · ", display.Width is { } width && display.Height is { } height ? $"{width} × {height}" : null,
-            display.RefreshHz is { } hz ? $"{hz.ToString("0", German)} Hz" : null) ?? "–";
+            display.RefreshHz is { } hz ? $"{hz.ToString("0", Culture)} Hz" : null) ?? "–";
 
     /// <summary>After "Läuft seit" (dative): "1 Tag, 4 Std.", "3 Tagen, 4 Std.", "2 Std. 5 Min.".</summary>
     public static string Uptime(TimeSpan uptime) => uptime.TotalDays >= 1

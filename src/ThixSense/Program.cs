@@ -17,6 +17,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // "Jetzt neu starten" of the setting Language: the new process waits until the old one has ended (DESK-05)
+        args = MatDesktop.MatRestart.WaitForPrevious(args);
+
         // The Windows sensor service ("--sensor-service", LocalSystem under the service control manager, or "--console") and the elevated jobs
         // ("--elevated <job.json> <sha256>") come first: no window, no settings, no single instance – and the service chooses its data folder
         // (the admin-only service folder) before anything reads it.

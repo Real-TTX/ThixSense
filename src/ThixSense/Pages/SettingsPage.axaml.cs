@@ -61,6 +61,8 @@ public partial class SettingsPage : UserControl, ISensePage
         TrayRow.Description = TrayBehavior.Description;
         TraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { MinimizeToTray = TraySwitch.IsChecked == true }));
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
+        LanguageRow.LanguageChanged += (_, language) => Apply(() => SettingsService.Update(settings => settings with { Language = language }));
+        LanguageRow.RestartRequested += (_, _) => App.Instance.Restart();
         StartInTraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { StartInTray = StartInTraySwitch.IsChecked == true }));
         TemperatureUnitChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { TemperatureUnit = (TemperatureUnit)Math.Max(0, TemperatureUnitChoice.SelectedIndex) }));
         NotifySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { NotifyAlerts = NotifySwitch.IsChecked == true }));
@@ -106,12 +108,13 @@ public partial class SettingsPage : UserControl, ISensePage
             TraySwitch.IsChecked = settings.MinimizeToTray;
             TraySwitch.IsEnabled = !locked;
             ThemeChoice.SelectedIndex = (int)settings.Theme;
+            LanguageRow.Show(settings.Language);
             StartInTraySwitch.IsChecked = settings.StartInTray;
             StartInTrayRow.IsVisible = settings.MinimizeToTray;
             TemperatureUnitChoice.SelectedIndex = (int)settings.TemperatureUnit;
             NotifySwitch.IsChecked = settings.NotifyAlerts;
 
-            foreach (var control in new Control[] { ThemeChoice, StartInTraySwitch, TemperatureUnitChoice, NotifySwitch, CheckUpdatesSwitch, AutoInstallSwitch })
+            foreach (var control in new Control[] { ThemeChoice, LanguageRow, StartInTraySwitch, TemperatureUnitChoice, NotifySwitch, CheckUpdatesSwitch, AutoInstallSwitch })
             {
                 control.IsEnabled = !locked;
             }

@@ -11,7 +11,11 @@ namespace ThixSense.Core.Business;
 /// </summary>
 public static class SensorFormat
 {
+    /// <summary>German numbers for the CSV of a log with a decimal comma (a file: fixed, whatever the program speaks).</summary>
     public static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    /// <summary>The culture of the values a person reads (MatDesktop's choice at the start: German "65,3 W", English with the region of the system).</summary>
+    public static CultureInfo Culture => CultureInfo.DefaultThreadCurrentCulture ?? CultureInfo.CurrentCulture;
 
     /// <summary>From this many hours on a duration shows only its hours ("12.648 Std.").</summary>
     private const int LongDurationHours = 100;
@@ -128,7 +132,7 @@ public static class SensorFormat
         }
 
         var format = unit == 0 ? "0" : value >= 100 ? "0" : "0.0";
-        return (bytesPerSecond < 0 ? "−" : "") + value.ToString(format, German) + " " + RateUnits[unit];
+        return (bytesPerSecond < 0 ? "−" : "") + value.ToString(format, Culture) + " " + RateUnits[unit];
     }
 
     /// <summary>
@@ -247,7 +251,7 @@ public static class SensorFormat
 
     private static string Number(double value, string format)
     {
-        var text = value.ToString(format, German);
+        var text = value.ToString(format, Culture);
         return text is "-0" or "-0,0" or "-0,00" or "-0,000" ? text[1..] : text;
     }
 }

@@ -27,6 +27,9 @@ public sealed record AppSettings
 {
     public ThemeChoice Theme { get; init; } = ThemeChoice.System;
 
+    /// <summary>The setting "Sprache": "de", "en" or null = the system (MatDesktop's MatLanguage; takes effect at the next start).</summary>
+    public string? Language { get; init; }
+
     // ---- Sensors ----------------------------------------------------------------------------------------------------
 
     public TemperatureUnit TemperatureUnit { get; init; } = TemperatureUnit.Celsius;

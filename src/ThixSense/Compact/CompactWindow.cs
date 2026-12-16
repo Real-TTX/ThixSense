@@ -189,7 +189,7 @@ public sealed class CompactWindow : MatWindow
         for (var count = 1; count <= 3; count++)
         {
             var value = count;
-            columns.Items.Add(Choice(count.ToString(SensorFormat.German), options.Columns == count,
+            columns.Items.Add(Choice(count.ToString(SensorFormat.Culture), options.Columns == count,
                 () => SensorPreferenceService.SetCompact(SensorPreferenceService.Get().Compact with { Columns = value })));
         }
 

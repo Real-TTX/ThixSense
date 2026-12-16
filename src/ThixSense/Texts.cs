@@ -36,8 +36,8 @@ internal static class Texts
     public static string Interval(int milliseconds) => milliseconds switch
     {
         < 1000 => $"{milliseconds} ms",
-        < 60_000 => $"{(milliseconds / 1000.0).ToString("0.#", SensorFormat.German)} s",
-        _ => $"{(milliseconds / 60_000.0).ToString("0.#", SensorFormat.German)} Min.",
+        < 60_000 => $"{(milliseconds / 1000.0).ToString("0.#", SensorFormat.Culture)} s",
+        _ => $"{(milliseconds / 60_000.0).ToString("0.#", SensorFormat.Culture)} Min.",
     };
 
     /// <summary>"1 Min. 12 s".</summary>

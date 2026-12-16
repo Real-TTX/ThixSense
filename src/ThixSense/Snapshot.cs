@@ -28,6 +28,7 @@ namespace ThixSense;
 internal static class Snapshot
 {
     public const string Argument = "--snapshot";
+    public const string LanguageArgument = "--language";
 
     /// <summary>What every picture shows as version, channel and computer.</summary>
     public const string Version = "1.0.0";
@@ -67,16 +68,19 @@ internal static class Snapshot
         var index = Array.IndexOf(args, Argument);
         if (index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
         {
-            Console.Error.WriteLine($"Usage: ThixSense {Argument} <folder>");
+            Console.Error.WriteLine($"Usage: ThixSense {Argument} <folder> [{LanguageArgument} de|en]");
             return 2;
         }
 
         var folder = Path.GetFullPath(args[index + 1]);
+        // the pictures are German (docs/images) unless "--language en" asks for the English ones, whatever the language of the machine
+        var language = Array.IndexOf(args, LanguageArgument) is var at and >= 0 && at + 1 < args.Length ? MatDesktop.MatLanguage.Normalize(args[at + 1]) ?? MatDesktop.MatLanguage.German : MatDesktop.MatLanguage.German;
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
         AvaloniaSynchronizationContext.InstallIfNeeded();
+        App.ApplyLanguage(language);
 
         int exitCode;
         try
@@ -128,6 +132,8 @@ internal static class Snapshot
             // the logs go where Anna keeps them (the temporary data folder of the pictures would show its random name)
             SettingsService.Update(settings => settings with
             {
+                // the setting Language is the one the pictures are drawn in (the row shows it chosen, without "Restart now")
+                Language = MatDesktop.MatLanguage.Setting,
                 Logging = settings.Logging with { Folder = OperatingSystem.IsMacOS() ? "/Users/anna/Documents/ThixSense-Protokolle" : @"C:\Users\Anna\Documents\ThixSense-Protokolle" },
             });
             TickHistory();

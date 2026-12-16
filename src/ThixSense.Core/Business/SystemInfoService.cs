@@ -148,7 +148,7 @@ public static class SystemInfoService
 
         if (summary.Battery is { } battery)
         {
-            Add("Akku", battery.HealthPercent is { } health ? $"{health.ToString("0", SensorFormat.German)} % Kapazität, {battery.Cycles} Ladezyklen" : battery.Chemistry);
+            Add("Akku", battery.HealthPercent is { } health ? $"{health.ToString("0", SensorFormat.Culture)} % Kapazität, {battery.Cycles} Ladezyklen" : battery.Chemistry);
         }
 
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;

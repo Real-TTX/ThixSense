@@ -43,6 +43,8 @@
                   <ComboBoxItem Content="Dunkel" />
                 </ComboBox>
               </mat:MatSettingRow>
+              <!-- the setting Language (MatDesktop): Like the system, Deutsch, English; takes effect after a restart -->
+              <mat:MatLanguageRow x:Name="LanguageRow" />
               <mat:MatSettingRow Title="Temperaturen in">
                 <ComboBox x:Name="TemperatureUnitChoice" MinWidth="170" AutomationProperties.Name="Temperaturen in">
                   <ComboBoxItem Content="Grad Celsius (°C)" />
