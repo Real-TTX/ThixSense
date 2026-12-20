@@ -91,7 +91,7 @@ public static class UpdateService
     /// This build looks for updates: a release or nightly build, not switched off by the policy, on Windows or as a Mac app bundle (not when
     /// started with "dotnet run"). Whether it can also replace itself where it is says <see cref="InstallBlocker"/>.
     /// </summary>
-    public static bool CanUpdate => !AppInfo.IsLocalBuild && !AccessPolicy.AreUpdatesDisabled &&
+    public static bool CanUpdate => !AppInfo.IsLocalBuild && !AccessPolicy.AreUpdatesDisabled && !LauncherLink.IsManaged &&
                                     (OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && MacAppBundle.Current is not null));
 
     /// <summary>
