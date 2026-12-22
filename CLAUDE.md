@@ -15,6 +15,7 @@ at the next start; code, comments and identifiers English.
 **MatCloud** (the cloud of all Thix apps, sibling repository `../MatCloud`, app id **`sense`** since contract 1.18.0, the **general
 sync**, no module of its own) carries the alerts, the logs (with their samples when small), the status of every computer and the sensor
 preferences of each computer – never a path.
+The sign-in at MatCloud starts with `https://matcloud.info` (`SyncService.DefaultServerUrl`) while no cloud was used yet; the address used before stays, also after signing out.
 
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
 title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite), **LibreHardwareMonitorLib 0.9.6** (MPL-2.0, Windows build only) and the

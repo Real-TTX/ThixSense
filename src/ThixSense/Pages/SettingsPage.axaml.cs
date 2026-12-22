@@ -168,7 +168,7 @@ public partial class SettingsPage : UserControl, ISensePage
         {
             if (string.IsNullOrEmpty(ServerUrlBox.Text))
             {
-                ServerUrlBox.Text = cloud.ServerUrl;
+                ServerUrlBox.Text = cloud.ServerUrl.Length > 0 ? cloud.ServerUrl : SyncService.DefaultServerUrl;
             }
 
             if (string.IsNullOrEmpty(UserNameBox.Text))
@@ -189,6 +189,7 @@ public partial class SettingsPage : UserControl, ISensePage
         FillChoice(ShareStatusChoice, [.. SettingsService.ShareStatusChoices], SettingsService.Get().ShareStatusMinutes, Texts.ShareStatusName);
         ShareStatusChoice.IsEnabled = !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsStatusSharingDisabled;
         _isLoading = wasLoading;
+        ServerUrlBox.Text = cloud.ServerUrl; // not shown now: after signing out the sign-in starts with it
         CloudServerText.Text = cloud.ServerUrl;
         CloudAccountText.Text = cloud.DisplayName.Length > 0 && cloud.DisplayName != cloud.UserName ? $"{cloud.DisplayName} ({cloud.UserName})" : cloud.UserName;
         CloudDeviceText.Text = cloud.DeviceName;
