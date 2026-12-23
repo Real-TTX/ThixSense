@@ -431,6 +431,7 @@ public sealed class CoreTests : IDisposable
         Assert.Contains("Prozessor: AMD Ryzen 9 7950X 16-Core Processor", report);
         Assert.Contains("Grafik: NVIDIA GeForce RTX 4080 (16,0 GB)", report);
         Assert.Contains("Arbeitsspeicher: 64,0 GB DDR5", report);
+        Assert.Contains("Modul P0 CHANNEL A / DIMM_A2: 32,0 GB, DDR5, DIMM, 6000 MT/s, 2 (Dual Rank), G.Skill, F5-6000J3038F16G", report);
         Assert.Contains("Laufwerk: Samsung SSD 990 PRO 2TB", report);
 
         var json = JsonSerializer.Serialize(summary, SenseStore.Json);

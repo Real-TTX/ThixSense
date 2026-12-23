@@ -363,9 +363,13 @@ public sealed class DemoSensorSource : ISensorSource
             Type = "DDR5",
             Modules =
             [
-                new MemoryModuleSummary("DIMM_A2", 32L * 1024 * 1024 * 1024, 6000, "DDR5", "G.Skill", "F5-6000J3038F16G"),
-                new MemoryModuleSummary("DIMM_B2", 32L * 1024 * 1024 * 1024, 6000, "DDR5", "G.Skill", "F5-6000J3038F16G"),
+                new MemoryModuleSummary("DIMM_A2", 32L * 1024 * 1024 * 1024, 6000, "DDR5", "G.Skill", "F5-6000J3038F16G")
+                    { Bank = "P0 CHANNEL A", Ranks = 2, FormFactor = "DIMM", RatedSpeedMts = 6000, Voltage = 1.35, IsEcc = false },
+                new MemoryModuleSummary("DIMM_B2", 32L * 1024 * 1024 * 1024, 6000, "DDR5", "G.Skill", "F5-6000J3038F16G")
+                    { Bank = "P0 CHANNEL B", Ranks = 2, FormFactor = "DIMM", RatedSpeedMts = 6000, Voltage = 1.35, IsEcc = false },
             ],
+            Slots = 4,
+            MaxBytes = 192L * 1024 * 1024 * 1024,
         },
         Motherboard = new MotherboardSummary("ASUSTeK COMPUTER INC.", "ROG STRIX X670E-E GAMING WIFI", "American Megatrends Inc.", "2613",
             new DateTimeOffset(2024, 10, 18, 0, 0, 0, TimeSpan.Zero)),

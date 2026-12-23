@@ -14,22 +14,6 @@ namespace ThixSense.Core.SystemInfo.Mac;
 /// </summary>
 internal static partial class SystemProfilerParser
 {
-    private static readonly Dictionary<string, string> JedecManufacturers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["0x80CE"] = "Samsung",
-        ["0x00CE"] = "Samsung",
-        ["0x80AD"] = "SK hynix",
-        ["0x00AD"] = "SK hynix",
-        ["0x802C"] = "Micron",
-        ["0x002C"] = "Micron",
-        ["0x859B"] = "Crucial",
-        ["0x02FE"] = "Elpida",
-        ["0x830B"] = "Nanya",
-        ["0x0198"] = "Kingston",
-        ["0x029E"] = "Corsair",
-        ["0x04CD"] = "G.Skill",
-    };
-
     /// <summary>The profile, or null when the text is not the JSON of system_profiler.</summary>
     public static MacProfile? TryParse(string? json)
     {
@@ -256,7 +240,9 @@ internal static partial class SystemProfilerParser
             return value;
         }
 
-        return JedecManufacturers.TryGetValue(value, out var name) ? name : null;
+        return value.Length == 6 && int.TryParse(value.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var number)
+            ? MemoryVendors.Name(number >> 8, number & 0xFF)
+            : null;
     }
 
     /// <summary>A part number: hex-encoded ASCII ("0x4D3437…" → "M471A1G43DB1-CTD") is decoded; placeholders are null.</summary>

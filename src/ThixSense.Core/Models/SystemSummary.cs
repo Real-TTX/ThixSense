@@ -97,10 +97,34 @@ public sealed record MemorySummary
     public string? Type { get; init; }
 
     public IReadOnlyList<MemoryModuleSummary> Modules { get; init; } = [];
+
+    /// <summary>The slots of the board, also the empty ones (null when unknown, on a Mac).</summary>
+    public int? Slots { get; init; }
+
+    /// <summary>The most memory the board takes, as its firmware says.</summary>
+    public long? MaxBytes { get; init; }
 }
 
 /// <summary>One memory module: slot "DIMM_A2", 32 GB, 6000 MT/s, DDR5, "G.Skill", "F5-6000J3038F16G".</summary>
-public sealed record MemoryModuleSummary(string? Slot, long SizeBytes, int? SpeedMts = null, string? Type = null, string? Manufacturer = null, string? PartNumber = null);
+public sealed record MemoryModuleSummary(string? Slot, long SizeBytes, int? SpeedMts = null, string? Type = null, string? Manufacturer = null, string? PartNumber = null)
+{
+    /// <summary>The bank or channel: "P0 CHANNEL A".</summary>
+    public string? Bank { get; init; }
+
+    /// <summary>1 = single rank, 2 = dual rank … (null when the firmware does not say, on a Mac).</summary>
+    public int? Ranks { get; init; }
+
+    /// <summary>"DIMM", "SO-DIMM", "Onboard".</summary>
+    public string? FormFactor { get; init; }
+
+    /// <summary>The fastest the module can do as the firmware says; <see cref="SpeedMts"/> is what it runs at.</summary>
+    public int? RatedSpeedMts { get; init; }
+
+    /// <summary>The configured voltage in volts: 1.1.</summary>
+    public double? Voltage { get; init; }
+
+    public bool? IsEcc { get; init; }
+}
 
 /// <summary>The mainboard and its firmware: "ASUSTeK COMPUTER INC.", "ROG STRIX X670E-E GAMING WIFI", BIOS "American Megatrends Inc." "2613".</summary>
 public sealed record MotherboardSummary(string? Manufacturer, string? Product, string? BiosVendor = null, string? BiosVersion = null, DateTimeOffset? BiosDate = null);

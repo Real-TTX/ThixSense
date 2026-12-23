@@ -35,6 +35,18 @@ internal static class WindowsSummaryMapping
         _ => null,
     };
 
+    /// <summary>The SMBIOS form factor (type 17): 0x0D = SO-DIMM; "Onboard" = a row of chips on the board.</summary>
+    public static string? FormFactorName(int smbiosFormFactor) => smbiosFormFactor switch
+    {
+        0x03 => "SIMM",
+        0x09 => "DIMM",
+        0x0B => "Onboard",
+        0x0C => "RIMM",
+        0x0D => "SO-DIMM",
+        0x0F => "FB-DIMM",
+        _ => null,
+    };
+
     /// <summary>"AuthenticAMD" → "AMD", "GenuineIntel" → "Intel", else the first word of what the registry says.</summary>
     public static string? CpuVendor(string? vendorIdentifier, string? processorName)
     {

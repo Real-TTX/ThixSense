@@ -123,6 +123,16 @@ public static class SystemInfoService
         if (summary.Memory is { } ram)
         {
             Add(T("Arbeitsspeicher", "Memory"), $"{SensorFormat.Value(SensorKind.Data, ram.TotalBytes / 1024d / 1024 / 1024)}{(ram.Type is null ? "" : " " + ram.Type)}");
+            foreach (var module in ram.Modules)
+            {
+                Add(F("Modul {0}", "Module {0}", string.Join(" / ", new[] { module.Bank, module.Slot }.Where(part => !string.IsNullOrEmpty(part)))).TrimEnd(),
+                    string.Join(", ", new[]
+                    {
+                        SensorFormat.Value(SensorKind.Data, module.SizeBytes / 1024d / 1024 / 1024), module.Type, module.FormFactor,
+                        module.SpeedMts is null ? null : $"{module.SpeedMts} MT/s", module.Ranks is { } ranks ? RanksText(ranks) : null,
+                        module.IsEcc is true ? "ECC" : null, module.Manufacturer, module.PartNumber,
+                    }.Where(part => !string.IsNullOrEmpty(part))));
+            }
         }
 
         if (summary.Motherboard is { } board)
@@ -155,6 +165,16 @@ public static class SystemInfoService
 
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
+
+    /// <summary>The ranks of a memory module: "1 (Single Rank)", "2 (Dual Rank)" – the technical names in both languages.</summary>
+    public static string RanksText(int ranks) => ranks switch
+    {
+        1 => "1 (Single Rank)",
+        2 => "2 (Dual Rank)",
+        4 => "4 (Quad Rank)",
+        8 => "8 (Octal Rank)",
+        _ => ranks.ToString(SensorFormat.Culture),
+    };
 
     /// <summary>A fixed summary instead of reading the system (the demo computer, tests, snapshots); null = read the system again.</summary>
     public static void UseSummary(SystemSummary? summary)

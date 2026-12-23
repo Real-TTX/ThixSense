@@ -45,7 +45,8 @@ des Mainboards und SMART richtest du einmal den **Sensordienst** ein. Unter macO
   „Nur Favoriten“, „Ausgeblendete zeigen“), Reihenfolge, engen Zeilen („Kompakt“) und einem Verlauf je Sensor. Der Stern macht einen Sensor zum
   Favoriten; sein Menü: Umbenennen, Favorit, Im Infobereich, Ausblenden, Warnung anlegen, Kopieren. „Statistik zurücksetzen“ beginnt Minimum,
   Maximum und Durchschnitt neu. Ein Klick öffnet den Sensor: Verlauf als Diagramm, seine Einstellungen und die Warnungen, die ihn beobachten.
-- **System:** Prozessor (Kerne, Threads, Takt, Caches, Sockel, Befehlssätze), Grafik, Speicher und Module, Mainboard und BIOS, Laufwerke,
+- **System:** Prozessor (Kerne, Threads, Takt, Caches, Sockel, Befehlssätze), Grafik, Speicher und Module (Ranks, Takt, Bauform, ECC, Spannung,
+  freie Steckplätze), Mainboard und BIOS, Laufwerke,
   Bildschirme, Netzwerk, Betriebssystem und Akku – „Bericht kopieren“, „Bericht speichern …“, „Neu einlesen“. Seriennummern, UUIDs, MAC- und
   IP-Adressen stehen nie darin.
 - **Protokolle:** die Werte aller (nicht ausgeblendeten) Sensoren, der Favoriten oder gewählter Hardware in einem eigenen Intervall

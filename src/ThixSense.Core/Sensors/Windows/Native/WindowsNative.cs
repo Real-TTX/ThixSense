@@ -77,6 +77,22 @@ internal static unsafe partial class WindowsNative
         }
     }
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial uint GetSystemFirmwareTable(uint provider, uint table, byte* buffer, uint size);
+
+    /// <summary>The SMBIOS table (provider "RSMB") without the 8 bytes Windows puts before it; empty when it fails.</summary>
+    public static byte[] SmbiosTable()
+    {
+        const uint provider = 0x52534D42;
+        const int header = 8;
+        var buffer = new byte[GetSystemFirmwareTable(provider, 0, null, 0)];
+        fixed (byte* pointer = buffer)
+        {
+            var length = buffer.Length > header ? GetSystemFirmwareTable(provider, 0, pointer, (uint)buffer.Length) : 0;
+            return length > header && length <= buffer.Length ? buffer.AsSpan(header, (int)length - header).ToArray() : [];
+        }
+    }
+
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetSystemPowerStatus(byte* status);

@@ -857,6 +857,41 @@ public sealed class WindowsTests : IDisposable
 
     // ---- The parsers of the summary and the native readers (pure) ---------------------------------------------------------------------------------
 
+    /// <summary>The structures 16 and 17 a laptop's firmware (SMBIOS 3.5) gave, the serial number replaced: one module, one empty slot, no name of the maker.</summary>
+    private static readonly byte[] LaptopMemoryTable =
+    [
+        .. Convert.FromHexString("1017100003030300000008" + "0F0002000000000000000000"), 0, 0,
+        .. Convert.FromHexString("115C13001000120040004000FF7F0D0001022280" + "40C0120304000502008000" + "00C0124C044C044C0403080006029E"), .. new byte[0x5C - 0x2E],
+        .. "DIMM 0\0P0 CHANNEL A\0Unknown\0SERIAL\0CMSX32GX5M1A4800C40\0Unknown\0\0"u8,
+        .. Convert.FromHexString("115C160010001500FFFFFFFF0000020001020204"), .. new byte[0x5C - 0x14],
+        .. "DIMM 0\0P0 CHANNEL B\0\0"u8,
+        127, 4, 0, 0, 0, 0,
+    ];
+
+    [Fact]
+    public void The_memory_table_gives_ranks_slots_and_the_maker_by_its_number()
+    {
+        var memory = SmbiosMemoryTable.Parse(LaptopMemoryTable);
+        Assert.Equal((2, 128L << 30), (memory.Slots, memory.MaxBytes));
+        Assert.Equal(new SmbiosMemory("DIMM 0", "P0 CHANNEL A", 32L << 30, 4800, 4800, 34, "Corsair", "CMSX32GX5M1A4800C40", 2, "SO-DIMM", 1.1, false),
+            Assert.Single(memory.Modules));
+    }
+
+    [Fact]
+    public void A_short_or_broken_memory_table_leaves_out_what_it_does_not_say()
+    {
+        // SMBIOS 2.3: the structure ends before the ranks (0x1B); 72 bits wide for 64 of data = ECC
+        byte[] old = [.. Convert.FromHexString("111B01000200FEFF48004000001009000100128000900100000000"), .. "A1\0\0"u8];
+        Assert.Equal(new SmbiosMemory("A1", null, 4L << 30, 400, 400, 0x12, null, null, null, "DIMM", null, true), Assert.Single(SmbiosMemoryTable.Parse(old).Modules));
+
+        for (var length = 0; length < LaptopMemoryTable.Length; length++)
+        {
+            SmbiosMemoryTable.Parse(LaptopMemoryTable.AsSpan(0, length)); // never throws, never hangs
+        }
+
+        Assert.Null(SmbiosMemoryTable.Parse([]).Slots);
+    }
+
     [Fact]
     public void The_summary_mapping_names_what_windows_gives()
     {

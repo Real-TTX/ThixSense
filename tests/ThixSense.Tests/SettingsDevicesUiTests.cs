@@ -155,6 +155,8 @@ public sealed class SettingsDevicesUiTests : IDisposable
         Assert.Equal(["Übersicht", "Prozessor", "Grafik", "Speicher", "Mainboard", "Laufwerke", "Netzwerk", "Betriebssystem"], page.Summary.TabNames);
         Assert.Contains(page.Summary.FactsOf(SummaryView.CpuTab), fact => fact.Label == "Kerne" && fact.Value == "16");
         Assert.Contains(page.Summary.FactsOf(SummaryView.MemoryTab), fact => fact.Label == "Teilenummer");
+        Assert.Contains(page.Summary.FactsOf(SummaryView.MemoryTab), fact => fact.Label == "Ranks" && fact.Value == "2 (Dual Rank)");
+        Assert.Contains(page.Summary.FactsOf(SummaryView.MemoryTab), fact => fact.Label == "Steckplätze" && fact.Value == "2 von 4 belegt");
 
         var target = Path.Combine(data.Folder, "bericht.txt");
         Assert.True(page.SaveTo(target));

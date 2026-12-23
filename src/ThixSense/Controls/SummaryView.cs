@@ -155,6 +155,10 @@ public sealed class SummaryView : UserControl
         Add(facts, T("Gesamt", "Total"), memory.TotalBytes > 0 ? Ui.FormatSize(memory.TotalBytes) : null);
         Add(facts, T("Art", "Type"), memory.Type);
         Add(facts, T("Module", "Modules"), memory.Modules.Count > 0 ? memory.Modules.Count.ToString(Culture) : null);
+        Add(facts, T("Steckplätze", "Slots"), memory.Slots is { } slots && slots >= memory.Modules.Count
+            ? F("{0} von {1} belegt", "{0} of {1} in use", memory.Modules.Count, slots)
+            : null);
+        Add(facts, T("Höchstens möglich", "Maximum supported"), memory.MaxBytes is > 0 ? Ui.FormatSize(memory.MaxBytes.Value) : null);
         return facts;
     }
 
@@ -166,7 +170,13 @@ public sealed class SummaryView : UserControl
             var moduleFacts = new List<MatFact>();
             Add(moduleFacts, T("Größe", "Size"), Ui.FormatSize(module.SizeBytes));
             Add(moduleFacts, T("Geschwindigkeit", "Speed"), module.SpeedMts is { } speed ? $"{speed.ToString("N0", Culture)} MT/s" : null);
+            Add(moduleFacts, T("Nenngeschwindigkeit", "Rated speed"), module.RatedSpeedMts is { } rated && rated != module.SpeedMts ? $"{rated.ToString("N0", Culture)} MT/s" : null);
             Add(moduleFacts, T("Art", "Type"), module.Type);
+            Add(moduleFacts, "Ranks", module.Ranks is { } ranks ? SystemInfoService.RanksText(ranks) : null);
+            Add(moduleFacts, T("Bauform", "Form factor"), module.FormFactor);
+            Add(moduleFacts, "ECC", module.IsEcc is { } ecc ? ecc ? T("Ja", "Yes") : T("Nein", "No") : null);
+            Add(moduleFacts, T("Spannung", "Voltage"), module.Voltage is { } voltage ? $"{voltage.ToString("0.00#", Culture)} V" : null);
+            Add(moduleFacts, T("Kanal", "Channel"), module.Bank);
             Add(moduleFacts, T("Hersteller", "Manufacturer"), module.Manufacturer);
             Add(moduleFacts, T("Teilenummer", "Part number"), module.PartNumber, mono: true);
             cards.AddRange(Card(module.Slot is { Length: > 0 } slot ? F("Steckplatz {0}", "Slot {0}", slot) : T("Modul", "Module"), "layers", moduleFacts));

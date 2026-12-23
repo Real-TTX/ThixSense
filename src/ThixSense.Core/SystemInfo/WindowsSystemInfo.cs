@@ -132,10 +132,17 @@ public static class WindowsSystemInfo
         var total = WindowsNative.GetPhysicallyInstalledSystemMemory(out var kilobytes) && kilobytes > 0
             ? (long)kilobytes * 1024
             : GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-        var modules = smbios?.Memory
-            .Select(module => new MemoryModuleSummary(module.Slot, module.SizeBytes, module.SpeedMts, MemoryTypeName(module.Type), module.Manufacturer, module.PartNumber))
+        var modules = smbios?.Memory.Modules
+            .Select(module => new MemoryModuleSummary(module.Slot, module.SizeBytes, module.SpeedMts, MemoryTypeName(module.Type), module.Manufacturer, module.PartNumber)
+            {
+                Bank = module.Bank, Ranks = module.Ranks, FormFactor = module.FormFactor, RatedSpeedMts = module.RatedSpeedMts, Voltage = module.Voltage, IsEcc = module.IsEcc,
+            })
             .ToList() ?? [];
-        return new MemorySummary { TotalBytes = total, Type = modules.Select(module => module.Type).FirstOrDefault(type => type is not null), Modules = modules };
+        return new MemorySummary
+        {
+            TotalBytes = total, Type = modules.Select(module => module.Type).FirstOrDefault(type => type is not null), Modules = modules,
+            Slots = smbios?.Memory.Slots, MaxBytes = smbios?.Memory.MaxBytes,
+        };
     }
 
     private static IReadOnlyList<DriveSummary> ReadDrives()

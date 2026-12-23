@@ -189,7 +189,8 @@ src/ThixSense.Core     (no UI) models, sensor sources, system summary, business 
                        HidTemperatureReader, IOReportSensors + IOReport + SocMetrics, GpuSensors + GpuStatistics, DiskSensors + DiskCounters,
                        NetworkSensors + NetworkCounters, BatterySensors + BatteryReader, MacCpuClusters; native: MacNative, CoreFoundation,
                        IORegistry, Sysctl
-  SystemInfo/          WindowsSystemInfo (+ Windows/SmbiosReader, WindowsDevices, WindowsSummaryMapping), MacSystemInfo (+ Mac/MacSystemFacts,
+  SystemInfo/          WindowsSystemInfo (+ Windows/SmbiosReader, SmbiosMemoryTable (ranks, slots …; pure), WindowsDevices,
+                       WindowsSummaryMapping), MemoryVendors (JEDEC numbers), MacSystemInfo (+ Mac/MacSystemFacts,
                        SystemProfiler, SystemProfilerParser, MacProfile, MacSummaryBuilder)
   Business/            SensorHub (thread, stats, history, Updated, discover again, never crashes; evaluates the alerts after each tick),
                        SensorFormat (German values, °C/°F, units, rates, names), AlertService (CRUD + Evaluate + Fired), LogService (Start/Stop,

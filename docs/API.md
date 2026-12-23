@@ -33,7 +33,7 @@ ThixSense and ThixSense.Tests).
 - `record ComputerSummary(Name, Model?, Manufacturer?)`.
 - `record CpuSummary { Name, Vendor, Cores, Threads, PerformanceCores, EfficiencyCores, Packages, BaseClockMhz, MaxClockMhz, L1CacheKb, L2CacheKb, L3CacheKb, Socket, Features }`.
 - `record GpuSummary(Name, Vendor?, MemoryBytes?, DriverVersion?, DriverDate?)`.
-- `record MemorySummary { TotalBytes, Type, Modules }`, `record MemoryModuleSummary(Slot?, SizeBytes, SpeedMts?, Type?, Manufacturer?, PartNumber?)`.
+- `record MemorySummary { TotalBytes, Type, Modules, Slots?, MaxBytes? }`, `record MemoryModuleSummary(Slot?, SizeBytes, SpeedMts?, Type?, Manufacturer?, PartNumber?) { Bank?, Ranks?, FormFactor?, RatedSpeedMts?, Voltage?, IsEcc? }` (Slots, MaxBytes and the module's properties in braces: Windows only, from the SMBIOS types 16 and 17).
 - `record MotherboardSummary(Manufacturer?, Product?, BiosVendor?, BiosVersion?, BiosDate?)`.
 - `enum DriveKind` – Unknown, Ssd, Hdd, Nvme; `record DriveSummary(Model, SizeBytes, Interface?, Kind)`.
 - `record DisplaySummary(Name, Width?, Height?, RefreshHz?)`.
@@ -199,6 +199,7 @@ tested on every system (`MacTests`). What has to be tried on a real Mac: `docs/M
 - `ResetForTests()` *(tests)*.
 
 ### SystemInfoService
+- `RanksText(ranks)` – "1 (Single Rank)", "2 (Dual Rank)" … of a memory module.
 - `Get()` – the SystemSummary (cached; a fixed one when set); the first call reads and blocks for as long as the reader takes (never on the UI thread before the summary is there). Windows: `WindowsSystemInfo.Read()` – without administrator rights and without WMI (registry, GetLogicalProcessorInformationEx, SMBIOS through LHM, SetupAPI + the drivers' keys for graphics memory, drive IOCTLs, QueryDisplayConfig, GetIfTable2, the battery IOCTL; each part on its own, nothing identifying). macOS: `MacSystemInfo.Read()` (seconds: system_profiler).
 - `TryGet()` – never waits (the UI thread): the summary when it is there, else null – and the read starts in the background (`Changed` follows).
 - `GetAsync()` – the summary, read in the background when not there yet (the app's start reads it this way, before the window).
