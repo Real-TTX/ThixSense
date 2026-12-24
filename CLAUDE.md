@@ -144,7 +144,7 @@ statuses of both platforms are in `docs/API.md`.
   `Sensordienst`), the sensor service's registration (`DisplayName`, `Description`), its pipe protocol and what the LocalSystem service writes,
   `--sensors-report` and the setup's command line errors, problem reports. The default name of a log and the sample data are made in the
   language of the program. The self test runs in German.
-- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.6.3): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixSense/MatDesktop/`) is a COPY from MatDesign (0.6.4): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
   The menu of the program on macOS (`DisableDefaultApplicationMenuItems` in ThixSense's own `MacOSPlatformOptions` – never `UseMatAppMenu`, Avalonia
   keeps only the last options of a type –, `MatAppMenu.Install` in `App.Initialize`): "Über ThixSense" opens Über and "Einstellungen …" (⌘,)
   Einstellungen of the main window (`App.ShowMainWindow`: shown again when it was hidden), "ThixSense beenden" (⌘Q) is `RequestExitAsync` like
@@ -237,7 +237,7 @@ src/ThixSense          (Avalonia app)
   Setup/ Dialogs/      ThixSenseSetup (Windows: install, update, uninstall incl. the sensor service), ConfirmDialog, ProblemReportDialog
   LogActions           start/stop a log off the UI thread; Texts (the words only the UI needs, in pairs; names of kinds and roles: SensorFormat);
                        Ui (helpers); UiWatchdog (hang reports); UpdateCoordinator (45 s after start, every 6 h, full auto update); SelfTest; Snapshot
-  MatDesktop/          COPY of MatDesign's MatDesktop 0.6.3
+  MatDesktop/          COPY of MatDesign's MatDesktop 0.6.4
 tests/ThixSense.Tests  SensorTests, CoreTests, LogTests, SyncTests, PlatformTests, WindowsTests, MacTests (+ Fixtures/mac), UiTests, SensorUiTests,
                        LogAlertUiTests, SettingsDevicesUiTests, CompactTrayUiTests, NarrowWindowUiTests, SystemSummaryUiTests, ExitUiTests,
                        LanguageTests; GermanTexts, TestData, UiHarness, FakeCloud = MatCloud's general sync in memory, Repository
