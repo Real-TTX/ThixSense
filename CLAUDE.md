@@ -5,7 +5,7 @@ The binding design is `docs/DESIGN.md`; the public surface of the business layer
 
 ## What ThixSense is
 
-**A hardware monitor for Windows and macOS** – an alternative to HWiNFO (desktop app with a window and a tray / menu bar icon): every sensor of the
+**A hardware monitor for Windows, macOS and Linux** – an alternative to HWiNFO (desktop app with a window and a tray / menu bar icon): every sensor of the
 computer (temperatures, clocks, loads, power, voltages, currents, fans, drives, network, battery) with **Aktuell / Minimum / Maximum /
 Durchschnitt** and a short history, a **system summary**, a **compact view** (small window always in front), **values in the tray / menu bar**,
 **logs** (CSV, statistics, charts), **alerts** (rules that notify) and **devices** (every computer of the account through MatCloud). UI in
@@ -155,6 +155,11 @@ statuses of both platforms are in `docs/API.md`.
 - `scripts/package-macos.sh` builds `ThixSense.app` (Dock icon, usage descriptions for Documents/Desktop/Downloads – where logs and reports may
   go –, ad-hoc signature), the update zip and the dmg. Whether the app shows in the Dock is not in Info.plist: "Anwendung ins Tray minimieren"
   decides at run time (`TrayBehavior`).
+- **Linux** (x86-64): `scripts/package-linux.sh` builds `ThixSense-linux-x64.tar.gz` with its `install.sh` (no root, `~/.local/opt/ThixSense`;
+  the app's own values in `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an empty desktop in the CI job `linux`.
+  `Sensors/Linux/LinuxSensors` reads what the kernel tells (/sys/class/hwmon, no rights, no service); fans and voltages need the module of the
+  mainboard (`sensors-detect`). The three scripts and `LinuxApp.cs` are COPIES from MatLauncher (`tools/linux`; package, places and limits: its
+  docs/LINUX.md): never edit them here, change them there and run `node tools/linux/copy.mjs ../ThixSense`.
 
 ## Map
 
@@ -285,7 +290,7 @@ tests/ThixSense.Tests  SensorTests, CoreTests, LogTests, SyncTests, PlatformTest
 - Branches: `main` = release, `dev` = nightly. **Commits are authored by Matthias Schmoldt only – no co-author trailers, no other
   names, no "generated with" lines.**
 - `.github/workflows/desktop.yml`: Windows (test, publish win-x64 single file = `ThixSenseSetup.exe`, self test, sensors report), macOS
-  (`macos-15-intel`: test, publish osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), publish (manifest `thixsense-update.json` with `installer`,
+  (`macos-15-intel`: test, publish osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), Linux (test, publish linux-x64, `package-linux.sh` → tar.gz, `smoke-linux.sh`), publish (manifest `thixsense-update.json` with `installer`,
   rolling releases `release-channel` / `nightly-channel`, versioned release `v<version>` on main). GitHub Actions must be enabled for the
   repository (Settings › Actions › General) before the first push builds anything; `gh workflow run desktop.yml --ref dev` works before that.
 - MatCloud knows the app id `sense` since contract 1.18.0.
