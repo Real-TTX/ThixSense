@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using MatDesktop;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Sensors;
@@ -67,6 +68,7 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .UseMatFonts()
             // "Anwendung ins Tray minimieren" on: it starts in the menu bar only, the Dock shows it while its window is open (TrayBehavior);
             // off: an ordinary app in the Dock (a click on it shows the window again).
             // The menu of the program with its own items instead of Avalonia's (MatAppMenu reads DisableDefaultApplicationMenuItems; not

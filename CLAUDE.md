@@ -242,7 +242,7 @@ src/ThixSense          (Avalonia app)
   Setup/ Dialogs/      ThixSenseSetup (Windows: install, update, uninstall incl. the sensor service), ConfirmDialog, ProblemReportDialog
   LogActions           start/stop a log off the UI thread; Texts (the words only the UI needs, in pairs; names of kinds and roles: SensorFormat);
                        Ui (helpers); UiWatchdog (hang reports); UpdateCoordinator (45 s after start, every 6 h, full auto update); SelfTest; Snapshot
-  MatDesktop/          COPY of MatDesign's MatDesktop 0.6.4
+  MatDesktop/          COPY of MatDesign's MatDesktop 0.6.7
 tests/ThixSense.Tests  SensorTests, CoreTests, LogTests, SyncTests, PlatformTests, WindowsTests, MacTests (+ Fixtures/mac), UiTests, SensorUiTests,
                        LogAlertUiTests, SettingsDevicesUiTests, CompactTrayUiTests, NarrowWindowUiTests, SystemSummaryUiTests, ExitUiTests,
                        LanguageTests; GermanTexts, TestData, UiHarness, FakeCloud = MatCloud's general sync in memory, Repository
