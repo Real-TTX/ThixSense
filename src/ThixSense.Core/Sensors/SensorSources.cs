@@ -23,7 +23,7 @@ public static class SensorSources
 
     /// <summary>
     /// The source to start the hub with. <paramref name="demo"/>: the desktop of <see cref="DemoSensorSource"/>. Otherwise the platform source
-    /// (Windows: <see cref="Windows.WindowsSensors"/>, macOS: <see cref="Mac.MacSensors"/>), elsewhere <see cref="NullSensorSource"/>.
+    /// (Windows: <see cref="Windows.WindowsSensors"/>, macOS: <see cref="Mac.MacSensors"/>, Linux: <see cref="Linux.LinuxSensors"/>), elsewhere <see cref="NullSensorSource"/>.
     /// </summary>
     public static ISensorSource Create(bool demo)
     {
@@ -42,6 +42,6 @@ public static class SensorSources
             return Mac.MacSensors.Create();
         }
 
-        return new NullSensorSource();
+        return OperatingSystem.IsLinux() ? new Linux.LinuxSensors() : new NullSensorSource();
     }
 }

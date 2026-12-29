@@ -92,7 +92,8 @@ public static class UpdateService
     /// started with "dotnet run"). Whether it can also replace itself where it is says <see cref="InstallBlocker"/>.
     /// </summary>
     public static bool CanUpdate => !AppInfo.IsLocalBuild && !AccessPolicy.AreUpdatesDisabled && !LauncherLink.IsManaged &&
-                                    (OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && MacAppBundle.Current is not null));
+                                    (OperatingSystem.IsWindows() || (OperatingSystem.IsMacOS() && MacAppBundle.Current is not null) ||
+                                     (OperatingSystem.IsLinux() && LinuxApp.Current is not null));
 
     /// <summary>
     /// Why this copy cannot replace itself (macOS: run from the disk image, moved away by App Translocation, a folder this account may not
@@ -267,6 +268,18 @@ public static class UpdateService
 
     private static async Task StartInstallerAsync(string packagePath, CancellationToken cancellationToken)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            await Task.Run(() =>
+            {
+                if (OperatingSystem.IsLinux())
+                {
+                    LinuxApp.StartReplacement(packagePath, AppPaths.UpdateDirectory, Path.Combine(AppPaths.LogDirectory, "update.log"), "--tray");
+                }
+            }, cancellationToken);
+            return;
+        }
+
         if (OperatingSystem.IsMacOS())
         {
             await Task.Run(() =>

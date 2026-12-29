@@ -244,6 +244,7 @@ public static class SystemInfoService
             platform = ReaderForTests is { } reader ? reader()
                 : OperatingSystem.IsWindows() ? SystemInfo.WindowsSystemInfo.Read()
                 : OperatingSystem.IsMacOS() ? SystemInfo.MacSystemInfo.Read()
+                : OperatingSystem.IsLinux() ? SystemInfo.LinuxSystemInfo.Read()
                 : null;
         }
         catch (Exception exception)
