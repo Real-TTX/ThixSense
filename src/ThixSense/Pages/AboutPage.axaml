@@ -16,7 +16,7 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Thix" /><Run Text="Sense" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="{mat:T Hardware-Monitor für Windows und macOS, Hardware monitor for Windows and macOS}" Theme="{StaticResource MatText.Muted}" />
+                <TextBlock Text="{mat:T 'Hardware-Monitor für Windows, macOS und Linux', 'Hardware monitor for Windows, macOS and Linux'}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
             </StackPanel>
