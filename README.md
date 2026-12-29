@@ -2,7 +2,7 @@
 
 # ThixSense
 
-Der Hardware-Monitor für Windows und macOS (C#, Avalonia mit MatDesktop) – eine Alternative zu HWiNFO:
+Der Hardware-Monitor für Windows, macOS und Linux (C#, Avalonia mit MatDesktop) – eine Alternative zu HWiNFO:
 
 - **Jeder Sensor** deines Computers – Temperaturen, Takt, Last, Leistung, Spannungen, Ströme, Lüfter, Laufwerke, Netzwerk und Akku – mit
   **Aktuell, Minimum, Maximum und Durchschnitt** und dem Verlauf der letzten Minuten
@@ -103,6 +103,7 @@ Fertige Builds liegen unter [Releases](https://github.com/Real-TTX/ThixSense/rel
   Die Exe ist zugleich ihr eigenes Setup: Starten installiert oder aktualisiert, „Installierte Apps“ deinstalliert.
 - **macOS:** `ThixSense-macOS-arm64.dmg` (Apple Silicon) oder `ThixSense-macOS-x64.dmg` (Intel) öffnen und ThixSense in „Programme“ ziehen
   (im Release `v<version>` heißen sie `ThixSense-<version>-macOS-arm64.dmg` usw.). Die `.zip` daneben sind für die Updates.
+- **Linux** (x64): `ThixSense-linux-x64.tar.gz` entpacken und `./install.sh` starten – ohne Root-Rechte; `./install.sh --remove` entfernt es wieder.
 
 Das Setup unter Windows bietet einen Autostart bei der Anmeldung an (unter macOS: Einstellungen › Allgemein › „Bei der Anmeldung starten“).
 ThixSense startet dann ohne Fenster im Infobereich bzw. in der Menüleiste („Im Infobereich starten“) und liest die Sensoren für Protokolle und
