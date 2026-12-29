@@ -157,11 +157,13 @@ internal sealed class TrayValueIcons : IDisposable
     private readonly Application _app;
     private readonly Action<string> _open;
     private readonly List<Entry> _entries = [];
+    private readonly IDisposable? _host;
 
     public TrayValueIcons(Application app, Action<string> open)
     {
         _app = app;
         _open = open;
+        _host = OperatingSystem.IsLinux() ? MatTrayHost.Watch(AnnounceAgain) : null;
     }
 
     /// <summary>What the icons show now: the sensor, the number and the tooltip (tests).</summary>
@@ -207,9 +209,20 @@ internal sealed class TrayValueIcons : IDisposable
 
     public void Dispose()
     {
+        _host?.Dispose();
         foreach (var entry in _entries.ToList())
         {
             Remove(entry);
+        }
+    }
+
+    /// <summary>The panel of a Linux desktop started anew and knows no icon (MatDesktop's MatTray does the same for the icon of the app).</summary>
+    private void AnnounceAgain()
+    {
+        foreach (var entry in _entries)
+        {
+            entry.Icon.IsVisible = false;
+            entry.Icon.IsVisible = true;
         }
     }
 
