@@ -322,10 +322,10 @@ public sealed class SensorTests : IDisposable
     [Fact]
     public void Without_a_source_for_this_system_the_hub_says_so()
     {
-        // the platform source: a test host on Windows never opens real sensors (NullSensorSource); on macOS it is the real source (CI's VM)
+        // the platform source: a test host on Windows never opens real sensors (NullSensorSource); on macOS and Linux it is the real source (CI's VM)
         using (var platform = SensorSources.Create(demo: false))
         {
-            if (OperatingSystem.IsMacOS())
+            if (!OperatingSystem.IsWindows())
             {
                 Assert.IsNotType<NullSensorSource>(platform);
             }

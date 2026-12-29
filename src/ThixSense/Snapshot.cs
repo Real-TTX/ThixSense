@@ -134,7 +134,7 @@ internal static class Snapshot
             {
                 // the setting Language is the one the pictures are drawn in (the row shows it chosen, without "Restart now")
                 Language = MatDesktop.MatLanguage.Setting,
-                Logging = settings.Logging with { Folder = OperatingSystem.IsMacOS() ? "/Users/anna/Documents/ThixSense-Protokolle" : @"C:\Users\Anna\Documents\ThixSense-Protokolle" },
+                Logging = settings.Logging with { Folder = OperatingSystem.IsMacOS() ? "/Users/anna/Documents/ThixSense-Protokolle" : OperatingSystem.IsLinux() ? "/home/anna/Dokumente/ThixSense-Protokolle" : @"C:\Users\Anna\Documents\ThixSense-Protokolle" },
             });
             TickHistory();
             foreach (var theme in Themes)
