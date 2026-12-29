@@ -145,9 +145,9 @@ public sealed class LinuxSensors(string root = "/") : ISensorSource
                     _ when IsOne(input, "pwm", "") => (SensorKind.Control, 100.0 / 255, SensorRole.None),
                     _ => (SensorKind.Noise, 0, SensorRole.None),
                 };
-                if (factor == 0 || Number(file) is null)
+                if (factor == 0 || Number(file) is not { } now || (kindOf == SensorKind.Temperature && now <= -200_000))
                 {
-                    continue; // limits and alarms, or a socket nothing is connected to
+                    continue; // limits and alarms, a socket nothing is connected to, or a drive that says 0 Kelvin because it does not measure
                 }
 
                 var stem = input.Split('_')[0];

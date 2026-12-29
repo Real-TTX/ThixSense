@@ -19,6 +19,8 @@ public sealed class LinuxTests : IDisposable
         Put("sys/class/hwmon/hwmon0/temp1_label", "Tctl\n");
         Put("sys/class/hwmon/hwmon0/temp1_max", "95000\n");
         Put("sys/class/hwmon/hwmon1/name", "nct6798\n");
+        Put("sys/class/hwmon/hwmon2/name", "nvme\n");
+        Put("sys/class/hwmon/hwmon2/temp1_input", "-273150\n"); // a virtual drive
         Put("sys/class/hwmon/hwmon1/fan2_input", "1234\n");
         Put("sys/class/hwmon/hwmon1/in0_input", "1056\n");
         Put("sys/block/nvme0n1/size", "2000000\n");
@@ -41,6 +43,7 @@ public sealed class LinuxTests : IDisposable
         Assert.Contains(catalog.Hardware, hardware => hardware.Name == "Samsung SSD 990 PRO");
         Assert.DoesNotContain(catalog.Hardware, hardware => hardware.Key.Contains("loop") || hardware.Key.Contains("docker"));
         Assert.DoesNotContain(catalog.Sensors, sensor => sensor.Key.EndsWith("_max", StringComparison.Ordinal)); // a limit is no value
+        Assert.DoesNotContain(catalog.Sensors, sensor => sensor.Key.Contains("nvme/temp"));
         Assert.Equal(SensorRole.CpuTemperature, catalog.Sensors.Single(sensor => sensor.Name == "Tctl").Role);
         Assert.All(catalog.Sensors.Where(sensor => sensor.Role != SensorRole.None).GroupBy(sensor => sensor.Role), role => Assert.Single(role));
         Assert.Equal(catalog.Sensors.Count, catalog.Sensors.Select(sensor => sensor.Key).Distinct().Count());
