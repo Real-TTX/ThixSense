@@ -5,6 +5,7 @@ using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
 using ThixSense.Core.Models;
 using static ThixSense.Tests.UiHarness;
+using static ThixSense.Tests.UiLoop;
 
 namespace ThixSense.Tests;
 

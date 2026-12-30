@@ -109,6 +109,11 @@ statuses of both platforms are in `docs/API.md`.
   - Helpers: `TestData`, `UiHarness` (main window at the pictures' size, settle, screenshots, clicks, typing, ticks, field errors), `FakeCloud`
     (MatCloud's sign-in and general sync in memory), `Repository` (the folder of ThixSense.slnx for tests that read sources).
   `THIXSENSE_SCREENSHOTS=<folder>` keeps the screenshots.
+- **UI tests** (`[AvaloniaFact]`) run on the UI thread, so the app goes on only when the test lets it: through `Settle`, `WaitUntil` and `RunFor`
+  of `UiLoop` (`using static ThixSense.Tests.UiLoop;`), never through a pump of their own. `Dispatcher.RunJobs` looks at the timers only after a
+  job it ran: in a window at rest no `DispatcherTimer` fired. `TestData` begins and ends every test: it waits until the app of the UI test before
+  is gone, and closes the windows a test left (`UiTestApp`; `UiTestAppTests` holds both). Every step that runs tests has `timeout-minutes` and
+  `--blame-hang-timeout` (`WorkflowTests`): a test that hangs is named and ends the job.
 - **What cannot be verified here:** the **installed sensor service under LocalSystem with PawnIO** (the UAC install, the real service and its
   pipe, SuperIO/EC/SMART readings through PawnIO) – the tests script its state (`SensorServiceManager.FactsForTests`), record the job's steps
   (`MachineForTests`, `ProcessRunner.ForTests`) and run the pipe inside the test process; the owner tries it on his computers (for development:

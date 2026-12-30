@@ -12,6 +12,7 @@ using ThixSense.Core.Models;
 using ThixSense.Core.Sensors.Windows.Native;
 using ThixSense.Pages;
 using static ThixSense.Tests.UiHarness;
+using static ThixSense.Tests.UiLoop;
 
 namespace ThixSense.Tests;
 

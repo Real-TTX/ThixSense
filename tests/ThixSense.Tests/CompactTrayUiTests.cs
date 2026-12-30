@@ -11,6 +11,7 @@ using ThixSense.Core.Models;
 using ThixSense.Tray;
 using TrayIcon = ThixSense.Tray.TrayIcon;
 using static ThixSense.Tests.UiHarness;
+using static ThixSense.Tests.UiLoop;
 
 namespace ThixSense.Tests;
 

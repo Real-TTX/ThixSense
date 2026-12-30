@@ -11,6 +11,7 @@ using ThixSense.Core.Sensors;
 using ThixSense.Dialogs;
 using ThixSense.Pages;
 using static ThixSense.Tests.UiHarness;
+using static ThixSense.Tests.UiLoop;
 
 namespace ThixSense.Tests;
 

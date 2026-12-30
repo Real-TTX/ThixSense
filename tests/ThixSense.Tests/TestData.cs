@@ -22,6 +22,7 @@ internal sealed class TestData : IDisposable
 
     public TestData()
     {
+        UiTestApp.BeginTest();
         Folder = Path.Combine(Path.GetTempPath(), "thixsense-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
         SensorHub.Stop();
@@ -67,6 +68,18 @@ internal sealed class TestData : IDisposable
     }
 
     public void Dispose()
+    {
+        try
+        {
+            UiTestApp.CloseWindows();
+        }
+        finally
+        {
+            Restore();
+        }
+    }
+
+    private void Restore()
     {
         LogService.Stop();
         LogService.CreateFileForTests = null;
