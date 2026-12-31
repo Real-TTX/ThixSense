@@ -118,7 +118,8 @@ jobs:
       # Business layer and the sensor hub against the demo computers (never a real sensor), sync against an in-memory cloud and the UI rendered headless.
 
       - name: Test
-        run: dotnet test tests/ThixSense.Tests/ThixSense.Tests.csproj -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test tests/ThixSense.Tests/ThixSense.Tests.csproj -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           THIXSENSE_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
@@ -191,7 +192,8 @@ jobs:
 
       # The same tests as on Windows, here with the macOS defaults (Keychain, LaunchAgent).
       - name: Test
-        run: dotnet test tests/ThixSense.Tests/ThixSense.Tests.csproj -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test tests/ThixSense.Tests/ThixSense.Tests.csproj -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           THIXSENSE_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
@@ -238,7 +240,8 @@ jobs:
 
       # The same tests as on Windows, here on Linux.
       - name: Test
-        run: dotnet test tests/ThixSense.Tests/ThixSense.Tests.csproj -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test tests/ThixSense.Tests/ThixSense.Tests.csproj -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           THIXSENSE_SCREENSHOTS: ${{ github.workspace }}/screenshots
 

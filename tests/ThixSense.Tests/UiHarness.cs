@@ -10,6 +10,7 @@ using MatDesktop;
 using ThixSense.Controls;
 using ThixSense.Core.Business;
 using ThixSense.Core.Infrastructure;
+using static ThixSense.Tests.UiLoop;
 
 namespace ThixSense.Tests;
 
@@ -38,19 +39,6 @@ internal static class UiHarness
         return window;
     }
 
-    public static void Settle(TopLevel window, bool waitLonger = false)
-    {
-        for (var round = 0; round < (waitLonger ? 30 : 8); round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(waitLonger ? 30 : 15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-    }
-
     /// <summary>
     /// Lets the dispatcher run until <paramref name="condition"/> holds – for work the UI does in the background (reading files, the system
     /// summary) and posts back; fails after <paramref name="seconds"/>.
@@ -63,7 +51,7 @@ internal static class UiHarness
             Assert.True(DateTime.UtcNow < until, "The UI did not get there in time");
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(10);
+            RunFor(TimeSpan.FromMilliseconds(10));
         }
 
         if (window is not null)

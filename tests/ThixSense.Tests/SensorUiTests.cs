@@ -1,4 +1,3 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -11,6 +10,7 @@ using ThixSense.Core.Models;
 using ThixSense.Core.Sensors;
 using ThixSense.Pages;
 using static ThixSense.Tests.UiHarness;
+using static ThixSense.Tests.UiLoop;
 
 namespace ThixSense.Tests;
 
